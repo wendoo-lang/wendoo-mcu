@@ -5,9 +5,10 @@
  * flash links, with the library's reconnect handling keeping the paired state in
  * sync.
  *
- * Flashing uses the library's partial flash: only the changed flash pages are
- * written (the program region), leaving the SoftDevice and firmware intact, with
- * a correct full-flash fallback for a bare board. WebUSB is Chromium-only; on
+ * Flashing uses the library's partial flash: it checksums every flash page on
+ * the device and writes only the pages that differ from the hex (normally just
+ * the program region), falling back to a full flash when most pages differ, as
+ * on a bare board or one running a different firmware build. WebUSB is Chromium-only; on
  * browsers without it ({@link isWebUsbSupported} is false) the per-brain download
  * link is the fallback.
  */

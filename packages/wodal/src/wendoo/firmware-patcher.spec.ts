@@ -17,12 +17,12 @@ import { FIRMWARE_PATCH_PROGRAM_TOO_LARGE, patchFirmwareHex } from "./firmware-p
 // record, with CRLF line endings (the convention the real firmware hex uses).
 const STUB_FIRMWARE_HEX = ":04000000DEADBEEFC4\r\n:00000001FF\r\n";
 
-// Mirrors the real micro:bit v2 build's region placement (page-aligned firmware
-// end at 0x39000, region running to 0x73000).
+// A representative micro:bit v2 region placement: a page-aligned firmware end
+// at 0x32000 and a region running to CODAL's scratch page at 0x7E000.
 const STUB_METADATA: FirmwareMetadata = {
   schemaVersion: 1,
-  regionOffset: 0x39000,
-  regionSize: 0x3a000,
+  regionOffset: 0x32000,
+  regionSize: 0x4c000,
   regionMagic: ON_FLASH_REGION_MAGIC_HEX,
   onFlashFormatVersion: ON_FLASH_FORMAT_VERSION,
 };
