@@ -185,8 +185,23 @@ public:
    */
   void release(void* block, size_t bytes);
 
+  /**
+   * Size of the block a request for `bytes` (at most 2^{@link kMaxOrder})
+   * receives: `bytes` rounded up to a power of two, and at least
+   * 2^{@link kMinOrder}.
+   */
+  static constexpr size_t blockBytes(size_t bytes) {
+    return static_cast<size_t>(1) << orderForBytes(bytes);
+  }
+
 private:
-  static uint32_t orderForBytes(size_t bytes);
+  static constexpr uint32_t orderForBytes(size_t bytes) {
+    uint32_t order = kMinOrder;
+    while ((static_cast<size_t>(1) << order) < bytes && order < 62) {
+      order++;
+    }
+    return order;
+  }
 
   RegionArena& arena_;
   // Free-list head per power-of-two order; a free block's first word holds the

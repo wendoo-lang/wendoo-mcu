@@ -52,6 +52,10 @@ constexpr uint32_t kVmRegionBytes = 64u * 1024u;
  */
 uint8_t g_vmRegion[kVmRegionBytes];
 
+static_assert(kRestingFiberArenaBytes == 496,
+              "device resting-fiber arena cost changed: update RESTING_FIBER_ARENA_BYTES in "
+              "packages/wodal/src/wendoo/vm-arena-footprint.ts");
+
 /** Renders the device fault mode forever; never returns. */
 [[noreturn]] void faultLoop(FaultDisplayPort &faultDisplay, FaultDomain domain, uint16_t code)
 {

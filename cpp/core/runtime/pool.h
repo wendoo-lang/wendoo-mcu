@@ -76,6 +76,14 @@ private:
     alignas(T) unsigned char payload[sizeof(T)];
   };
 
+public:
+  /**
+   * Arena bytes one slot occupies when carved fresh, excluding the arena's
+   * alignment padding before it.
+   */
+  static constexpr size_t kSlotBytes = sizeof(Slot);
+
+private:
   Slot* slotOf(T* payload) {
     return reinterpret_cast<Slot*>(reinterpret_cast<unsigned char*>(payload) -
                                    offsetof(Slot, payload));

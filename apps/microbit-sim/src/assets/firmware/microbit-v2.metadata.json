@@ -3,5 +3,6 @@
   "regionOffset": 204800,
   "regionSize": 311296,
   "regionMagic": "4d434652",
-  "onFlashFormatVersion": 1
+  "onFlashFormatVersion": 1,
+  "vmArenaBytes": 65536
 }

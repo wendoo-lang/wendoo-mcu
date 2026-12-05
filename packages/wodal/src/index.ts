@@ -57,3 +57,14 @@ export {
   WODAL_SHARED_MODULE_ID,
 } from "./wendoo/shared-module";
 export { ImageField, WODAL_SHARED_TYPE_IDS, WodalSharedTypeAtomId } from "./wendoo/shared-type-ids";
+export {
+  checkDeviceStartupFit,
+  DEVICE_STARTUP_ARENA_EXCEEDED,
+  DEVICE_STARTUP_FIBER_CAP_EXCEEDED,
+  type DeviceStartupArenaError,
+  type DeviceStartupFiberCapError,
+  type DeviceStartupFitError,
+  type DeviceStartupFitResult,
+  type VmArenaLoadFootprint,
+  vmArenaLoadFootprint,
+} from "./wendoo/vm-arena-footprint";

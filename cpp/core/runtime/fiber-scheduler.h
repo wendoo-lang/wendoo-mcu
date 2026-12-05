@@ -82,6 +82,18 @@ struct FiberRecord {
 };
 
 /**
+ * Arena bytes a freshly spawned fiber carves before it first runs: its record's
+ * pool slot plus the slab blocks of its initial operand-stack, locals, frame,
+ * and handler regions. Excludes arena alignment padding, so a spawn into a
+ * fresh arena carves at least this much.
+ */
+inline constexpr size_t kRestingFiberArenaBytes =
+    Pool<FiberRecord>::kSlotBytes + SlabAllocator::blockBytes(kInitialStackSlots * sizeof(Value)) +
+    SlabAllocator::blockBytes(kInitialLocalsSlots * sizeof(Value)) +
+    SlabAllocator::blockBytes(kInitialFrameSlots * sizeof(Frame)) +
+    SlabAllocator::blockBytes(kInitialHandlerSlots * sizeof(Handler));
+
+/**
  * Cooperative fiber scheduler with round-based ticks. A `tick()` is one
  * round: every fiber in the runnable queue at entry receives exactly one
  * {@link DeviceProfileCaps::defaultBudget} slice in FIFO order, and anything

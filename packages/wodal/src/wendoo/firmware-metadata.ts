@@ -35,4 +35,10 @@ export interface FirmwareMetadata {
   regionMagic: string;
   /** On-flash format version; equals {@link ON_FLASH_FORMAT_VERSION}. */
   onFlashFormatVersion: number;
+  /**
+   * Bytes of the firmware's VM arena (the RAM region the decoded program and its
+   * runtime state are drawn from). Absent in metadata from firmware builds that
+   * predate it.
+   */
+  vmArenaBytes?: number;
 }

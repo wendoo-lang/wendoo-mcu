@@ -46,6 +46,7 @@ add_executable(wendoo-tests
   span.test.cpp
   trace-parity.test.cpp
   value.test.cpp
+  vm-arena-footprint.test.cpp
   vm.test.cpp
 )
 

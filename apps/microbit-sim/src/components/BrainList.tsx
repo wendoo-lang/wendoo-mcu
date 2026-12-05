@@ -12,7 +12,7 @@ import {
   pickFile,
   toast,
 } from "@wendoo/ui";
-import { buildWodalProgramImage } from "@wendoo/wodal";
+import { buildWodalProgramImage, checkDeviceStartupFit } from "@wendoo/wodal";
 import { MoreHorizontal, Plus, Usb } from "lucide-react";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
@@ -37,6 +37,14 @@ type BrainDialog =
   | { kind: "rename"; id: string; name: string }
   | { kind: "remove"; id: string; name: string }
   | null;
+
+/** The action button a "too big for the micro:bit" toast offers. */
+interface FitOverride {
+  /** Action button label. */
+  label: string;
+  /** Reruns the deploy without the device fit check. */
+  proceed: () => void;
+}
 
 /** Slugifies a brain name for use as a download filename stem. */
 function filenameSlug(name: string): string {
@@ -110,11 +118,24 @@ export function BrainList() {
     return built.image;
   }
 
-  /** Builds and patches a brain into firmware hex, toasting on failure. */
-  async function buildHexForBrain(brainId: string): Promise<string | undefined> {
+  /**
+   * Builds and patches a brain into firmware hex, toasting on failure. With
+   * `fitOverride`, a brain that cannot start on the device is refused with a
+   * toast whose action runs `fitOverride.proceed`; without it, that check is
+   * skipped.
+   */
+  async function buildHexForBrain(brainId: string, fitOverride?: FitOverride): Promise<string | undefined> {
     const image = await buildImageForBrain(brainId);
     if (!image) {
       return undefined;
+    }
+    if (fitOverride) {
+      if (!checkDeviceStartupFit(image, microbitFirmwareMetadata).ok) {
+        toast.error("This brain is too big for the micro:bit.", {
+          action: { label: fitOverride.label, onClick: fitOverride.proceed },
+        });
+        return undefined;
+      }
     }
     const result = patchFirmwareForImage(image, microbitFirmwareHex, microbitFirmwareMetadata);
     if (!result.ok) {
@@ -135,8 +156,13 @@ export function BrainList() {
     }
   }
 
-  async function handleDownload(brainId: string, brainName: string) {
-    const hex = await buildHexForBrain(brainId);
+  async function handleDownload(brainId: string, brainName: string, skipFitCheck = false) {
+    const hex = await buildHexForBrain(
+      brainId,
+      skipFitCheck
+        ? undefined
+        : { label: "Download anyway", proceed: () => void handleDownload(brainId, brainName, true) }
+    );
     if (hex === undefined) {
       return;
     }
@@ -176,8 +202,11 @@ export function BrainList() {
     }
   }
 
-  async function handleFlash(brainId: string) {
-    const hex = await buildHexForBrain(brainId);
+  async function handleFlash(brainId: string, skipFitCheck = false) {
+    const hex = await buildHexForBrain(
+      brainId,
+      skipFitCheck ? undefined : { label: "Flash anyway", proceed: () => void handleFlash(brainId, true) }
+    );
     if (hex === undefined) {
       return;
     }
@@ -193,14 +222,19 @@ export function BrainList() {
   }
 
   /** Flashes a brain by copying its built hex onto the micro:bit's MICROBIT drive, toasting the outcome. */
-  async function handleFlashToDrive(brainId: string, brainName: string) {
+  async function handleFlashToDrive(brainId: string, brainName: string, skipFitCheck = false) {
     if (driveFlashBrainId !== null) {
       return;
     }
     setDriveFlashBrainId(brainId);
     const toastId = toast.loading("Flashing micro:bit...");
     try {
-      const hex = await buildHexForBrain(brainId);
+      const hex = await buildHexForBrain(
+        brainId,
+        skipFitCheck
+          ? undefined
+          : { label: "Flash anyway", proceed: () => void handleFlashToDrive(brainId, brainName, true) }
+      );
       if (hex === undefined) {
         toast.dismiss(toastId);
         return;

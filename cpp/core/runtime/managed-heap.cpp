@@ -16,14 +16,6 @@ bool sameValueZero(mc_number_t a, mc_number_t b) { return a == b || (a != a && b
 
 } // namespace
 
-uint32_t SlabAllocator::orderForBytes(size_t bytes) {
-  uint32_t order = kMinOrder;
-  while ((static_cast<size_t>(1) << order) < bytes && order < 62) {
-    order++;
-  }
-  return order;
-}
-
 void* SlabAllocator::allocate(size_t bytes) {
   if (bytes == 0) {
     return nullptr;
