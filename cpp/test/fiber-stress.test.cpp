@@ -311,8 +311,8 @@ TEST_CASE("sustained nested-async spawning with mid-round cancels stays leak-bou
 
   // A synchronous cascade expands each subtree within one think, so the peak
   // occupancy runs higher than the old one-level-per-think spread yet still well
-  // under the fiber guard, and the runtime working set stays a small fraction of
-  // the 32 KiB device VM region.
+  // under the fiber guard, and the runtime working set stays under 32 KiB, a
+  // small fraction of the device VM region.
   CHECK(env.peakLive < wendoo::test::kDeviceProfileCaps.maxFibers);
   CHECK(warmupHighWater < 32u * 1024u);
   CHECK(env.peakLive >= kWorkRoots); // the nested subtrees actually ran concurrently

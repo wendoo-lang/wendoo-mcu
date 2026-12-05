@@ -43,7 +43,7 @@ using namespace wendoo;
 constexpr int kTickIntervalMs = 16;
 
 /** Bytes of RAM the VM region reserves. */
-constexpr uint32_t kVmRegionBytes = 32u * 1024u;
+constexpr uint32_t kVmRegionBytes = 64u * 1024u;
 
 /**
  * Backing storage for the VM's RegionArena: the decoded program image and the
