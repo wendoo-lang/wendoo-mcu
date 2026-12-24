@@ -82,19 +82,19 @@ int main()
     uBit.init();
     uBit.serial.printf("mc boot\r\n");
 
-    MicroBitPixelDisplayPort display(uBit);
-    MicroBitButtonInputPort buttons(uBit);
-    MicroBitAccelerometerInputPort accelerometer(uBit);
-    MicroBitThermometerInputPort thermometer(uBit);
-    MicroBitI2CPort i2c(uBit);
-    MicroBitGPIOPort gpio(uBit);
-    MicroBitSonarPort sonar(uBit);
-    MicroBitRadioPort radio(uBit);
-    MicroBitSpeakerPort speaker(uBit);
-    MicroBitMonotonicClockPort clock;
-    MicroBitFaultDisplayPort faultDisplay(uBit);
-    DevicePorts ports{&display, &buttons, &faultDisplay, &clock,   &accelerometer, &i2c,
-                      &gpio,    &sonar,   &radio,        &speaker, &thermometer};
+    static MicroBitPixelDisplayPort display(uBit);
+    static MicroBitButtonInputPort buttons(uBit);
+    static MicroBitAccelerometerInputPort accelerometer(uBit);
+    static MicroBitThermometerInputPort thermometer(uBit);
+    static MicroBitI2CPort i2c(uBit);
+    static MicroBitGPIOPort gpio(uBit);
+    static MicroBitSonarPort sonar(uBit);
+    static MicroBitRadioPort radio(uBit);
+    static MicroBitSpeakerPort speaker(uBit);
+    static MicroBitMonotonicClockPort clock;
+    static MicroBitFaultDisplayPort faultDisplay(uBit);
+    static DevicePorts ports{&display, &buttons, &faultDisplay, &clock,   &accelerometer, &i2c,
+                             &gpio,    &sonar,   &radio,        &speaker, &thermometer};
 
     // Read the brain image from the reserved on-flash region.
     const Result<ByteSpan, RegionError> region = readRegionProgram(programFlashRegion());
@@ -104,9 +104,9 @@ int main()
         faultLoop(faultDisplay, FaultDomain::Region, static_cast<uint16_t>(region.error()));
     }
 
-    RegionArena arena(Span<uint8_t>(g_vmRegion, sizeof(g_vmRegion)));
+    static RegionArena arena(Span<uint8_t>(g_vmRegion, sizeof(g_vmRegion)));
     constexpr ProgramReaderOptions options{kMicroBitV2TypeAtomIdCount, kSharedTypeAtomIdCount};
-    const Result<ProgramImage, LoadError> decoded =
+    static const Result<ProgramImage, LoadError> decoded =
         readProgramImage(region.value(), arena, options);
     if (!decoded.isOk())
     {
@@ -127,52 +127,53 @@ int main()
     // below 1024) followed by the microbit-v2 host actions (ids 1024+). The core
     // bodies reach the brain, RNG, heap, and scheduler through coreEnv, filled
     // once the scheduler and brain exist.
-    CoreHostActionEnv coreEnv;
-    VmRng rng;
+    static CoreHostActionEnv coreEnv;
+    static VmRng rng;
     // The async scroll bodies (the display-text tile action and the scrollText
     // host function) reach the display and the heap (to read their text string)
     // through this env; its heap is filled once the heap exists.
-    MicroBitV2DisplayScrollEnv scrollEnv{&display, nullptr};
+    static MicroBitV2DisplayScrollEnv scrollEnv{&display, nullptr};
     // The async draw-image body reaches the display, the heap (to read the Image
     // struct and a managed pixel buffer), and the program (to resolve a borrowed
     // pixel buffer); its heap is filled once the heap exists.
-    MicroBitV2DrawImageEnv drawEnv{&display, nullptr, &image};
+    static MicroBitV2DrawImageEnv drawEnv{&display, nullptr, &image};
     // The async play-sound bodies (the play-sound tile action and the
     // audio.playSound host function) reach the speaker and the heap (to read
     // the sound name string); the heap is filled once the heap exists.
-    MicroBitV2PlaySoundEnv playSoundEnv{&speaker, nullptr};
+    static MicroBitV2PlaySoundEnv playSoundEnv{&speaker, nullptr};
     // The audio.playTone host function reaches the speaker and the heap (to read
     // its options struct and waveform name); the heap is filled once it exists.
-    MicroBitV2PlayToneEnv playToneEnv{&speaker, nullptr};
+    static MicroBitV2PlayToneEnv playToneEnv{&speaker, nullptr};
     // The I2C write body reaches the bus port, the heap (to resolve a managed
     // Buffer argument), and the program (to resolve a borrowed one); its heap is
     // filled once the heap exists.
-    MicroBitV2I2CWriteEnv i2cWriteEnv{&i2c, nullptr, &image};
+    static MicroBitV2I2CWriteEnv i2cWriteEnv{&i2c, nullptr, &image};
     // The I2C read body reaches the bus port and the heap plus roots to allocate
     // the managed Buffer it returns; its heap and roots are filled once the
     // scheduler exists.
-    MicroBitV2I2CReadEnv i2cReadEnv{&i2c, nullptr, nullptr};
+    static MicroBitV2I2CReadEnv i2cReadEnv{&i2c, nullptr, nullptr};
     // The button sensors poll the button port and back their per-callsite state
     // on the heap; the heap and roots are filled once the scheduler exists.
-    MicroBitV2ButtonSensorEnv buttonEnv{&buttons, nullptr, nullptr};
+    static MicroBitV2ButtonSensorEnv buttonEnv{&buttons, nullptr, nullptr};
     // The radio send tile reads a string value off the heap; its heap is filled
     // once the heap exists.
-    MicroBitV2RadioSendEnv radioSendEnv{&radio, nullptr};
+    static MicroBitV2RadioSendEnv radioSendEnv{&radio, nullptr};
     // The typed radio receive sensors read the ring and allocate their managed
     // string results and output rule variables; their heap and roots are filled
     // once the scheduler exists.
-    MicroBitV2RadioSensorEnv radioSensorEnv{&radio, nullptr, nullptr};
+    static MicroBitV2RadioSensorEnv radioSensorEnv{&radio, nullptr, nullptr};
     // The radio send / config host functions resolve managed string / buffer
     // arguments off the heap; its heap is filled once the heap exists.
-    MicroBitV2RadioEnv radioEnv{&radio, nullptr};
+    static MicroBitV2RadioEnv radioEnv{&radio, nullptr};
     // The radio receive(since) host function allocates the managed RadioPacket[]
     // it returns and resolves its struct/list type-atoms; its heap, roots, and
     // type registry are filled once they exist.
-    MicroBitV2RadioReceiveEnv radioReceiveEnv{&radio, nullptr, nullptr, nullptr};
-    auto coreBindings = makeCoreHostActionBindings(coreEnv);
-    auto mbBindings = makeMicroBitV2HostActionBindings(
+    static MicroBitV2RadioReceiveEnv radioReceiveEnv{&radio, nullptr, nullptr, nullptr};
+    static auto coreBindings = makeCoreHostActionBindings(coreEnv);
+    static auto mbBindings = makeMicroBitV2HostActionBindings(
         ports, &scrollEnv, &buttonEnv, &drawEnv, &radioSendEnv, &radioSensorEnv, &playSoundEnv);
-    std::array<HostActionBinding, kCoreHostActionBindingCount + kMicroBitV2HostActionBindingCount>
+    static std::array<HostActionBinding,
+                      kCoreHostActionBindingCount + kMicroBitV2HostActionBindingCount>
         actions{};
     for (size_t i = 0; i < coreBindings.size(); i++)
     {
@@ -182,24 +183,24 @@ int main()
     {
         actions[coreBindings.size() + i] = mbBindings[i];
     }
-    auto hostFuncs =
+    static auto hostFuncs =
         makeMicroBitV2HostFuncBindings(ports, &drawEnv, &i2cWriteEnv, &i2cReadEnv, &radioEnv,
                                        &radioReceiveEnv, &scrollEnv, &playSoundEnv, &playToneEnv);
-    ManagedHeap heap(arena, &image);
-    TypeRegistry types(image);
-    auto nativeStructs = makeMicroBitV2NativeStructBindings(types);
+    static ManagedHeap heap(arena, &image);
+    static TypeRegistry types(image);
+    static auto nativeStructs = makeMicroBitV2NativeStructBindings(types);
     types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
     types.setRegisteredStructFields(
         {kMicroBitV2RegisteredStructFields.data(), kMicroBitV2RegisteredStructFields.size()});
-    auto registeredStructs = makeMicroBitV2RegisteredStructSlotCounts();
+    static auto registeredStructs = makeMicroBitV2RegisteredStructSlotCounts();
     types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
-    ExecutionContext ctx;
-    RuntimeSurface surface{&ctx, {actions.data(), actions.size()}, nullptr, &heap};
+    static ExecutionContext ctx;
+    static RuntimeSurface surface{&ctx, {actions.data(), actions.size()}, nullptr, &heap};
     surface.types = &types;
     surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
     surface.rng = &rng;
-    FiberScheduler scheduler(image, surface, arena, kMicroBitV2DeviceProfileCaps);
-    BrainRuntime brain(image, scheduler, surface);
+    static FiberScheduler scheduler(image, surface, arena, kMicroBitV2DeviceProfileCaps);
+    static BrainRuntime brain(image, scheduler, surface);
     coreEnv.brain = &brain;
     coreEnv.rng = &rng;
     coreEnv.heap = &heap;
@@ -223,7 +224,7 @@ int main()
     radioReceiveEnv.roots = &scheduler;
     radioReceiveEnv.types = &types;
 
-    HostLoop hostLoop(brain, ports);
+    static HostLoop hostLoop(brain, ports);
     const wendoo::Status startupStatus = hostLoop.startup();
     if (!startupStatus.isOk())
     {

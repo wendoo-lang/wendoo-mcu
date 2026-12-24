@@ -230,13 +230,16 @@ any order (no stack-discipline retention), and the region's size is the one
 number a target picks - against the free SRAM left after CODAL, not a
 `fibers x caps` product.
 
-The micro:bit v2 firmware claims its region from CODAL's heap at boot (the
-largest free block less a CODAL headroom), so the region scales to the board's
-actual free SRAM rather than a compile-time constant. A brain needing more
-concurrently live fibers than the region holds faults `ErrorCode::StackOverflow`
-loudly at spawn. The host parity build allocates a single fixed scratch region
-(image plus pooled fibers), so CI exercises the device model; the board build
-links and runs against real SRAM as the final validation.
+The micro:bit v2 firmware backs its region with `g_vmRegion`, a static array of
+`kVmRegionBytes` (64 KiB) in `targets/microbit-v2/source/main.cpp`; CODAL's heap
+gets the RAM left between static storage and the stack. The firmware's
+device-lifetime runtime objects (device ports, binding tables, managed heap,
+scheduler, brain, host loop) are also static storage, and `main`'s own stack
+frame is small. A brain needing more concurrently live fibers than the region
+holds faults `ErrorCode::StackOverflow` loudly at spawn. The host parity build
+allocates a single fixed scratch region (image plus pooled fibers), so CI
+exercises the device model; the board build links and runs against real SRAM as
+the final validation.
 
 ## Mirror headers
 
