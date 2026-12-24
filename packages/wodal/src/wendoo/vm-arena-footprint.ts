@@ -56,7 +56,7 @@ const RULE_RECORD_BYTES = 1 + 4 + 1;
 /** Startup `RuleFiber` bytes per root rule of the page with the most root rules. */
 const RULE_FIBER_BYTES = 8;
 /** Arena bytes a freshly spawned fiber takes on the device (mirror of `kRestingFiberArenaBytes`). */
-const RESTING_FIBER_ARENA_BYTES = 496;
+const RESTING_FIBER_ARENA_BYTES = 492;
 
 /** Lower-bound arena use of loading and starting a brain on the micro:bit v2 firmware. */
 export interface VmArenaLoadFootprint {

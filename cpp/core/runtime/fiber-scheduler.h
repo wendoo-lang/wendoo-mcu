@@ -301,11 +301,11 @@ private:
   void enqueueSpawn(FiberRecord* record);
 
   // Runs one budget slice of `record` and routes its outcome exactly as the main
-  // round does: stamps a frozen dispatch time for an async-action child, exposes
-  // it as running_ so a SPAWN_RULE links its child, and on return re-enqueues a
-  // yielded fiber, parks a waiting one on its handle, or settles a terminal
-  // async-action child's result handle. A slice that self-cancels mid-run keeps
-  // its Cancelled state. Shared by tick() and drainSpawnedSubtrees().
+  // round does: exposes it as running_ so a SPAWN_RULE links its child, and on
+  // return re-enqueues a yielded fiber, parks a waiting one on its handle, or
+  // settles a terminal async-action child's result handle. A slice that
+  // self-cancels mid-run keeps its Cancelled state. Shared by tick() and
+  // drainSpawnedSubtrees().
   void runFiberSlice(FiberRecord* record);
 
   // Drains the child-rule fibers spawned during the just-finished slice as a

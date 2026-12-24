@@ -245,16 +245,20 @@ Status BrainRuntime::shutdown() {
   return Status::ok();
 }
 
-void BrainRuntime::requestPageChange(uint32_t pageIndex) {
-  // Out of range is a no-op; the current page stays active.
-  if (pageIndex >= program_.pages.size()) {
+void BrainRuntime::requestPageChange(mc_number_t pageIndex) {
+  // The range test comes first, so the cast below is always defined.
+  if (!(pageIndex >= 0 && pageIndex < static_cast<mc_number_t>(program_.pages.size()))) {
     return;
   }
-  if (pageIndex == currentPageIndex_) {
+  const uint32_t page = static_cast<uint32_t>(pageIndex);
+  if (static_cast<mc_number_t>(page) != pageIndex) {
+    return;
+  }
+  if (page == currentPageIndex_) {
     requestPageRestart();
     return;
   }
-  desiredPageIndex_ = pageIndex;
+  desiredPageIndex_ = page;
   cancelActiveFibers();
 }
 
@@ -272,7 +276,7 @@ void BrainRuntime::requestPageChangeByPageId(const char* pageId, uint32_t length
     }
     const char* pageBytes = reinterpret_cast<const char*>(program_.stringData.data()) + ref.offset;
     if (length == 0 || std::memcmp(pageBytes, pageId, length) == 0) {
-      requestPageChange(i);
+      requestPageChange(static_cast<mc_number_t>(i));
       return;
     }
   }
@@ -298,13 +302,20 @@ Status BrainRuntime::think(mc_number_t currentTimeMs) {
   }
   inThink_ = true;
 
+  // The clock is stamped before a page change runs its hooks, so a hook reads
+  // the same clock as the rules of its think.
+  ExecutionContext& ctx = *surface_.context;
+  ctx.time = currentTimeMs;
+  ctx.dt = lastThinkTime_ == 0 ? 0 : currentTimeMs - lastThinkTime_;
+  ctx.currentTick++;
+
   // Resume the waiters of every handle settled since the last round -- by a
   // host body inside that round, or by an external callback out of band
   // between thinks -- so they are runnable before this think's round opens.
   scheduler_.drainCompletedHandles();
 
   // A requested page switch deactivates the current page and activates the
-  // requested one before the tick's time is stamped.
+  // requested one.
   if (currentPageIndex_ != desiredPageIndex_) {
     const Status deactivated = deactivateCurrentPage();
     if (!deactivated.isOk()) {
@@ -319,11 +330,6 @@ Status BrainRuntime::think(mc_number_t currentTimeMs) {
       return activated;
     }
   }
-
-  ExecutionContext& ctx = *surface_.context;
-  ctx.time = currentTimeMs;
-  ctx.dt = lastThinkTime_ == 0 ? 0 : currentTimeMs - lastThinkTime_;
-  ctx.currentTick++;
 
   // A completed, faulted, or cancelled rule fiber respawns; a fault kills
   // the fiber, never the rule.

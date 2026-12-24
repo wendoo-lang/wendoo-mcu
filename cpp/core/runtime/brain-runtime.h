@@ -49,10 +49,10 @@ public:
   /**
    * Advances the brain by one think. Stamps `time`, `dt` (0 until a previous
    * think exists, the difference otherwise), and the tick counter on the
-   * execution context, respawns every completed, faulted, or cancelled rule
-   * fiber, and runs one scheduler round followed by a reclaim sweep. A
-   * no-op when no page is active. Fails with `ErrorCode::HostError` on
-   * re-entry; spawn failures propagate.
+   * execution context, carries out a pending page change with its hooks,
+   * respawns every completed, faulted, or cancelled rule fiber, and runs one
+   * scheduler round followed by a reclaim sweep. A no-op when no page is active.
+   * Fails with `ErrorCode::HostError` on re-entry; spawn failures propagate.
    *
    * @param currentTimeMs - Monotonically increasing time in milliseconds.
    */
@@ -78,11 +78,11 @@ public:
    * cancelling its rule fibers) and activates the requested one. Cancels the
    * current page's rule fibers immediately; the rest of the in-flight round does
    * not run them. Requesting the current page restarts it (see
-   * {@link requestPageRestart}); out of range is a no-op. Mirrors
-   * `requestPageChange` in
+   * {@link requestPageRestart}); an index that names no page, being out of
+   * range or not a whole number, is a no-op. Mirrors `requestPageChange` in
    * external/wendoo-lang/packages/core/src/runtime/brain-runtime.ts.
    */
-  void requestPageChange(uint32_t pageIndex);
+  void requestPageChange(mc_number_t pageIndex);
 
   /**
    * Requests that the current page restart at the next {@link think}: cancels

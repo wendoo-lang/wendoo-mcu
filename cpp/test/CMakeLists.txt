@@ -15,6 +15,7 @@ add_executable(wendoo-tests
   core-func-id.test.cpp
   core-host-actions.test.cpp
   core-host-fn-parity.test.cpp
+  core-id-parity.test.cpp
   core-type-atom-id.test.cpp
   device-port.test.cpp
   device-profile-caps-parity.test.cpp
@@ -45,6 +46,7 @@ add_executable(wendoo-tests
   rule-completion.test.cpp
   rule-firing-record.test.cpp
   span.test.cpp
+  struct-field-name-parity.test.cpp
   trace-parity.test.cpp
   value.test.cpp
   vm-arena-footprint.test.cpp

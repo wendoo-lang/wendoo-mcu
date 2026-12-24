@@ -5,6 +5,7 @@
 #include <limits>
 #include <vector>
 
+#include "core/codec/program-reader.h"
 #include "core/platform/span.h"
 #include "core/runtime/core-host-actions.h"
 #include "core/runtime/core-type-atom-id.h"
@@ -19,6 +20,7 @@
 #include "core/runtime/type-registry.h"
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
+#include "core/runtime/when-result.h"
 
 namespace wendoo::test {
 
@@ -29,6 +31,20 @@ namespace wendoo::test {
  * external/wendoo-lang/packages/conformance/src/profile.ts.
  */
 inline constexpr uint32_t kConformanceProfileId = 1000;
+
+/**
+ * Number of type atoms the conformance profile declares, dense from
+ * {@link TARGET_TYPE_ATOM_BASE}: `Point`, `Anchor`, `Target`, `Marker`, `Gauge`
+ * and `Ring`. Mirrors `ConformanceTypeAtomIds` in
+ * external/wendoo-lang/packages/conformance/src/profile.ts.
+ */
+inline constexpr uint32_t kConformanceTypeAtomCount = 6;
+
+/**
+ * Reader options every corpus binary decodes under: the profile's type atoms
+ * and no shared ones, so a binary referencing any other atom fails to decode.
+ */
+inline constexpr ProgramReaderOptions kConformanceReaderOptions{kConformanceTypeAtomCount, 0};
 
 /**
  * Stable host-action ids of the conformance host profile, allocated from the
@@ -75,6 +91,29 @@ inline constexpr HostActionIds NotANumber{TARGET_ACTION_ID_BASE + 16, TARGET_FUN
 inline constexpr HostActionIds PointOutputs{TARGET_ACTION_ID_BASE + 17, TARGET_FUNC_ID_BASE + 19};
 /** Synchronous inline sensor returning a `Marker` native struct value over the world's anchor. */
 inline constexpr HostActionIds Marker{TARGET_ACTION_ID_BASE + 18, TARGET_FUNC_ID_BASE + 21};
+/** Synchronous inline sensor returning the number 0. */
+inline constexpr HostActionIds AnyZero{TARGET_ACTION_ID_BASE + 19, TARGET_FUNC_ID_BASE + 22};
+/** Synchronous inline sensor returning the number not-a-number, declared to read any value. */
+inline constexpr HostActionIds AnyNotANumber{TARGET_ACTION_ID_BASE + 20, TARGET_FUNC_ID_BASE + 23};
+/** Synchronous inline sensor returning `false`. */
+inline constexpr HostActionIds AnyFalse{TARGET_ACTION_ID_BASE + 21, TARGET_FUNC_ID_BASE + 24};
+/** Synchronous inline sensor returning the empty text. */
+inline constexpr HostActionIds AnyEmptyText{TARGET_ACTION_ID_BASE + 22, TARGET_FUNC_ID_BASE + 25};
+/** Synchronous inline sensor returning a fresh empty list of numbers. */
+inline constexpr HostActionIds EmptyList{TARGET_ACTION_ID_BASE + 23, TARGET_FUNC_ID_BASE + 26};
+/** Synchronous actuator returning the WHEN result a read at its call gets. */
+inline constexpr HostActionIds EmitWhen{TARGET_ACTION_ID_BASE + 24, TARGET_FUNC_ID_BASE + 27};
+/** Asynchronous shaper whose handle resolves to the inverted signal two ticks after its dispatch.
+ */
+inline constexpr HostActionIds DeferInvert{TARGET_ACTION_ID_BASE + 25, TARGET_FUNC_ID_BASE + 28};
+/** Asynchronous shaper whose handle resolves to twice the signal one tick after its dispatch. */
+inline constexpr HostActionIds DeferDouble{TARGET_ACTION_ID_BASE + 26, TARGET_FUNC_ID_BASE + 29};
+/** Synchronous sensor returning the WHEN result a read at its call gets. */
+inline constexpr HostActionIds ReadWhen{TARGET_ACTION_ID_BASE + 27, TARGET_FUNC_ID_BASE + 30};
+/** Synchronous sensor returning the clock its call site's page hooks last read, as a list. */
+inline constexpr HostActionIds HookClock{TARGET_ACTION_ID_BASE + 28, TARGET_FUNC_ID_BASE + 31};
+/** Asynchronous actuator whose body fails with `ScriptError` on every dispatch. */
+inline constexpr HostActionIds AsyncFault{TARGET_ACTION_ID_BASE + 29, TARGET_FUNC_ID_BASE + 33};
 } // namespace ConformanceHostActions
 
 /**
@@ -95,6 +134,8 @@ inline constexpr uint32_t DeferAdd = TARGET_FUNC_ID_BASE + 9;
  * `Point` operands.
  */
 inline constexpr uint32_t PointAdd = TARGET_FUNC_ID_BASE + 17;
+/** Asynchronous infix `defer fault`, whose body fails with `ScriptError` on every dispatch. */
+inline constexpr uint32_t DeferFault = TARGET_FUNC_ID_BASE + 32;
 } // namespace ConformanceOperators
 
 /**
@@ -198,12 +239,12 @@ inline constexpr mc_number_t kConformanceTargetLaterValue = 8.5;
 
 /**
  * The numbers a replay's random stream yields, in order, starting over from
- * the first once the last has been drawn. Every draw lies in `[0, 1)` and is
- * exactly representable at f32. Mirrors `CONFORMANCE_RANDOM_DRAWS` in
+ * the first once the last has been drawn. The last, `1 - 2^-26`, rounds to 1 at
+ * f32; every other draw is exactly representable. Mirrors `CONFORMANCE_RANDOM_DRAWS` in
  * external/wendoo-lang/packages/conformance/src/profile.ts.
  */
-inline constexpr std::array<mc_number_t, 5> kConformanceRandomDraws{0.25f, 0.875f, 0.0f, 0.5f,
-                                                                    0.0625f};
+inline constexpr std::array<mc_number_t, 6> kConformanceRandomDraws{
+    0.25f, 0.875f, 0.0f, 0.5f, 0.0625f, static_cast<mc_number_t>(1.0 - 1.0 / 67108864.0)};
 
 /**
  * The random stream every random read of a replay draws from: the
@@ -310,10 +351,10 @@ inline constexpr mc_number_t kConformancePointSealedX = 6.25;
 inline constexpr mc_number_t kConformancePointSealedY = 0.75;
 
 /** Number of conformance host-action bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostActionBindingCount = 19;
+inline constexpr uint32_t kConformanceHostActionBindingCount = 30;
 
 /** Number of conformance host-function bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostFuncBindingCount = 3;
+inline constexpr uint32_t kConformanceHostFuncBindingCount = 4;
 
 /**
  * Arg-buffer slot of the value argument of `echo`, `emit`, `defer echo`,
@@ -341,6 +382,15 @@ inline constexpr uint32_t kOperatorLhsSlot = 0;
 
 /** Arg-buffer slot of the right operand of a binary operator overload. */
 inline constexpr uint32_t kOperatorRhsSlot = 1;
+
+/** Arg-buffer slot of the signal a shaper reads. */
+inline constexpr uint32_t kShaperSignalSlot = 0;
+
+/** Whole ticks between a `defer invert` dispatch and its handle resolving. */
+inline constexpr uint32_t kDeferInvertTicks = 2;
+
+/** Whole ticks between a `defer double` dispatch and its handle resolving. */
+inline constexpr uint32_t kDeferDoubleTicks = 1;
 
 /** Count `counter` holds at a just-reset call site; its first read returns one more. */
 inline constexpr mc_number_t kCounterStart = 0;
@@ -936,6 +986,150 @@ inline Value execCounter(void*, ExecutionContext& ctx, Span<const Value>) {
   return next;
 }
 
+inline Value execAnyZero(void*, ExecutionContext&, Span<const Value>) { return Value::number(0); }
+
+inline Value execAnyFalse(void*, ExecutionContext&, Span<const Value>) { return kFalseValue; }
+
+inline Value execAnyEmptyText(void* hostData, ExecutionContext&, Span<const Value>) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  Value text;
+  if (env == nullptr || env->heap == nullptr || !env->heap->newString("", 0, env->roots, text)) {
+    return kNilValue;
+  }
+  return text;
+}
+
+/**
+ * Allocates an empty list of numbers into `out`, typed by the program's
+ * `List<Number>` entry when it has one. Returns false when the env is
+ * incomplete or the heap cannot back it.
+ */
+inline bool newNumberList(const ConformancePointEnv& env, Value& out) {
+  if (env.heap == nullptr || env.types == nullptr) {
+    return false;
+  }
+  const uint32_t numberTypeIdx =
+      env.types->findAtomType(static_cast<uint32_t>(CoreTypeAtomId::Number));
+  const uint32_t listTypeIdx =
+      numberTypeIdx == kNoTypeIdx ? kNoTypeIdx : env.types->findListType(numberTypeIdx);
+  return env.heap->newList(listTypeIdx, env.roots, out);
+}
+
+inline Value execEmptyList(void* hostData, ExecutionContext&, Span<const Value>) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  Value list;
+  return env != nullptr && newNumberList(*env, list) ? list : kNilValue;
+}
+
+/** The body of `emit when` and `read when`: the WHEN result a read at the call gets. */
+inline Value execWhenResult(void* hostData, ExecutionContext& ctx, Span<const Value>) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  return env != nullptr && env->heap != nullptr ? getWhenResult(ctx, *env->heap) : kNilValue;
+}
+
+/** Index in a `hook clock` call site's state of the clock its page-entered hook last read. */
+inline constexpr int32_t kHookClockEnteredIndex = 0;
+/** Index in a `hook clock` call site's state of the clock its page-exited hook last read. */
+inline constexpr int32_t kHookClockExitedIndex = 1;
+
+/**
+ * Stores the clock on `ctx` (`time`, `dt` and tick, in that order) at `index` of
+ * the call site's state, a two-entry list whose entries are nil until their hook
+ * runs. A failed allocation leaves the state as it was.
+ */
+inline void recordHookClock(void* hostData, ExecutionContext& ctx, int32_t index) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  Value clock;
+  if (env == nullptr || !newNumberList(*env, clock)) {
+    return;
+  }
+  ManagedHeap& heap = *env->heap;
+  ManagedHeap::Pin pinClock(heap, clock);
+  for (const mc_number_t reading : {ctx.time, ctx.dt, static_cast<mc_number_t>(ctx.currentTick)}) {
+    if (!heap.listPush(heap.list(clock), Value::number(reading), env->roots)) {
+      return;
+    }
+  }
+  if (!ctx.hasCallSiteState()) {
+    Value state;
+    if (!heap.newList(kNoTypeIdx, env->roots, state)) {
+      return;
+    }
+    ManagedHeap::Pin pinState(heap, state);
+    if (!heap.listPush(heap.list(state), kNilValue, env->roots) ||
+        !heap.listPush(heap.list(state), kNilValue, env->roots)) {
+      return;
+    }
+    ctx.setCallSiteState(state);
+  }
+  heap.listSet(heap.list(ctx.callSiteState()), index, clock);
+}
+
+inline void hookClockPageEntered(void* hostData, ExecutionContext& ctx) {
+  recordHookClock(hostData, ctx, kHookClockEnteredIndex);
+}
+
+inline void hookClockPageExited(void* hostData, ExecutionContext& ctx) {
+  recordHookClock(hostData, ctx, kHookClockExitedIndex);
+}
+
+/** The readings the call site holds: the entered clock's, then the exited clock's. */
+inline Value execHookClock(void* hostData, ExecutionContext& ctx, Span<const Value>) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  Value readings;
+  if (env == nullptr || !newNumberList(*env, readings)) {
+    return kNilValue;
+  }
+  if (!ctx.hasCallSiteState()) {
+    return readings;
+  }
+  ManagedHeap& heap = *env->heap;
+  ManagedHeap::Pin pinReadings(heap, readings);
+  for (const int32_t index : {kHookClockEnteredIndex, kHookClockExitedIndex}) {
+    const Value clock = heap.listGet(heap.list(ctx.callSiteState()), index);
+    if (!clock.isList()) {
+      continue;
+    }
+    for (uint32_t i = 0; i < heap.list(clock)->size; i++) {
+      if (!heap.listPush(heap.list(readings), heap.list(clock)->items[i], env->roots)) {
+        return kNilValue;
+      }
+    }
+  }
+  return readings;
+}
+
+/** Fails every dispatch before its body returns, so the VM frees the handle. */
+inline Status execAsyncFault(void*, ExecutionContext&, Span<const Value>, AsyncHandle) {
+  return Status::fail(ErrorCode::ScriptError);
+}
+
+/** Resolves `value` on `handle` `ticks` thinks from now, or at once when there is no world. */
+inline Status resolveAfter(void* hostData, const ExecutionContext& ctx, uint32_t ticks,
+                           const Value& value, AsyncHandle handle) {
+  ConformanceWorld* world = static_cast<ConformanceWorld*>(hostData);
+  if (world == nullptr) {
+    handle.resolve(value);
+    return Status::ok();
+  }
+  world->defer(ctx.currentTick, ticks, handle, value, DeferredOutcome::Resolve);
+  return Status::ok();
+}
+
+inline Status execDeferInvert(void* hostData, ExecutionContext& ctx, Span<const Value> args,
+                              AsyncHandle handle) {
+  const Value signal = valueArg(args, kShaperSignalSlot);
+  const Value inverted = Value::boolean(!(signal.isBoolean() && signal.asBoolean()));
+  return resolveAfter(hostData, ctx, kDeferInvertTicks, inverted, handle);
+}
+
+inline Status execDeferDouble(void* hostData, ExecutionContext& ctx, Span<const Value> args,
+                              AsyncHandle handle) {
+  const Value signal = valueArg(args, kShaperSignalSlot);
+  const Value doubled = signal.isNumber() ? Value::number(signal.asNumber() * 2) : kNilValue;
+  return resolveAfter(hostData, ctx, kDeferDoubleTicks, doubled, handle);
+}
+
 } // namespace conformance_detail
 
 /**
@@ -943,13 +1137,14 @@ inline Value execCounter(void*, ExecutionContext& ctx, Span<const Value>) {
  * profile action in registry order: echo, emit, defer echo, defer fail, fault,
  * signal, counter, defer cancel, defer read, emit text, emit flag, defer
  * point, defer anchor, defer target, emit all, destroy anchor, not a number, point
- * outputs, marker. `world` and `pointEnv` must outlive every dispatch through the
- * table, and the caller fills `pointEnv`'s fields before the first `defer
- * point` settlement is due and the first `point outputs` dispatch.
+ * outputs, marker, any zero, any not a number, any false, any empty text, empty
+ * list, emit when, defer invert, defer double, read when, hook clock, async
+ * fault. `world` and `pointEnv` must outlive every dispatch through the
+ * table, and the caller fills `pointEnv`'s fields before the runtime starts.
  *
  * @param world - Deterministic world the deferred actions park their handles in.
- * @param pointEnv - Construction env the `defer point` binding settles through and
- *   the `point outputs` binding builds and writes its outputs through.
+ * @param pointEnv - Heap, type registry, and roots every binding that builds or reads a
+ *   managed value works through.
  */
 inline std::array<HostActionBinding, kConformanceHostActionBindingCount>
 makeConformanceHostActionBindings(ConformanceWorld& world, ConformancePointEnv& pointEnv) {
@@ -986,6 +1181,28 @@ makeConformanceHostActionBindings(ConformanceWorld& world, ConformancePointEnv& 
       {ConformanceHostActions::PointOutputs.actionId, &conformance_detail::execPointOutputs,
        nullptr, &pointEnv},
       {ConformanceHostActions::Marker.actionId, &conformance_detail::execMarker, nullptr, &world},
+      {ConformanceHostActions::AnyZero.actionId, &conformance_detail::execAnyZero, nullptr, &world},
+      {ConformanceHostActions::AnyNotANumber.actionId, &conformance_detail::execNotANumber, nullptr,
+       &world},
+      {ConformanceHostActions::AnyFalse.actionId, &conformance_detail::execAnyFalse, nullptr,
+       &world},
+      {ConformanceHostActions::AnyEmptyText.actionId, &conformance_detail::execAnyEmptyText,
+       nullptr, &pointEnv},
+      {ConformanceHostActions::EmptyList.actionId, &conformance_detail::execEmptyList, nullptr,
+       &pointEnv},
+      {ConformanceHostActions::EmitWhen.actionId, &conformance_detail::execWhenResult, nullptr,
+       &pointEnv},
+      {ConformanceHostActions::DeferInvert.actionId, nullptr, nullptr, &world,
+       &conformance_detail::execDeferInvert},
+      {ConformanceHostActions::DeferDouble.actionId, nullptr, nullptr, &world,
+       &conformance_detail::execDeferDouble},
+      {ConformanceHostActions::ReadWhen.actionId, &conformance_detail::execWhenResult, nullptr,
+       &pointEnv},
+      {ConformanceHostActions::HookClock.actionId, &conformance_detail::execHookClock,
+       &conformance_detail::hookClockPageEntered, &pointEnv, nullptr, false, nullptr,
+       &conformance_detail::hookClockPageExited},
+      {ConformanceHostActions::AsyncFault.actionId, nullptr, nullptr, &world,
+       &conformance_detail::execAsyncFault},
   }};
 }
 
@@ -1030,10 +1247,44 @@ makeConformanceRegisteredStructSlotCounts() {
   }};
 }
 
+/** Fields of the `Point` struct type. Mirrors `ConformancePointField`. */
+inline constexpr std::array<RegisteredStructField, 2> kConformancePointFields{{
+    {"x", kConformancePointFieldX},
+    {"y", kConformancePointFieldY},
+}};
+
+/** Fields of the `Anchor` native struct type. Mirrors `ConformanceAnchorField`. */
+inline constexpr std::array<RegisteredStructField, 3> kConformanceAnchorFields{{
+    {"x", kConformanceAnchorFieldX},
+    {"y", kConformanceAnchorFieldY},
+    {"at", kConformanceAnchorFieldAt},
+}};
+
+/** Fields of the `Target` native struct type. Mirrors `ConformanceTargetField`. */
+inline constexpr std::array<RegisteredStructField, 1> kConformanceTargetFields{{
+    {"value", kConformanceTargetFieldValue},
+}};
+
+/** Fields of the `Marker` native struct type. Mirrors `ConformanceMarkerField`. */
+inline constexpr std::array<RegisteredStructField, 1> kConformanceMarkerFields{{
+    {"x", kConformanceMarkerFieldX},
+}};
+
+/**
+ * Fields of the registered (atom) struct types this mirror implements, installed
+ * on a {@link TypeRegistry} so `GET_FIELD` and `SET_FIELD` resolve their names.
+ */
+inline constexpr std::array<RegisteredStructFields, 4> kConformanceRegisteredStructFields{{
+    {kConformancePointAtomId, {kConformancePointFields.data(), kConformancePointFields.size()}},
+    {kConformanceAnchorAtomId, {kConformanceAnchorFields.data(), kConformanceAnchorFields.size()}},
+    {kConformanceTargetAtomId, {kConformanceTargetFields.data(), kConformanceTargetFields.size()}},
+    {kConformanceMarkerAtomId, {kConformanceMarkerFields.data(), kConformanceMarkerFields.size()}},
+}};
+
 /**
  * Builds the conformance host-function binding table, one entry per profile
- * operator overload: `defer plus`, `point plus`, and the `Point` overload of
- * the core `eq`. `world` and `pointEnv` must outlive every dispatch through
+ * operator overload: `defer plus`, `point plus`, the `Point` overload of the
+ * core `eq`, and `defer fault`. `world` and `pointEnv` must outlive every dispatch through
  * the table, and the caller fills `pointEnv`'s fields before the first `point
  * plus` or `eq` dispatch.
  *
@@ -1047,6 +1298,7 @@ makeConformanceHostFuncBindings(ConformanceWorld& world, ConformancePointEnv& po
       {ConformanceOperators::DeferAdd, nullptr, &world, &conformance_detail::execDeferAdd},
       {ConformanceOperators::PointAdd, &conformance_detail::execPointAdd, &pointEnv},
       {ConformanceOperatorOverloads::PointEqual, &conformance_detail::execPointEqual, &pointEnv},
+      {ConformanceOperators::DeferFault, nullptr, &world, &conformance_detail::execAsyncFault},
   }};
 }
 

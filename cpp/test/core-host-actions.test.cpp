@@ -143,6 +143,39 @@ TEST_CASE("the timeout sensor fires at the device tick cadence (16 ms thinks)") 
   CHECK(fired[1] == 127);
 }
 
+TEST_CASE("the timeout sensor rounds its delay to milliseconds before adding it to the time") {
+  std::vector<uint8_t> arenaStorage(4 * 1024);
+  RegionArena arena(Span<uint8_t>(arenaStorage.data(), arenaStorage.size()));
+  ManagedHeap heap(arena);
+  ExecutionContext ctx;
+  std::vector<uint8_t> ctxStorage(1024);
+  RegionArena ctxArena(Span<uint8_t>(ctxStorage.data(), ctxStorage.size()));
+  REQUIRE(ctx.bindSlots(ctxArena, 0, 1, 0));
+  ctx.currentCallSiteId = 0;
+  ctx.currentTick = 1;
+  ctx.time = 5000;
+  CoreHostActionEnv env;
+  env.heap = &heap;
+
+  // A single fused multiply-add of this delay and time rounds to 33666.66797.
+  const Value delay = Value::number(28.666666f);
+  CHECK_FALSE(wendoo::execTimeout(&env, ctx, {&delay, 1}).asBoolean());
+  const Value fireTime =
+      heap.listGet(heap.list(ctx.callSiteState()), wendoo::kTimeoutFireTimeIndex);
+  CHECK(fireTime.asNumber() == 33666.6640625f);
+}
+
+TEST_CASE("the random sensor reads a draw that rounds to 1 as the largest number below 1") {
+  struct : RandomStream {
+    mc_number_t next() override { return 1.0f; }
+  } stream;
+  CoreHostActionEnv env;
+  env.rng = &stream;
+  ExecutionContext ctx;
+  const Value result = wendoo::execRandom(&env, ctx, {});
+  CHECK(result.asNumber() == 0x1.fffffep-1f);
+}
+
 TEST_CASE("the random sensor yields the surface rng stream") {
   VmRng rng;
   VmRng reference;

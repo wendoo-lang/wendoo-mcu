@@ -551,6 +551,30 @@ Status dispatchGetWhenResult(const RuntimeSurface& surface, const ProgramImage& 
 }
 
 /**
+ * Services `ContextSetWhenResult`: stores its one argument as the WHEN result of
+ * the rule in scope for `frame` and returns nil. A no-op outside a rule. Faults
+ * `HostError` without a context or a heap that can back the store, and
+ * `ScriptError` without an argument. Mirrors `setWhenResult` in
+ * external/wendoo-lang/packages/core/src/runtime/context.ts.
+ */
+Status dispatchSetWhenResult(Span<const Value> args, const RuntimeSurface& surface,
+                             const ProgramImage& program, const Frame& frame, Value& out) {
+  if (surface.context == nullptr || surface.heap == nullptr) {
+    return Status::fail(ErrorCode::HostError);
+  }
+  if (args.empty()) {
+    return Status::fail(ErrorCode::ScriptError);
+  }
+  if (!ruleVarSet(surface.context, surface.heap, surface.roots,
+                  resolveFrameRuleFuncId(program, frame), Value::number(kWhenResultRuleVarKey),
+                  args[0])) {
+    return Status::fail(ErrorCode::HostError);
+  }
+  out = kNilValue;
+  return Status::ok();
+}
+
+/**
  * The firing record a chain gate writes: `DidFire` when the rule fired, and on a
  * rule that did not fire the record of its subject -- the rule directly above it
  * at its own nesting level. A rule with no subject records its own outcome.
@@ -721,10 +745,14 @@ bool isTruthy(const Value& value, const ProgramImage& program, const ManagedHeap
   case ValueTag::Boolean:
     return value.asBoolean();
   case ValueTag::Number:
-    // NaN compares unequal to zero, so NaN numbers are truthy, matching the
-    // TS reference rule (`v !== 0`).
-    return value.asNumber() != 0.0f;
+    return value.asNumber() != 0.0f && value.asNumber() == value.asNumber(); // false for NaN
   case ValueTag::String: {
+    if (value.isManagedString()) {
+      // Reachable only with a configured heap.
+      const char* bytes = nullptr;
+      uint32_t length = 0;
+      return heap != nullptr && heap->stringContent(value, bytes, length) && length > 0;
+    }
     const uint32_t index = value.borrowedStringIndex();
     return index < program.strings.size() && program.strings[index].length > 0;
   }
@@ -1165,6 +1193,8 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
           status = dispatchContextVariableFunc(coreId, args, program, surface, frame, result);
         } else if (coreId == CoreFuncId::ContextGetWhenResult) {
           status = dispatchGetWhenResult(surface, program, frame, result);
+        } else if (coreId == CoreFuncId::ContextSetWhenResult) {
+          status = dispatchSetWhenResult(args, surface, program, frame, result);
         } else {
           const HostCallEnv env{surface.heap, surface.roots, surface.rng, surface.types};
           status = callCoreHostFunction(coreId, args, env, result);
@@ -1402,10 +1432,14 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     case Op::WHEN_START: {
       // The WHEN section leaves exactly one value for the gate at its end. The
       // rule's firing record reads Evaluating from here until that gate writes
-      // the outcome.
+      // the outcome, and the rule holds no WHEN result of its own until then, so
+      // a read in the section reaches the enclosing rule's.
       if (surface.context != nullptr) {
-        surface.context->setRuleFiringState(resolveFrameRuleFuncId(program, frame),
-                                            RuleFiringState::Evaluating);
+        const uint32_t ruleFuncId = resolveFrameRuleFuncId(program, frame);
+        surface.context->setRuleFiringState(ruleFuncId, RuleFiringState::Evaluating);
+        if (surface.heap != nullptr) {
+          clearWhenResult(*surface.context, *surface.heap, ruleFuncId);
+        }
       }
       frame.pc++;
       break;
@@ -2192,8 +2226,8 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::GET_FIELD: {
-      // Dynamic computed-key read: resolve the field name to its id and read
-      // that field. A non-struct source or an unresolved name yields nil.
+      // Name-keyed read: resolve the field name to its id in the value's own
+      // type and read that field. A non-struct source or an unresolved name yields nil.
       Value fieldName;
       Value source;
       if (!popValue(state, fieldName) || !popValue(state, source)) {
@@ -2224,19 +2258,14 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::SET_FIELD: {
-      // Dynamic computed-key write: deep-copy the value (struct value-semantics),
-      // resolve the field name to its id, and write that field. An unresolved
+      // Name-keyed write: resolve the field name to its id in the value's own
+      // type and store the popped value in that field, uncopied. An unresolved
       // name leaves the struct unchanged.
       if (state.stackDepth < 3) {
         return fault(ErrorCode::StackUnderflow);
       }
       if (surface.heap == nullptr) {
         return fault(ErrorCode::HostError);
-      }
-      // The value is the stack top; deep-copy it while it stays rooted there.
-      Value copied;
-      if (!surface.heap->deepCopy(state.stack[state.stackDepth - 1], surface.roots, copied)) {
-        return fault(ErrorCode::StackOverflow);
       }
       Value value;
       Value fieldName;
@@ -2255,7 +2284,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (surface.types != nullptr &&
           stringValueBytes(fieldName, program, *surface.heap, nameBytes, nameLen) &&
           surface.types->findStructField(source.typeId(), nameBytes, nameLen, fieldId)) {
-        if (!writeStructFieldById(surface, source, fieldId, copied)) {
+        if (!writeStructFieldById(surface, source, fieldId, value)) {
           return fault(ErrorCode::ScriptError);
         }
       }

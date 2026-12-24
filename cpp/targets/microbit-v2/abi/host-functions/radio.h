@@ -36,6 +36,9 @@ enum class RadioPacketField : uint32_t
     Time = 8,
 };
 
+/** Field storage slot count of the `RadioPacket` value struct (its highest field id + 1). */
+inline constexpr uint32_t kRadioPacketSlotCount = 9;
+
 /**
  * The radio port and managed heap a radio send / config host function reaches.
  * The heap resolves managed or borrowed string / buffer arguments; config and
@@ -285,7 +288,7 @@ namespace detail
 
 /** Builds a `RadioPacket` value struct for `packet`, pinned, into `out`. Returns false on heap
  * exhaustion. */
-inline bool buildRadioPacketStruct(MicroBitV2RadioReceiveEnv &env, uint32_t packetTypeIdx,
+inline bool buildRadioPacketStruct(MicroBitV2RadioReceiveEnv &env, uint32_t packetTypeId,
                                    const RadioPacketView &packet, Value &out)
 {
     Value nameV;
@@ -308,7 +311,7 @@ inline bool buildRadioPacketStruct(MicroBitV2RadioReceiveEnv &env, uint32_t pack
         return false;
     }
     ManagedHeap::Pin bufferPin(*env.heap, bufferV);
-    if (!env.heap->newStruct(packetTypeIdx, 9, env.roots, out))
+    if (!env.heap->newStruct(packetTypeId, kRadioPacketSlotCount, env.roots, out))
     {
         return false;
     }
@@ -355,8 +358,14 @@ inline Status execRadioReceive(void *hostData, Span<const Value> args, Value &re
     MicroBitV2RadioReceiveEnv &env = *static_cast<MicroBitV2RadioReceiveEnv *>(hostData);
     const uint32_t listTypeIdx =
         env.types->findAtomType(static_cast<uint32_t>(MicroBitV2TypeAtomId::RadioPacketList));
-    const uint32_t packetTypeIdx =
+    // A program that never names RadioPacket has no type-table entry for it; its
+    // packets then carry the type's atom id.
+    uint32_t packetTypeId =
         env.types->findAtomType(static_cast<uint32_t>(MicroBitV2TypeAtomId::RadioPacket));
+    if (packetTypeId == kNoTypeIdx)
+    {
+        packetTypeId = static_cast<uint32_t>(MicroBitV2TypeAtomId::RadioPacket);
+    }
 
     Value listValue;
     if (!env.heap->newList(listTypeIdx, env.roots, listValue))
@@ -379,7 +388,7 @@ inline Status execRadioReceive(void *hostData, Span<const Value> args, Value &re
                 continue;
             }
             Value packetValue;
-            if (!detail::buildRadioPacketStruct(env, packetTypeIdx, packet, packetValue))
+            if (!detail::buildRadioPacketStruct(env, packetTypeId, packet, packetValue))
             {
                 return Status::fail(ErrorCode::StackOverflow);
             }

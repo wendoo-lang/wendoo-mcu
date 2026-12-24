@@ -36,7 +36,6 @@ using wendoo::HostActionBinding;
 using wendoo::LoadError;
 using wendoo::ObservableTraceWriter;
 using wendoo::ProgramImage;
-using wendoo::ProgramReaderOptions;
 using wendoo::RegionArena;
 using wendoo::Result;
 using wendoo::RuntimeSurface;
@@ -45,6 +44,7 @@ using wendoo::Value;
 using wendoo::VmObserver;
 using wendoo::test::ConformanceWorld;
 using wendoo::test::JsonValue;
+using wendoo::test::kConformanceReaderOptions;
 
 namespace {
 
@@ -62,13 +62,6 @@ constexpr const char* kProfilePrecision = "f32";
  * the corpus schedules with these values.
  */
 constexpr DeviceProfileCaps kConformanceCaps{1000, 10000, 100, 256, 256, 64, 16, 8};
-
-/**
- * Type-atom ranges the conformance profile registers: four target type atoms
- * (the `Point`, `Anchor`, `Target`, and `Marker` structs) and no shared type
- * atoms, so a corpus binary referencing any other atom fails to decode.
- */
-constexpr ProgramReaderOptions kConformanceReaderOptions{4, 0};
 
 /** One corpus case as the manifest declares it. */
 struct CorpusCase {
@@ -220,6 +213,8 @@ std::string runImageTrace(const ProgramImage& image, RegionArena& arena,
   types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   const auto nativeStructs = wendoo::test::makeConformanceNativeStructBindings();
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::test::kConformanceRegisteredStructFields.data(),
+                                   wendoo::test::kConformanceRegisteredStructFields.size()});
   heap.setTypes(&types);
   wendoo::test::ConformanceNativeEnv nativeEnv;
   wendoo::test::gConformanceNativeEnv = &nativeEnv;

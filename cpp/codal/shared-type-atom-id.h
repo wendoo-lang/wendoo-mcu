@@ -33,6 +33,16 @@ inline constexpr uint32_t kSharedTypeAtomIdCount = 1;
  */
 inline constexpr uint32_t kSharedImageSlotCount = 3;
 
+/**
+ * Fields of the `Image` value struct. Mirrors the `Image` type registered in
+ * packages/wodal/src/wendoo/shared-module.ts.
+ */
+inline constexpr std::array<RegisteredStructField, 3> kSharedImageStructFields{{
+    {"width", 0},
+    {"height", 1},
+    {"pixels", 2},
+}};
+
 /** Number of shared registered (atom) value-struct slot-count entries. */
 inline constexpr uint32_t kSharedRegisteredStructCount = 1;
 

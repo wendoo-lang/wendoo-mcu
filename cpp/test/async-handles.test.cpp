@@ -605,6 +605,48 @@ TEST_CASE("spawnAsyncActionChild runs a bytecode action child and resolves its r
   CHECK(settled->result.asNumber() == 99.0f);
 }
 
+TEST_CASE("an async action body reads the clock of the think each of its slices runs in") {
+  AsyncFixture fx;
+  ProgramBuilder& b = fx.builder;
+  b.poolString("page-id");
+  b.valueNil();
+  // func 0: page root (unused here). func 1: action body reading the clock on
+  // both sides of a yield.
+  b.beginFunction().instr(Op::PUSH_CONST_VAL, 0).instr(Op::RET);
+  b.beginFunction()
+      .instr(Op::HOST_ACTION_CALL, 1, 0, 0)
+      .instr(Op::POP)
+      .instr(Op::YIELD)
+      .instr(Op::HOST_ACTION_CALL, 1, 0, 0)
+      .instr(Op::RET);
+  b.beginPage(0).pageRoot(0);
+  const ProgramImage image = b.build(fx.storage);
+
+  std::vector<mc_number_t> times;
+  const HostActionBinding binding{1,
+                                  [](void* hostData, ExecutionContext& ctx, Span<const Value>) {
+                                    static_cast<std::vector<mc_number_t>*>(hostData)->push_back(
+                                        ctx.time);
+                                    return wendoo::kVoidValue;
+                                  },
+                                  nullptr, &times};
+  RuntimeSurface surface{&fx.ctx, {&binding, 1}, &fx.observer};
+  FiberScheduler scheduler(image, surface, fx.pools.arena, kAsyncDeviceProfileCaps);
+  REQUIRE(fx.ctx.bindSlots(fx.pools.arena, 0, 1));
+
+  fx.ctx.time = 16;
+  ErrorCode err = ErrorCode::HostError;
+  REQUIRE(scheduler.spawnAsyncActionChild(1, 0, 0, wendoo::kNoFuncId, {}, err) !=
+          wendoo::kNoHandleId);
+  fx.ctx.time = 32;
+  scheduler.tick();
+  fx.ctx.time = 48;
+  scheduler.tick();
+  REQUIRE(times.size() == 2);
+  CHECK(times[0] == 32.0f);
+  CHECK(times[1] == 48.0f);
+}
+
 TEST_CASE("a faulting bytecode action child rejects its result handle") {
   AsyncFixture fx;
   ProgramBuilder& b = fx.builder;

@@ -19,18 +19,15 @@ inline constexpr uint32_t kSwitchPageStringSlot = 1;
 
 /**
  * Actuator body: switch the active page. A number argument names a 1-based page
- * number; a string argument names a stable page id; with neither the current
- * page restarts. `hostData` is the bound {@link CoreHostActionEnv}. Mirrors the
- * TS switch-page actuator.
+ * number, and one that names no page does nothing; a string argument names a
+ * stable page id; with neither the current page restarts. `hostData` is the
+ * bound {@link CoreHostActionEnv}. Mirrors the TS switch-page actuator.
  */
 inline Value execSwitchPage(void* hostData, ExecutionContext& ctx, Span<const Value> args) {
   static_cast<void>(ctx);
   CoreHostActionEnv& env = *static_cast<CoreHostActionEnv*>(hostData);
   if (kSwitchPageNumberSlot < args.size() && args[kSwitchPageNumberSlot].isNumber()) {
-    const mc_number_t pageNumber = args[kSwitchPageNumberSlot].asNumber() - 1;
-    if (pageNumber >= 0) {
-      env.brain->requestPageChange(static_cast<uint32_t>(pageNumber));
-    }
+    env.brain->requestPageChange(args[kSwitchPageNumberSlot].asNumber() - 1);
     return kVoidValue;
   }
   if (kSwitchPageStringSlot < args.size() && args[kSwitchPageStringSlot].isString()) {

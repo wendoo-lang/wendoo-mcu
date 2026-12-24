@@ -5,6 +5,8 @@
 #include "core/runtime/fiber-scheduler.h"
 #include "core/runtime/handle-table.h"
 #include "core/runtime/host-action.h"
+#include "core/runtime/host-actions/actuators/switch-page.h"
+#include "core/runtime/host-actions/core-host-action-env.h"
 #include "core/runtime/host-function.h"
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
@@ -12,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -308,6 +311,91 @@ TEST_CASE("a page transition runs exited hooks, then the new page's hooks, then 
   REQUIRE(brain.think(32.0f).isOk());
   CHECK(log == "x1e0");
   CHECK(ctx.currentCallSiteId == kNoCallSiteId);
+}
+
+namespace {
+
+/** The clock one page hook read. */
+struct ClockReading {
+  float time;
+  float dt;
+  uint32_t tick;
+};
+
+void recordClock(void* hostData, ExecutionContext& ctx) {
+  static_cast<std::vector<ClockReading>*>(hostData)->push_back({ctx.time, ctx.dt, ctx.currentTick});
+}
+
+} // namespace
+
+TEST_CASE("the hooks of a page change read the clock of the think that carries it out") {
+  ProgramBuilder b;
+  b.poolString("page-0").poolString("page-1");
+  b.beginPage(0).pageHostCallSite(0, 1);
+  b.beginPage(1).pageHostCallSite(1, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  std::vector<ClockReading> readings;
+  HostActionBinding binding{1, &execNoop, &recordClock, &readings};
+  binding.onPageExited = &recordClock;
+  ExecutionContext ctx;
+  RuntimeSurface surface{&ctx, {&binding, 1}, nullptr};
+  SchedulerStorage pools;
+  FiberScheduler scheduler(image, surface, pools.arena, wendoo::test::kDeviceProfileCaps);
+  BrainRuntime brain(image, scheduler, surface);
+  REQUIRE(brain.startup().isOk());
+  REQUIRE(brain.think(16.0f).isOk());
+  brain.requestPageChange(1);
+  REQUIRE(brain.think(48.0f).isOk());
+
+  // Startup's entered hook, then page 0's exited and page 1's entered hooks.
+  REQUIRE(readings.size() == 3);
+  CHECK(readings[0].time == 0.0f);
+  CHECK(readings[0].tick == 0);
+  for (size_t i = 1; i < readings.size(); i++) {
+    CAPTURE(i);
+    CHECK(readings[i].time == 48.0f);
+    CHECK(readings[i].dt == 32.0f);
+    CHECK(readings[i].tick == 2);
+  }
+}
+
+TEST_CASE("a page number that names no page leaves the current page active") {
+  ProgramBuilder b;
+  b.poolString("page-0").poolString("page-1");
+  b.beginPage(0).pageHostCallSite(0, 1);
+  b.beginPage(1).pageHostCallSite(1, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  std::string log;
+  const HostActionBinding bindings[1] = {hookedLogBinding(log)};
+  ExecutionContext ctx;
+  RuntimeSurface surface{&ctx, {bindings, 1}, nullptr};
+  SchedulerStorage pools;
+  FiberScheduler scheduler(image, surface, pools.arena, wendoo::test::kDeviceProfileCaps);
+  BrainRuntime brain(image, scheduler, surface);
+  REQUIRE(brain.startup().isOk());
+  log.clear();
+
+  wendoo::CoreHostActionEnv env;
+  env.brain = &brain;
+  // Each is one more than a page index, as a rule numbers pages from 1.
+  for (const float pageNumber :
+       {1.5f, 2.5f, 0.0f, -1.0f, 3.0f, 1e30f, std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::quiet_NaN()}) {
+    CAPTURE(pageNumber);
+    brain.requestPageChange(pageNumber - 1);
+    const Value arg = Value::number(pageNumber);
+    wendoo::execSwitchPage(&env, ctx, {&arg, 1});
+    REQUIRE(brain.think(16.0f).isOk());
+    CHECK(log.empty());
+  }
+  const Value pageTwo = Value::number(2.0f);
+  wendoo::execSwitchPage(&env, ctx, {&pageTwo, 1});
+  REQUIRE(brain.think(32.0f).isOk());
+  CHECK_FALSE(log.empty());
 }
 
 TEST_CASE("a reset call site re-runs its initializer on the next activation") {

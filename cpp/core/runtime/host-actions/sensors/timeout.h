@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "core/platform/span.h"
+#include "core/runtime/duration-ms.h"
 #include "core/runtime/execution-context.h"
 #include "core/runtime/host-actions/core-host-action-env.h"
 #include "core/runtime/managed-heap.h"
@@ -96,13 +97,14 @@ inline Value execTimeout(void* hostData, ExecutionContext& ctx, Span<const Value
   mc_number_t fireTime = env.heap->listGet(obj, kTimeoutFireTimeIndex).asNumber();
   mc_number_t lastTick = env.heap->listGet(obj, kTimeoutLastTickIndex).asNumber();
 
+  const mc_number_t delayMs = durationMs(delay);
   bool shouldFire = false;
   if (static_cast<mc_number_t>(ctx.currentTick) != lastTick + 1) {
-    fireTime = ctx.time + delay * 1000.0f;
+    fireTime = ctx.time + delayMs;
   }
   if (ctx.time >= fireTime) {
     shouldFire = true;
-    fireTime = ctx.time + delay * 1000.0f;
+    fireTime = ctx.time + delayMs;
   }
   lastTick = static_cast<mc_number_t>(ctx.currentTick);
 

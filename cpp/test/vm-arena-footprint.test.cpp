@@ -17,6 +17,7 @@
 #include "targets/microbit-v2/abi/host-actions/host-action-bindings.h"
 #include "targets/microbit-v2/abi/host-functions/host-func-bindings.h"
 #include "targets/microbit-v2/abi/native-struct-bindings.h"
+#include "targets/microbit-v2/abi/registered-struct-fields.h"
 #include "targets/microbit-v2/abi/registered-structs.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
@@ -140,6 +141,8 @@ LoadMeasurement measureLoad(const std::vector<uint8_t>& wire) {
   TypeRegistry types(image);
   auto nativeStructs = makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields(
+      {kMicroBitV2RegisteredStructFields.data(), kMicroBitV2RegisteredStructFields.size()});
   auto registeredStructs = makeMicroBitV2RegisteredStructSlotCounts();
   types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   ExecutionContext ctx;

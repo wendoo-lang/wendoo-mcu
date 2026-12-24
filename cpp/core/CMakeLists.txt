@@ -8,6 +8,7 @@ add_library(wendoo-core STATIC
   runtime/brain-runtime.cpp
   runtime/bytecode.cpp
   runtime/core-host-functions.cpp
+  runtime/duration-ms.cpp
   runtime/error-code.cpp
   runtime/fiber-scheduler.cpp
   runtime/load-error.cpp
@@ -24,6 +25,7 @@ set_source_files_properties(
   runtime/binary32-format.cpp
   runtime/binary32-parse.cpp
   runtime/binary32-transcendental.cpp
+  runtime/duration-ms.cpp
   PROPERTIES COMPILE_OPTIONS "-ffp-contract=off"
 )
 

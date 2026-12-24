@@ -736,17 +736,19 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
   uint32_t lb = 0;
 
   switch (id) {
-  // --- Boolean operators ---
+  // --- Boolean operators (not: true, == and !=: false on a non-boolean operand) ---
   case CoreFuncId::OpAndBoolean:
     return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba && bb, out) : unsupported();
   case CoreFuncId::OpOrBoolean:
     return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba || bb, out) : unsupported();
   case CoreFuncId::OpNotBoolean:
-    return boolArg(args, 0, ba) ? okBool(!ba, out) : unsupported();
+    return boolArg(args, 0, ba) ? okBool(!ba, out) : okBool(true, out);
   case CoreFuncId::OpEqualToBoolean:
-    return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba == bb, out) : unsupported();
+    return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba == bb, out)
+                                                          : okBool(false, out);
   case CoreFuncId::OpNotEqualToBoolean:
-    return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba != bb, out) : unsupported();
+    return (boolArg(args, 0, ba) && boolArg(args, 1, bb)) ? okBool(ba != bb, out)
+                                                          : okBool(false, out);
 
   // --- Arithmetic (nil on bad operand or NaN result) ---
   case CoreFuncId::OpAddNumber:
@@ -883,18 +885,11 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
 
   // --- Conversions ---
   case CoreFuncId::ConvNumberToBoolean:
-    return rawNumber(args, 0, a) ? okBool(a != 0.0f, out) : unsupported();
+    return rawNumber(args, 0, a) ? okBool(a != 0.0f && !isNan(a), out) : unsupported();
   case CoreFuncId::ConvBooleanToNumber:
     return boolArg(args, 0, ba) ? okNumber(ba ? 1.0f : 0.0f, out) : unsupported();
-  case CoreFuncId::ConvStringToBoolean: {
-    if (!stringArg(env, args, 0, sa, la)) {
-      return unsupported();
-    }
-    uint32_t s = 0;
-    uint32_t e = 0;
-    trimRange(sa, la, s, e);
-    return okBool(e > s, out);
-  }
+  case CoreFuncId::ConvStringToBoolean:
+    return stringArg(env, args, 0, sa, la) ? okBool(la > 0, out) : unsupported();
   case CoreFuncId::ConvBooleanToString:
     if (!boolArg(args, 0, ba)) {
       return unsupported();
@@ -1250,7 +1245,7 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
   case CoreFuncId::MathTan:
     return rawNumber(args, 0, a) ? okNumber(binary32::tan(a), out) : unsupported();
 
-  // --- Context/sensor/actuator ids: not core host-call bodies ---
+  // --- Context/sensor/actuator/shaper ids: not core host-call bodies ---
   default:
     return unsupported();
   }

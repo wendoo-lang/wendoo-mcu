@@ -23,7 +23,7 @@ inline constexpr uint32_t SHARED_TYPE_ATOM_BASE = 2048;
 
 /**
  * Stable type-atom ids of the core nominal types: the scalar types, the named
- * core list type, and the built-in context structs. Mirrors the
+ * core list type, the built-in context structs, and the buffer type. Mirrors the
  * CoreTypeAtomId enum in
  * external/wendoo-lang/packages/core/src/runtime/abi-ids.ts. Serialized
  * programs reference nominal types by atom id, so the values are wire-stable:
@@ -46,9 +46,10 @@ enum class CoreTypeAtomId : uint32_t {
   EngineContext = 9,
   RuleContext = 10,
   Context = 11,
+  Buffer = 12,
 };
 
 /** Number of declared {@link CoreTypeAtomId} members; ids are dense from 0. */
-inline constexpr uint32_t kCoreTypeAtomIdCount = 12;
+inline constexpr uint32_t kCoreTypeAtomIdCount = 13;
 
 } // namespace wendoo

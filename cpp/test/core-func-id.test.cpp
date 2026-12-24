@@ -21,8 +21,11 @@ TEST_CASE("CoreFuncId extremes and count are wire-stable") {
   CHECK(static_cast<uint32_t>(CoreFuncId::ConvEnumToNumber) == 105);
   CHECK(static_cast<uint32_t>(CoreFuncId::SensorOtherwise) == 106);
   CHECK(static_cast<uint32_t>(CoreFuncId::SensorRuleTrigger) == 107);
-  CHECK(kCoreFuncIdCount == 108);
-  CHECK(static_cast<uint32_t>(CoreFuncId::SensorRuleTrigger) == kCoreFuncIdCount - 1);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ShaperOnce) == 108);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ContextSetWhenResult) == 109);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ShaperThreshold) == 110);
+  CHECK(kCoreFuncIdCount == 123);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ShaperRamp) == kCoreFuncIdCount - 1);
   CHECK(kCoreFuncIdCount <= TARGET_FUNC_ID_BASE);
 }
 

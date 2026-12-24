@@ -61,7 +61,7 @@ struct NativeStructTypeBinding {
 /**
  * Field storage slot count of a host-registered (atom) struct type, keyed by its
  * stable type-atom id. `STRUCT_NEW` reads it to size a managed struct allocation
- * of that type.
+ * of that type, and its presence marks the type's values as managed heap structs.
  */
 struct RegisteredStructSlotCount {
   /** Stable type-atom id of the registered struct type. */
@@ -71,10 +71,33 @@ struct RegisteredStructSlotCount {
   uint32_t slotCount;
 };
 
+/** One field of a host-registered struct type: its name and its numeric field id. */
+struct RegisteredStructField {
+  /** NUL-terminated field name. */
+  const char* name;
+
+  /** The field's durable id, which is also its storage slot. */
+  uint32_t fieldId;
+};
+
 /**
- * Resolves type identities against the decoded program image: program-local
- * struct field names and slot counts, the instantiated container types the core
- * builtins produce, and the optional native field getter/setter and existence
+ * Fields of a host-registered (atom) struct type, keyed by its stable type-atom
+ * id. A program's type table carries no field names for such a type, so
+ * `GET_FIELD` and `SET_FIELD` resolve them here. A table may hold more than one
+ * row for a type; its fields are those of all its rows.
+ */
+struct RegisteredStructFields {
+  /** Stable type-atom id of the registered struct type. */
+  uint32_t atomId;
+
+  /** The row's fields. Empty for a type that declares none. */
+  Span<const RegisteredStructField> fields;
+};
+
+/**
+ * Resolves type identities against the decoded program image: struct field
+ * names and slot counts, the instantiated container types the core builtins
+ * produce, and the optional native field getter/setter and existence
  * hook of a struct type. Mirrors the role of `runtime.types` in
  * external/wendoo-lang/packages/core/src/runtime/vm.ts on the device.
  *
@@ -110,6 +133,14 @@ public:
     return false;
   }
 
+  /**
+   * Installs the fields of host-registered (atom) struct types, read by
+   * {@link findStructField}. `rows` must outlive the registry.
+   */
+  void setRegisteredStructFields(Span<const RegisteredStructFields> rows) {
+    registeredFields_ = rows;
+  }
+
   /** The decoded program image this registry resolves against. */
   const ProgramImage& program() const { return *program_; }
 
@@ -132,16 +163,21 @@ public:
   }
 
   /**
-   * Resolves field name `name` (`length` bytes) to its storage slot on struct
-   * `typeIdx`. Writes the slot to `fieldId` and returns true on a match;
-   * returns false when `typeIdx` is not a struct or carries no such field.
+   * Resolves field name `name` (`length` bytes) to its field id on the type of a
+   * struct value carrying `typeId`: a type-table index, or, when the table has
+   * no such entry, the type-atom id a host-built value carries. Writes the id to
+   * `fieldId` and returns true on a match; returns false when `typeId` is not a
+   * struct type or its type has no such field.
    */
-  bool findStructField(uint32_t typeIdx, const char* name, uint32_t length,
+  bool findStructField(uint32_t typeId, const char* name, uint32_t length,
                        uint32_t& fieldId) const {
-    if (typeIdx >= program_->types.size()) {
-      return false;
+    if (typeId >= program_->types.size()) {
+      return findRegisteredStructField(typeId, name, length, fieldId);
     }
-    const TypeEntry& entry = program_->types[typeIdx];
+    const TypeEntry& entry = program_->types[typeId];
+    if (entry.tag == TypeTag::Atom) {
+      return findRegisteredStructField(entry.atom.atomId, name, length, fieldId);
+    }
     if (entry.tag != TypeTag::Struct) {
       return false;
     }
@@ -195,18 +231,19 @@ public:
   /**
    * Whether a struct value carrying `typeId` is a managed heap struct: a
    * program struct type, or a registered atom struct type with storage slots.
-   * Native struct values (an injected execution context, a device receiver)
-   * carry type ids outside this set and hold no heap handle.
+   * A host-built struct whose type the program's table lacks carries the type's
+   * atom id. Native struct values (an injected execution context, a device
+   * receiver) carry type ids outside this set and hold no heap handle.
    */
   bool isManagedStructType(uint32_t typeId) const {
+    uint32_t slotCount = 0;
     if (typeId >= program_->types.size()) {
-      return false;
+      return registeredStructSlotCount(typeId, slotCount);
     }
     const TypeEntry& entry = program_->types[typeId];
     if (entry.tag == TypeTag::Struct) {
       return true;
     }
-    uint32_t slotCount = 0;
     return entry.tag == TypeTag::Atom && registeredStructSlotCount(entry.atom.atomId, slotCount);
   }
 
@@ -251,9 +288,26 @@ private:
     return nullptr;
   }
 
+  bool findRegisteredStructField(uint32_t atomId, const char* name, uint32_t length,
+                                 uint32_t& fieldId) const {
+    for (const RegisteredStructFields& row : registeredFields_) {
+      if (row.atomId != atomId) {
+        continue;
+      }
+      for (const RegisteredStructField& field : row.fields) {
+        if (std::strlen(field.name) == length && std::memcmp(field.name, name, length) == 0) {
+          fieldId = field.fieldId;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   const ProgramImage* program_;
   Span<const NativeStructTypeBinding> nativeStructs_;
   Span<const RegisteredStructSlotCount> registeredStructs_;
+  Span<const RegisteredStructFields> registeredFields_;
 };
 
 } // namespace wendoo

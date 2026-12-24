@@ -1,5 +1,6 @@
 #include "doctest/doctest.h"
 
+#include "conformance-profile.h"
 #include "core/codec/program-reader.h"
 #include "core/runtime/bytecode.h"
 #include "core/runtime/core-func-id.h"
@@ -27,7 +28,6 @@ using wendoo::LoadError;
 using wendoo::Op;
 using wendoo::OpOperandSchema;
 using wendoo::ProgramImage;
-using wendoo::ProgramReaderOptions;
 using wendoo::readProgramImage;
 using wendoo::RegionArena;
 using wendoo::Result;
@@ -48,7 +48,8 @@ enum class CoreFuncDispatch : uint8_t {
   /** The `HOST_CALL` context-variable path in vm.cpp (`ctx.brain` / `ctx.rule`
      get/set). */
   ContextVariable,
-  /** The `HOST_CALL` when-result path in vm.cpp (`ctx.getWhenResult`). */
+  /** The `HOST_CALL` when-result paths in vm.cpp (`ctx.getWhenResult` and the
+     setter compiled rules call). */
   ContextWhenResult,
   /** A core host-action `fnId`: dispatched through the host-action table by
      `HOST_ACTION_CALL`. */
@@ -162,6 +163,7 @@ CoreFuncDispatch coreFuncDispatch(CoreFuncId id) {
   case CoreFuncId::RuleContextSetVariable:
     return CoreFuncDispatch::ContextVariable;
   case CoreFuncId::ContextGetWhenResult:
+  case CoreFuncId::ContextSetWhenResult:
     return CoreFuncDispatch::ContextWhenResult;
   case CoreFuncId::SensorRandom:
   case CoreFuncId::SensorOnPageEntered:
@@ -173,6 +175,20 @@ CoreFuncDispatch coreFuncDispatch(CoreFuncId id) {
   case CoreFuncId::ActuatorSwitchPage:
   case CoreFuncId::ActuatorRestartPage:
   case CoreFuncId::ActuatorYield:
+  case CoreFuncId::ShaperOnce:
+  case CoreFuncId::ShaperThreshold:
+  case CoreFuncId::ShaperCount:
+  case CoreFuncId::ShaperInvert:
+  case CoreFuncId::ShaperLatch:
+  case CoreFuncId::ShaperToggle:
+  case CoreFuncId::ShaperNth:
+  case CoreFuncId::ShaperSustained:
+  case CoreFuncId::ShaperLinger:
+  case CoreFuncId::ShaperCooldown:
+  case CoreFuncId::ShaperMapped:
+  case CoreFuncId::ShaperChanged:
+  case CoreFuncId::ShaperSmoothed:
+  case CoreFuncId::ShaperRamp:
     return CoreFuncDispatch::HostAction;
   }
   return CoreFuncDispatch::Unsupported;
@@ -236,7 +252,7 @@ std::string readTextFile(const std::string& path) {
 } // namespace
 
 TEST_CASE("opcode coverage derived from the shared conformance corpus binaries") {
-  // Every binary the shared corpus manifest indexes is decoded with the real
+  // Every f32 binary the shared corpus manifest indexes is decoded with the real
   // program reader and the union of the opcodes it carries is checked against
   // core's own operand schema. An opcode outside the schema fails; an opcode the
   // schema declares that no case reaches is listed in the test output, matching
@@ -250,19 +266,19 @@ TEST_CASE("opcode coverage derived from the shared conformance corpus binaries")
   for (const wendoo::test::JsonValue& entry : manifest.member("cases").elements()) {
     const std::string id = entry.member("id").string();
     for (const wendoo::test::JsonValue& precision : entry.member("precisions").elements()) {
+      if (precision.string() != "f32") {
+        // This f32 build rejects an f64 variant's numeric entries; its opcodes
+        // are those of its f32 sibling.
+        continue;
+      }
+      CAPTURE(id);
       const std::string name = id + "." + precision.string() + ".program.bin";
       const std::vector<uint8_t> wire =
           readFileBytes(std::string(wendoo::test::kConformanceCorpusDir) + "/" + name);
       RegionArena arena(Span<uint8_t>(arenaStorage.data(), arenaStorage.size()));
-      // One target type atom (the conformance Point struct), no shared atoms.
-      constexpr ProgramReaderOptions options{1, 0};
-      const Result<ProgramImage, LoadError> decoded =
-          readProgramImage(ByteSpan(wire.data(), wire.size()), arena, options);
-      if (!decoded.isOk()) {
-        // An f64 variant carries numeric entries this f32 build rejects; the
-        // opcodes it holds are the ones its f32 sibling already contributed.
-        continue;
-      }
+      const Result<ProgramImage, LoadError> decoded = readProgramImage(
+          ByteSpan(wire.data(), wire.size()), arena, wendoo::test::kConformanceReaderOptions);
+      REQUIRE(decoded.isOk());
       for (size_t i = 0; i < decoded.value().instructions.size(); i++) {
         seen[static_cast<uint8_t>(decoded.value().instructions[i].op)] = true;
       }

@@ -32,4 +32,22 @@ inline Value getWhenResult(const ExecutionContext& ctx, const ManagedHeap& heap)
   return ruleVarGet(ctx, heap, ctx.currentRuleFuncId, nameKey);
 }
 
+/**
+ * Drops `ruleFuncId`'s own WHEN result, so {@link getWhenResult} in that rule
+ * reads the nearest enclosing rule's. A no-op when the rule holds none or no
+ * rule is in scope. Mirrors the `clearByName` call of `execWhenStart` in
+ * external/wendoo-lang/packages/core/src/runtime/vm.ts.
+ */
+inline void clearWhenResult(const ExecutionContext& ctx, ManagedHeap& heap, uint32_t ruleFuncId) {
+  if (ruleFuncId == kNoFuncId || !ctx.ruleVarStores.isMap()) {
+    return;
+  }
+  const MapObject* outer = heap.map(ctx.ruleVarStores);
+  const MapKey ruleKey{true, false, static_cast<mc_number_t>(ruleFuncId), 0};
+  if (heap.mapHas(outer, ruleKey)) {
+    heap.mapDelete(heap.map(heap.mapGet(outer, ruleKey)),
+                   MapKey{true, false, kWhenResultRuleVarKey, 0});
+  }
+}
+
 } // namespace wendoo

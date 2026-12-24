@@ -24,6 +24,7 @@
 #include "targets/microbit-v2/abi/host-actions/host-action-bindings.h"
 #include "targets/microbit-v2/abi/host-functions/host-func-bindings.h"
 #include "targets/microbit-v2/abi/native-struct-bindings.h"
+#include "targets/microbit-v2/abi/registered-struct-fields.h"
 #include "targets/microbit-v2/abi/registered-structs.h"
 #include "targets/microbit-v2/abi/sound-emoji.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
@@ -1290,6 +1291,8 @@ TEST_CASE("the radio-send-position fixture byte-matches the golden observable tr
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -1352,6 +1355,8 @@ TEST_CASE("the user-tile radio-send fixture byte-matches the golden observable t
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -1398,8 +1403,12 @@ TEST_CASE("the user-tile radio-receive fixture byte-matches the golden observabl
   wendoo::MicroBitV2I2CWriteEnv i2cEnv{&microbit.i2c, &heap, &image};
   ExecutionContext ctx;
   wendoo::TypeRegistry types(image);
+  const auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
+  types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   wendoo::MicroBitV2RadioReceiveEnv radioReceiveEnv{&microbit.radio, &heap, nullptr, &types};
   auto bindings = wendoo::makeMicroBitV2HostActionBindings(microbit.ports);
   auto hostFuncs = wendoo::makeMicroBitV2HostFuncBindings(microbit.ports, nullptr, &i2cEnv, nullptr,
@@ -1462,8 +1471,12 @@ TEST_CASE("the user-tile radio-current-seq fixture byte-matches the golden obser
   wendoo::MicroBitV2I2CWriteEnv i2cEnv{&microbit.i2c, &heap, &image};
   ExecutionContext ctx;
   wendoo::TypeRegistry types(image);
+  const auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
+  types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   wendoo::MicroBitV2RadioEnv radioEnv{&microbit.radio, &heap};
   wendoo::MicroBitV2RadioReceiveEnv radioReceiveEnv{&microbit.radio, &heap, nullptr, &types};
   auto bindings = wendoo::makeMicroBitV2HostActionBindings(microbit.ports);
@@ -1576,6 +1589,8 @@ TEST_CASE("the container-ops fixture byte-matches the golden observable trace") 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -1638,6 +1653,8 @@ TEST_CASE("the buffer-ops fixture byte-matches the golden observable trace") {
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -1809,7 +1826,7 @@ TEST_CASE("the action-page-lifecycle fixture byte-matches the golden observable 
   float lastThinkTimeMs = 0;
   for (int i = 0; i < 4; i++) {
     if (requestedPage[i] >= 0) {
-      brain.requestPageChange(static_cast<uint32_t>(requestedPage[i]));
+      brain.requestPageChange(static_cast<float>(requestedPage[i]));
     }
     const float timeMs = lastThinkTimeMs + 16;
     microbit.clock.now = static_cast<uint32_t>(timeMs);
@@ -1901,6 +1918,8 @@ TEST_CASE("the rule-helper-variables fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -1963,6 +1982,8 @@ TEST_CASE("the struct-closure fixture byte-matches the golden observable trace")
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2026,6 +2047,8 @@ TEST_CASE("the helper-below-class fixture byte-matches the golden observable tra
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2092,6 +2115,8 @@ TEST_CASE("the user-tile enum-return fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2157,6 +2182,8 @@ TEST_CASE("the user-tile button-display fixture byte-matches the golden observab
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2222,6 +2249,8 @@ TEST_CASE("the user-tile button-states fixture byte-matches the golden observabl
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2318,6 +2347,8 @@ TEST_CASE("the user-tile accelerometer-reads fixture byte-matches the golden obs
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2453,6 +2484,8 @@ TEST_CASE("the user-tile light-level fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2573,6 +2606,8 @@ TEST_CASE("the user-tile temperature fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2640,6 +2675,8 @@ TEST_CASE("the user-tile i2c-write fixture byte-matches the golden observable tr
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2702,6 +2739,8 @@ TEST_CASE("the user-tile system fixture byte-matches the golden observable trace
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2766,6 +2805,8 @@ TEST_CASE("the user-tile system struct state fixture byte-matches the golden obs
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2838,6 +2879,8 @@ TEST_CASE("the user-tile i2c-read fixture byte-matches the golden observable tra
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2905,6 +2948,8 @@ TEST_CASE("the user-tile gpio fixture byte-matches the golden observable trace")
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -2981,6 +3026,8 @@ TEST_CASE("the user-tile buffer-narrowing fixture byte-matches the golden observ
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3058,6 +3105,8 @@ static void checkWhenResultFixture(const std::string& name, uint32_t expected) {
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3145,6 +3194,8 @@ static void checkNestedWhenResultFixture(const std::string& name, uint32_t expec
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3230,6 +3281,8 @@ TEST_CASE("the user-tile gpio analog fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3301,6 +3354,8 @@ TEST_CASE("the user-tile conversion fixture byte-matches the golden observable t
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3365,6 +3420,8 @@ TEST_CASE("the user-tile struct fixture byte-matches the golden observable trace
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3432,6 +3489,8 @@ TEST_CASE("the variable-zero-init fixture byte-matches the golden observable tra
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3497,6 +3556,8 @@ TEST_CASE("the assignment-conversion fixture byte-matches the golden observable 
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3568,6 +3629,8 @@ TEST_CASE("the user-tile nested struct fixture byte-matches the golden observabl
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3690,6 +3753,8 @@ TEST_CASE("the user-tile sonar fixture byte-matches the golden observable trace"
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3754,6 +3819,8 @@ TEST_CASE("the user-tile pixel-conversion fixture byte-matches the golden observ
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, &tap, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};
@@ -3976,6 +4043,8 @@ void checkUserTileDrawFixture(const std::string& name, int tickCount, float tick
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
   types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   ExecutionContext ctx;
@@ -4053,6 +4122,8 @@ void checkUserTileSpeakerFixture(const std::string& name, int tickCount, float t
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
   types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
   ExecutionContext ctx;
@@ -4609,7 +4680,7 @@ TEST_CASE("the play-tone-background fixture byte-matches the golden observable t
 }
 
 TEST_CASE("the user-tile-draw-timed fixture byte-matches the golden observable trace") {
-  checkUserTileDrawFixture("user-tile-draw-timed", 5, 100.0f);
+  checkUserTileDrawFixture("user-tile-draw-timed", 6, 100.0f);
 }
 
 TEST_CASE("the user-tile-draw-forget fixture byte-matches the golden observable trace") {
@@ -4621,11 +4692,11 @@ TEST_CASE("the user-tile-draw-icon fixture byte-matches the golden observable tr
 }
 
 TEST_CASE("the user-tile-scroll-awaited fixture byte-matches the golden observable trace") {
-  checkUserTileDrawFixture("user-tile-scroll-awaited", 4, 1100.0f);
+  checkUserTileDrawFixture("user-tile-scroll-awaited", 5, 1100.0f);
 }
 
 TEST_CASE("the user-tile-scroll-glyph fixture byte-matches the golden observable trace") {
-  checkUserTileDrawFixture("user-tile-scroll-glyph", 4, 1100.0f);
+  checkUserTileDrawFixture("user-tile-scroll-glyph", 5, 1100.0f);
 }
 
 TEST_CASE(
@@ -4649,7 +4720,7 @@ TEST_CASE(
 }
 
 TEST_CASE("the user-tile-play-sound fixture byte-matches the golden observable trace") {
-  checkUserTileSpeakerFixture("user-tile-play-sound", 5, 500.0f);
+  checkUserTileSpeakerFixture("user-tile-play-sound", 6, 500.0f);
 }
 
 TEST_CASE("the user-tile-play-sound-unknown fixture byte-matches the golden observable trace") {
@@ -4657,11 +4728,11 @@ TEST_CASE("the user-tile-play-sound-unknown fixture byte-matches the golden obse
 }
 
 TEST_CASE("the user-tile-play-sound-all fixture byte-matches the golden observable trace") {
-  checkUserTileSpeakerFixture("user-tile-play-sound-all", 86, 500.0f);
+  checkUserTileSpeakerFixture("user-tile-play-sound-all", 96, 500.0f);
 }
 
 TEST_CASE("the user-tile-play-sound-preempt fixture byte-matches the golden observable trace") {
-  checkUserTileSpeakerFixture("user-tile-play-sound-preempt", 5, 500.0f);
+  checkUserTileSpeakerFixture("user-tile-play-sound-preempt", 6, 500.0f);
 }
 
 TEST_CASE("the user-tile-play-sound-background fixture byte-matches the golden observable trace") {
@@ -4669,7 +4740,7 @@ TEST_CASE("the user-tile-play-sound-background fixture byte-matches the golden o
 }
 
 TEST_CASE("the user-tile-play-tone fixture byte-matches the golden observable trace") {
-  checkUserTileSpeakerFixture("user-tile-play-tone", 12, 100.0f);
+  checkUserTileSpeakerFixture("user-tile-play-tone", 14, 100.0f);
 }
 
 TEST_CASE("the display-clear-tile fixture byte-matches the golden observable trace") {
@@ -5448,6 +5519,8 @@ TEST_CASE("a heap collection during a System think skips native receiver values"
   wendoo::TypeRegistry types(image);
   auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
   RuntimeSurface surface{&ctx, {bindings.data(), bindings.size()}, nullptr, &heap};
   surface.types = &types;
   surface.hostFunctions = {hostFuncs.data(), hostFuncs.size()};

@@ -25,6 +25,7 @@ TEST_CASE("CoreTypeAtomId values are wire-stable") {
   CHECK(static_cast<uint32_t>(CoreTypeAtomId::EngineContext) == 9);
   CHECK(static_cast<uint32_t>(CoreTypeAtomId::RuleContext) == 10);
   CHECK(static_cast<uint32_t>(CoreTypeAtomId::Context) == 11);
-  CHECK(kCoreTypeAtomIdCount == 12);
+  CHECK(static_cast<uint32_t>(CoreTypeAtomId::Buffer) == 12);
+  CHECK(kCoreTypeAtomIdCount == 13);
   CHECK(kCoreTypeAtomIdCount <= TARGET_TYPE_ATOM_BASE);
 }

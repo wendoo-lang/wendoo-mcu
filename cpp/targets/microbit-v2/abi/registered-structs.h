@@ -5,6 +5,7 @@
 
 #include "codal/shared-type-atom-id.h"
 #include "core/runtime/type-registry.h"
+#include "targets/microbit-v2/abi/host-functions/radio.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
 namespace wendoo
@@ -36,17 +37,18 @@ inline constexpr uint32_t kPlayToneOptionsSlotCount = 5;
 
 /**
  * Number of microbit-v2 registered (atom) value-struct slot-count entries: the
- * shared `Image` plus the four per-method device-API option structs.
+ * shared `Image`, the four per-method device-API option structs, and `RadioPacket`.
  */
-inline constexpr uint32_t kMicroBitV2RegisteredStructCount = kSharedRegisteredStructCount + 4;
+inline constexpr uint32_t kMicroBitV2RegisteredStructCount = kSharedRegisteredStructCount + 5;
 
 /**
  * Builds the microbit-v2 registered (atom) value-struct slot-count table: every
  * struct a microbit-v2 program constructs at runtime via `STRUCT_NEW`, whose
- * atom TYPS entry carries no field shape. Covers the shared `Image` and the
- * device-API option structs (`PlaySoundOptions`, `DrawImageOptions`,
- * `ScrollTextOptions`, `PlayToneOptions`). Installed on a {@link TypeRegistry}
- * so `STRUCT_NEW` can size the allocation. The returned array must outlive any
+ * atom TYPS entry carries no field shape, and the `RadioPacket` structs a radio
+ * receive builds. Covers the shared `Image` and the device-API option structs
+ * (`PlaySoundOptions`, `DrawImageOptions`, `ScrollTextOptions`,
+ * `PlayToneOptions`). Installed on a {@link TypeRegistry} so `STRUCT_NEW` can
+ * size the allocation and the heap traces the values. The returned array must outlive any
  * registry it is installed into.
  */
 inline std::array<RegisteredStructSlotCount, kMicroBitV2RegisteredStructCount>
@@ -58,6 +60,7 @@ makeMicroBitV2RegisteredStructSlotCounts()
         {static_cast<uint32_t>(MicroBitV2TypeAtomId::DrawImageOptions), kDrawImageOptionsSlotCount},
         {static_cast<uint32_t>(MicroBitV2TypeAtomId::ScrollTextOptions), kLeaseOptionsSlotCount},
         {static_cast<uint32_t>(MicroBitV2TypeAtomId::PlayToneOptions), kPlayToneOptionsSlotCount},
+        {static_cast<uint32_t>(MicroBitV2TypeAtomId::RadioPacket), kRadioPacketSlotCount},
     }};
 }
 

@@ -4,6 +4,7 @@
 #include "core/runtime/core-func-id.h"
 #include "core/runtime/core-host-functions.h"
 #include "core/runtime/core-type-atom-id.h"
+#include "core/runtime/execution-context.h"
 #include "core/runtime/execution-state.h"
 #include "core/runtime/managed-heap.h"
 #include "core/runtime/program.h"
@@ -11,6 +12,7 @@
 #include "core/runtime/type-registry.h"
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
+#include "core/runtime/when-result.h"
 #include "vm-harness.h"
 
 #include <array>
@@ -345,7 +347,7 @@ TEST_CASE("conditional jumps branch on the contract truthiness table") {
   b.valueString(0).valueString(1).valueEnum(0, 0).valueFunction(0);
   b.number(1.0f).number(0.0f);
   const bool expected[13] = {false, false, false, false, true, false, false,
-                             true,  true,  false, true,  true, true};
+                             true,  false, false, true,  true, true};
   for (uint32_t k = 0; k < 13; k++) {
     b.beginFunction()
         .instr(Op::PUSH_CONST_VAL, static_cast<int32_t>(k))
@@ -440,6 +442,22 @@ TEST_CASE("JMP_IF_TRUE is the symmetric truthy branch") {
     // pushes false and falls through to the marker 0.
     CHECK(result.result.asNumber() == (k == 0 ? 1.0f : 0.0f));
   }
+}
+
+TEST_CASE("a heap-built string is truthy unless it is empty") {
+  ProgramBuilder b;
+  std::vector<uint8_t> storage(4 * 1024);
+  const ProgramImage image = b.build(storage);
+  std::vector<uint8_t> heapStorage(4 * 1024);
+  RegionArena arena(Span<uint8_t>(heapStorage.data(), heapStorage.size()));
+  wendoo::ManagedHeap heap(arena, &image);
+
+  Value blank;
+  Value empty;
+  REQUIRE(heap.newString(" ", 1, nullptr, blank));
+  REQUIRE(heap.newString("", 0, nullptr, empty));
+  CHECK(isTruthy(blank, image, &heap));
+  CHECK_FALSE(isTruthy(empty, image, &heap));
 }
 
 TEST_CASE("isTruthy covers the VM-internal value kinds directly") {
@@ -1606,6 +1624,207 @@ TEST_CASE("GET_FIELD reads nil for an absent name-keyed field") {
   CHECK(result.result.isNil());
 }
 
+namespace {
+
+/** Atom id of the host-registered type whose fields a getter and a setter serve. */
+constexpr uint32_t kHostNativeAtomId = wendoo::TARGET_TYPE_ATOM_BASE;
+
+/** Atom id of the host-registered type whose values are managed heap structs. */
+constexpr uint32_t kHostManagedAtomId = wendoo::TARGET_TYPE_ATOM_BASE + 1;
+
+constexpr std::array<wendoo::RegisteredStructField, 2> kHostTypeFields{{{"x", 0}, {"y", 1}}};
+
+constexpr std::array<wendoo::RegisteredStructFields, 2> kHostStructFields{{
+    {kHostNativeAtomId, {kHostTypeFields.data(), kHostTypeFields.size()}},
+    {kHostManagedAtomId, {kHostTypeFields.data(), kHostTypeFields.size()}},
+}};
+
+constexpr std::array<wendoo::RegisteredStructSlotCount, 1> kHostSlotCounts{
+    {{kHostManagedAtomId, 2}}};
+
+/** Field values of the one host object behind every native value. */
+std::array<float, 2> gHostObject{};
+
+Value hostObjectGetter(const Value& /*source*/, uint32_t fieldId) {
+  return Value::number(gHostObject[fieldId]);
+}
+
+bool hostObjectSetter(const Value& /*source*/, uint32_t fieldId, const Value& value) {
+  gHostObject[fieldId] = value.asNumber();
+  return true;
+}
+
+const std::array<wendoo::NativeStructTypeBinding, 1> kHostNativeBindings = {
+    wendoo::NativeStructTypeBinding{kHostNativeAtomId, &hostObjectGetter, &hostObjectSetter}};
+
+/** A heap-backed surface whose registry carries the two host-registered types. */
+struct HostTypeHarness {
+  explicit HostTypeHarness(const ProgramImage& image) : heap(arena, &image), types(image) {
+    types.setNativeStructBindings({kHostNativeBindings.data(), kHostNativeBindings.size()});
+    types.setRegisteredStructSlotCounts({kHostSlotCounts.data(), kHostSlotCounts.size()});
+    types.setRegisteredStructFields({kHostStructFields.data(), kHostStructFields.size()});
+    heap.setTypes(&types);
+    surface.heap = &heap;
+    surface.types = &types;
+    gHostObject = {3.0f, 4.0f};
+  }
+
+  std::vector<uint8_t> storage = std::vector<uint8_t>(16 * 1024);
+  RegionArena arena{Span<uint8_t>(storage.data(), storage.size())};
+  wendoo::ManagedHeap heap;
+  wendoo::TypeRegistry types;
+  wendoo::RuntimeSurface surface;
+};
+
+/** A native value of the hooked type, as a host body builds one. */
+const Value kHostNativeValue = Value::structValue(kHostNativeAtomId, 0);
+
+/**
+ * Builds a program whose strings are "x", "y" and "z", whose number is 9, and
+ * whose type 0 is the managed host type. Function 0 reads the field named by
+ * string `name` off its argument.
+ */
+void readFieldProgram(ProgramBuilder& b, int32_t name) {
+  b.poolString("x").poolString("y").poolString("z").number(9.0f);
+  b.atomType(static_cast<CoreTypeAtomId>(kHostManagedAtomId));
+  b.beginFunction(1)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::PUSH_CONST_STR, name)
+      .instr(Op::GET_FIELD)
+      .instr(Op::RET);
+}
+
+/** As {@link readFieldProgram}, storing 9 in the field and returning the struct. */
+void writeFieldProgram(ProgramBuilder& b, int32_t name) {
+  b.poolString("x").poolString("y").poolString("z").number(9.0f);
+  b.atomType(static_cast<CoreTypeAtomId>(kHostManagedAtomId));
+  b.beginFunction(1)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::PUSH_CONST_STR, name)
+      .instr(Op::PUSH_CONST_NUM, 0)
+      .instr(Op::SET_FIELD)
+      .instr(Op::RET);
+}
+
+/** A managed struct carrying `typeId`, its two slots holding 5 and 6. */
+Value newHostStruct(HostTypeHarness& h, uint32_t typeId) {
+  Value value;
+  REQUIRE(h.heap.newStruct(typeId, 2, nullptr, value));
+  h.heap.structSet(h.heap.structOf(value), 0, Value::number(5.0f));
+  h.heap.structSet(h.heap.structOf(value), 1, Value::number(6.0f));
+  return value;
+}
+
+} // namespace
+
+TEST_CASE("GET_FIELD resolves a name on a native-backed host struct through its getter") {
+  ProgramBuilder b;
+  readFieldProgram(b, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  HostTypeHarness h(image);
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {&kHostNativeValue, 1}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Done);
+  CHECK(result.result.asNumber() == 4.0f);
+}
+
+TEST_CASE("GET_FIELD resolves a name on a managed struct of a host-registered type") {
+  ProgramBuilder b;
+  readFieldProgram(b, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  HostTypeHarness h(image);
+  // The value carries the type's table index, or its atom id when a host builds
+  // it for a program whose type table lacks the type.
+  for (const uint32_t typeId : {0u, kHostManagedAtomId}) {
+    CAPTURE(typeId);
+    const Value source = newHostStruct(h, typeId);
+    CHECK(h.types.isManagedStructType(typeId));
+    Machine machine;
+    const RunResult result = runProgram(machine, image, {&source, 1}, 100, h.surface);
+    REQUIRE(result.status == RunStatus::Done);
+    CHECK(result.result.asNumber() == 6.0f);
+  }
+}
+
+TEST_CASE("SET_FIELD resolves a name on a managed struct of a host-registered type") {
+  ProgramBuilder b;
+  writeFieldProgram(b, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  HostTypeHarness h(image);
+  const Value source = newHostStruct(h, 0);
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {&source, 1}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Done);
+  CHECK(h.heap.structGet(h.heap.structOf(source), 0).asNumber() == 5.0f);
+  CHECK(h.heap.structGet(h.heap.structOf(source), 1).asNumber() == 9.0f);
+}
+
+TEST_CASE("SET_FIELD resolves a name on a native-backed host struct through its setter") {
+  ProgramBuilder b;
+  writeFieldProgram(b, 1);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  HostTypeHarness h(image);
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {&kHostNativeValue, 1}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Done);
+  CHECK(gHostObject[0] == 3.0f);
+  CHECK(gHostObject[1] == 9.0f);
+}
+
+TEST_CASE("an unknown name on a host-registered type reads nil and stores nothing") {
+  ProgramBuilder reader;
+  readFieldProgram(reader, 2);
+  std::vector<uint8_t> readerStorage(16 * 1024);
+  const ProgramImage readerImage = reader.build(readerStorage);
+  HostTypeHarness h(readerImage);
+  const Value source = newHostStruct(h, 0);
+  Machine readMachine;
+  const RunResult read = runProgram(readMachine, readerImage, {&source, 1}, 100, h.surface);
+  REQUIRE(read.status == RunStatus::Done);
+  CHECK(read.result.isNil());
+
+  ProgramBuilder writer;
+  writeFieldProgram(writer, 2);
+  std::vector<uint8_t> writerStorage(16 * 1024);
+  const ProgramImage writerImage = writer.build(writerStorage);
+  Machine writeMachine;
+  const RunResult written = runProgram(writeMachine, writerImage, {&source, 1}, 100, h.surface);
+  REQUIRE(written.status == RunStatus::Done);
+  CHECK(h.heap.structGet(h.heap.structOf(source), 0).asNumber() == 5.0f);
+  CHECK(h.heap.structGet(h.heap.structOf(source), 1).asNumber() == 6.0f);
+}
+
+TEST_CASE("SET_FIELD stores a struct value itself, not a copy") {
+  ProgramBuilder b;
+  b.poolString("Pair").poolString("next");
+  b.structType(0, 1, {{1, 0}});
+  // p.next = p, then return p.next.
+  b.beginFunction(0, 1)
+      .instr(Op::STRUCT_NEW, 0, 0)
+      .instr(Op::STORE_LOCAL, 0)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::PUSH_CONST_STR, 1)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::SET_FIELD)
+      .instr(Op::PUSH_CONST_STR, 1)
+      .instr(Op::GET_FIELD)
+      .instr(Op::RET);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  wendoo::TypeRegistry types(image);
+  HeapHarness h;
+  h.surface.types = &types;
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Done);
+  REQUIRE(result.result.isStruct());
+  CHECK(result.result.structHandle() == machine.localsStorage[0].structHandle());
+}
+
 TEST_CASE("INSTANCE_OF matches a struct of the operand type and rejects others") {
   ProgramBuilder b;
   b.poolString("Pair");
@@ -1811,6 +2030,68 @@ TEST_CASE("HOST_CALL draws MathRandom from the VM-global RNG") {
   const RunResult result = runProgram(machine, image, {}, 1000, surface);
   REQUIRE(result.status == RunStatus::Done);
   CHECK(result.result.asNumber() == expectedDraw);
+}
+
+TEST_CASE("ContextSetWhenResult stores the rule's WHEN result and does nothing outside a rule") {
+  for (const bool isRule : {true, false}) {
+    CAPTURE(isRule);
+    ProgramBuilder b;
+    b.number(6.0f);
+    b.beginFunction()
+        .instr(Op::PUSH_CONST_NUM, 0)
+        .instr(Op::HOST_CALL, static_cast<int32_t>(wendoo::CoreFuncId::ContextSetWhenResult), 1, 0)
+        .instr(Op::RET);
+    if (isRule) {
+      b.ruleFunc(0);
+    }
+    std::vector<uint8_t> storage(8 * 1024);
+    const ProgramImage image = b.build(storage);
+
+    HeapHarness h;
+    wendoo::ExecutionContext ctx;
+    h.surface.context = &ctx;
+    Machine machine;
+    const RunResult result = runProgram(machine, image, {}, 100, h.surface);
+    REQUIRE(result.status == RunStatus::Done);
+    CHECK(result.result.isNil());
+    ctx.currentRuleFuncId = 0;
+    const Value stored = wendoo::getWhenResult(ctx, h.heap);
+    if (isRule) {
+      CHECK(stored.asNumber() == 6.0f);
+    } else {
+      CHECK(stored.isNil());
+    }
+  }
+}
+
+TEST_CASE("a WHEN-side read of the WHEN result gets the enclosing rule's") {
+  ProgramBuilder b;
+  // Rule 0 reads the WHEN result inside its WHEN section; rule 1 encloses it.
+  b.beginFunction()
+      .instr(Op::WHEN_START)
+      .instr(Op::HOST_CALL, static_cast<int32_t>(wendoo::CoreFuncId::ContextGetWhenResult), 0, 0)
+      .instr(Op::RET);
+  b.beginFunction().instr(Op::RET);
+  b.ruleFunc(0).ruleFunc(1).ruleAncestor(0, 1);
+  std::vector<uint8_t> storage(8 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  HeapHarness h;
+  wendoo::ExecutionContext ctx;
+  ctx.ruleAncestors = image.ruleAncestors;
+  h.surface.context = &ctx;
+  const Value key = Value::number(wendoo::kWhenResultRuleVarKey);
+  // Rule 0 holds a result from its last firing; rule 1 holds the one to read.
+  ctx.currentRuleFuncId = 0;
+  REQUIRE(wendoo::setRuleVariable(ctx, h.heap, nullptr, key, Value::number(1.0f)));
+  ctx.currentRuleFuncId = 1;
+  REQUIRE(wendoo::setRuleVariable(ctx, h.heap, nullptr, key, Value::number(2.0f)));
+  ctx.currentRuleFuncId = kNoFuncId;
+
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Done);
+  CHECK(result.result.asNumber() == 2.0f);
 }
 
 TEST_CASE("HOST_CALL host-call failures are ScriptError; absent capabilities are HostError") {

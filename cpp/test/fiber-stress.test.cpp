@@ -291,7 +291,7 @@ TEST_CASE("sustained nested-async spawning with mid-round cancels stays leak-bou
     }
     if (t % kSwitchPeriod == 0) {
       currentPage ^= 1u;
-      brain.requestPageChange(currentPage);
+      brain.requestPageChange(static_cast<float>(currentPage));
     }
 
     REQUIRE(brain.think(static_cast<float>(t) * 16.0f).isOk());

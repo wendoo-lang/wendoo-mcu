@@ -13,7 +13,8 @@ inline constexpr uint32_t TARGET_FUNC_ID_BASE = 1024;
 
 /**
  * Stable funcIds of the core host functions: operator overloads, conversions,
- * builtins, context methods, and the sensor/actuator function entries.
+ * builtins, context methods, the function entries of the sensors, actuators and
+ * shapers, and the functions compiled rules call.
  * Mirrors the CoreFuncId enum in
  * external/wendoo-lang/packages/core/src/runtime/abi-ids.ts. Serialized
  * programs record these ids verbatim, so the values are wire-stable: never
@@ -128,9 +129,25 @@ enum class CoreFuncId : uint32_t {
   ConvEnumToNumber = 105,
   SensorOtherwise = 106,
   SensorRuleTrigger = 107,
+  ShaperOnce = 108,
+  /** Sets the running rule's WHEN result to its one argument; only compiled rules call it. */
+  ContextSetWhenResult = 109,
+  ShaperThreshold = 110,
+  ShaperCount = 111,
+  ShaperInvert = 112,
+  ShaperLatch = 113,
+  ShaperToggle = 114,
+  ShaperNth = 115,
+  ShaperSustained = 116,
+  ShaperLinger = 117,
+  ShaperCooldown = 118,
+  ShaperMapped = 119,
+  ShaperChanged = 120,
+  ShaperSmoothed = 121,
+  ShaperRamp = 122,
 };
 
 /** Number of declared {@link CoreFuncId} members; ids are dense from 0. */
-inline constexpr uint32_t kCoreFuncIdCount = 108;
+inline constexpr uint32_t kCoreFuncIdCount = 123;
 
 } // namespace wendoo
