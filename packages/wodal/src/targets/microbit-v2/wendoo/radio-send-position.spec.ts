@@ -64,7 +64,6 @@ import { Position } from "./position";
 export default Sensor({
   name: "position reading",
   returnType: Position,
-  inline: true,
   onExecute(ctx: Context): Position {
     return Position({ x: 50, y: -25 });
   },

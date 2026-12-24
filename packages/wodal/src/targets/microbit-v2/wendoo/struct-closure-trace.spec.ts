@@ -88,11 +88,11 @@ const SCHEDULE: readonly number[] = [16, 16];
 const REQUIRED_OPCODES: readonly number[] = [
   Op.STRUCT_NEW,
   Op.STRUCT_SET_FIELD,
-  Op.STRUCT_GET_FIELD,
+  Op.GET_FIELD,
   Op.CALL,
   Op.MAKE_CLOSURE,
   Op.LOAD_CAPTURE,
-  Op.CALL_INDIRECT,
+  Op.CALL_INDIRECT_ARGS,
 ];
 
 function readText(relativePath: string): string {

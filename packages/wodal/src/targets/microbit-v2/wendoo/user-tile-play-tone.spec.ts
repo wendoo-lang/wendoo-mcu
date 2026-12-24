@@ -414,12 +414,12 @@ const DISPATCH_TICK = 2;
 
 /**
  * The 1-based tick on which an awaited tone dispatched by a rule that fired on
- * tick 1 resumes its actuator. The lease starts at the rule's round time and
- * settles on the first think at or past its end (after that think ran), and the
- * fiber resumes on the think after that.
+ * tick 1 resumes its actuator. The lease starts at the time of the dispatch
+ * think and settles on the first think at or past its end (after that think
+ * ran), and the fiber resumes on the think after that.
  */
 function resumeTickFor(durationMs: number): number {
-  return 1 + Math.max(1, Math.ceil(durationMs / TICK_ADVANCE_MS)) + 1;
+  return DISPATCH_TICK + Math.max(1, Math.ceil(durationMs / TICK_ADVANCE_MS)) + 1;
 }
 
 /** Ticks enough for a chain of awaited tones of the given durations to run out. */

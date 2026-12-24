@@ -19,7 +19,7 @@ import { before, describe, test } from "node:test";
 import { List } from "@wendoo/core";
 import { BrainDef, BrainTileModifierDef, type WendooEnvironment } from "@wendoo/core/app";
 import { type IBrainTileDef, mkAccessorTileId, mkVariableFactoryTileId, RuleSide } from "@wendoo/core/brain";
-import { type InsertionContext, parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { type BrainTileFactoryDef, BrainTileOperatorDef } from "@wendoo/core/brain/tiles";
 import type { LinkedBrainProgram, TypeId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
@@ -497,8 +497,7 @@ describe("Yahboom gamepad position struct type", () => {
     // The picker offers them after a position-typed variable.
     const scratch = BrainDef.emptyBrainDef(env.brainServices, "gamepad accessor picker");
     const posVar = positionVariable(env, scratch, "dot");
-    const expr = parseTilesForSuggestions(List.from([posVar]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr };
+    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from([posVar]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs(), scratch.catalog()]), env.brainServices);
     const offered = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) offered.add(result.exact.get(i).tileDef.tileId);
@@ -514,9 +513,11 @@ describe("Yahboom gamepad position struct type", () => {
     const posVar = positionVariable(env, scratch, "dot");
     // [dot] [=] : replacing the [=] tile turns [dot] [=] into [dot] [x] / [dot] [y].
     const assignOp = new BrainTileOperatorDef("assign", {}, env.brainServices);
-    const expr = parseTilesForSuggestions(List.from<IBrainTileDef>([posVar, assignOp]));
-    assert.equal(expr.kind, "assignment");
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr, replaceTileIndex: 1 };
+    const ctx = buildInsertionContext({
+      side: RuleSide.Do,
+      existingTiles: List.from<IBrainTileDef>([posVar, assignOp]),
+      positionIndex: 1,
+    });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs(), scratch.catalog()]), env.brainServices);
     const offered = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) offered.add(result.exact.get(i).tileDef.tileId);
@@ -530,8 +531,7 @@ describe("Yahboom gamepad position struct type", () => {
     const typeId = positionTypeId(env);
     // The inline value sensor stands alone as a complete value, so its struct
     // accessors are offered on the same footing as a position variable's.
-    const expr = parseTilesForSuggestions(List.from([userTile("stick position")]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr };
+    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from([userTile("stick position")]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs()]), env.brainServices);
     const offered = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) offered.add(result.exact.get(i).tileDef.tileId);

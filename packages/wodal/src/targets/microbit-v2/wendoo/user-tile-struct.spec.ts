@@ -4,7 +4,7 @@
  * type through its binding reference, and two consumers observing the value
  * past the port boundary - a user actuator receiving the struct through an
  * anonymous param (field reads in user code) and a number actuator fed by a
- * brain-side accessor tile read from a struct variable (STRUCT_GET_FIELD in
+ * brain-side accessor tile read from a struct variable (GET_FIELD in
  * the brain program). The serialized binary and the rendered trace are pinned
  * beside this spec; the C++ VM parity test (cpp/test/trace-parity.test.cpp)
  * loads the same binary, replays the schedule, and byte-compares.
@@ -76,7 +76,6 @@ import { Position } from "./position";
 
 export default Sensor({
   name: "stick position",
-  inline: true,
   returnType: Position,
   onExecute(ctx: Context): Position {
     return Position({ x: ${POSITION_X}, y: ${POSITION_Y} });

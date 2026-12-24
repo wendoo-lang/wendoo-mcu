@@ -1,4 +1,4 @@
-mctrace 1
+mctrace 3
 profile 1
 precision f32
 tick 1 time 43fa0000 dt 00000000
@@ -12,9 +12,8 @@ port display draw 5 5 ffffffffff0000000000000000000000000000000000000000
 tick 3 time 44bb8000 dt 43fa0000
 port display set-pixel 40800000 40800000 437f0000
 tick 4 time 44fa0000 dt 43fa0000
-port display set-pixel 40800000 40800000 437f0000
 tick 5 time 451c4000 dt 43fa0000
+port display set-pixel 40800000 40800000 437f0000
 action 4 site 0 args 0 result bool 0
 tick 6 time 453b8000 dt 43fa0000
 action 4 site 0 args 0 result bool 0
-action 4 site 2 args 0 result bool 0

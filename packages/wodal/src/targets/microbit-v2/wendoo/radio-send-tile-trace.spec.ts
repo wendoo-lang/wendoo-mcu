@@ -78,6 +78,7 @@ function buildFixtureImage(
       { valueLabel: String(fixture.explicit), persist: true },
       environment.brainServices
     );
+    brainDef.catalog().registerTileDef(literal);
     rule.do().appendTile(literal);
   }
 

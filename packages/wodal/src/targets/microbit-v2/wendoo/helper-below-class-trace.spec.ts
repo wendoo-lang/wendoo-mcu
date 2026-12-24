@@ -83,7 +83,7 @@ export default Actuator({
 const SCHEDULE: readonly number[] = [16, 16];
 
 /** Opcodes the real compile must emit for this fixture to pin call resolution. */
-const REQUIRED_OPCODES: readonly number[] = [Op.STRUCT_NEW, Op.STRUCT_GET_FIELD, Op.CALL];
+const REQUIRED_OPCODES: readonly number[] = [Op.STRUCT_NEW, Op.GET_FIELD, Op.CALL];
 
 function readText(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");

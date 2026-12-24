@@ -25,6 +25,7 @@ function defaultKindIconUrl(kind: BrainTileKind): string | undefined {
     case "modifier":
     case "accessor":
     case "output":
+    case "shaper":
     case "missing":
       return undefined;
     default:

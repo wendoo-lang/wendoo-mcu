@@ -10,7 +10,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { List } from "@wendoo/core";
-import { mkFunctionValue, NativeType, type Value } from "@wendoo/core/runtime";
+import {
+  mkClosedStructValue,
+  mkFunctionValue,
+  mkListValue,
+  mkNativeStructValue,
+  mkStringValue,
+  NativeType,
+  NIL_VALUE,
+  setAddedField,
+  type Value,
+} from "@wendoo/core/runtime";
 import { getWodalDeviceProfile, WodalDeviceProfileId } from "../../../wendoo/device-profile";
 import { shouldWriteGolden } from "../../../wendoo/golden-regeneration";
 import { parseWodalProgramImageBytes } from "../../../wendoo/program-image-binary";
@@ -145,4 +155,54 @@ test("a bytecode-bound dispatch renders a tile line", () => {
   const lines = writer.render().split("\n");
   assert.equal(lines[3], 'tile 3 site 5 args 1 enum "Go" result opaque');
   assert.equal(lines[4], "tile 4 site 6 args 0 async");
+});
+
+/** The body line for one host action called with `args`, returning `result`. */
+function actionLine(args: readonly Value[], result: Value): string | undefined {
+  const writer = new ObservableTraceWriter({ profileId: 0, precision: "f32" });
+  writer.hostActionCall(1, 0, List.from(args), result);
+  return writer.render().split("\n")[3];
+}
+
+test("a struct with added fields renders their count before its slots and their names and values after", () => {
+  const point = mkClosedStructValue("point", List.from<Value>([mkStringValue("slot")]));
+  setAddedField(point, "color", mkStringValue("red"));
+  setAddedField(point, "tag", NIL_VALUE);
+
+  assert.equal(
+    actionLine([], point),
+    'action 1 site 0 args 0 result struct 1 added 2 string "slot" "color" string "red" "tag" nil'
+  );
+});
+
+test("an opaque struct with an added field renders the field after its opaque token", () => {
+  const device = mkNativeStructValue("device", {});
+  setAddedField(device, "label", mkStringValue("left"));
+
+  assert.equal(actionLine([], device), 'action 1 site 0 args 0 result opaque added 1 "label" string "left"');
+});
+
+test("a struct that holds itself renders a ref to its own number", () => {
+  const slots = List.from<Value>([NIL_VALUE]);
+  const node = mkClosedStructValue("node", slots);
+  slots.set(0, node);
+
+  assert.equal(actionLine([], node), "action 1 site 0 args 0 result struct 1 ref 0");
+});
+
+test("a list held twice inside a struct renders once and then as a ref", () => {
+  const items = mkListValue("strings", List.from<Value>([mkStringValue("a")]));
+  const pair = mkClosedStructValue("pair", List.from<Value>([items, items]));
+
+  assert.equal(actionLine([], pair), 'action 1 site 0 args 0 result struct 2 list 1 string "a" ref 1');
+});
+
+test("struct and list numbering restarts for each argument and result", () => {
+  const items = mkListValue("strings", List.empty<Value>());
+  const pair = mkClosedStructValue("pair", List.from<Value>([items, items]));
+
+  assert.equal(
+    actionLine([pair, items], pair),
+    "action 1 site 0 args 2 struct 2 list 0 ref 1 list 0 result struct 2 list 0 ref 1"
+  );
 });

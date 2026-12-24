@@ -130,32 +130,29 @@ function buildImage(environment: WendooEnvironment): WodalProgramImage<LinkedBra
   const brainDef = BrainDef.emptyBrainDef(environment.brainServices, "presence-guard brain");
   const page = brainDef.pages().get(0)!;
 
+  const sentinelLiteral = new BrainTileLiteralDef(
+    CoreTypeIds.Number,
+    mkNumberValue(ABSENT_SENTINEL),
+    { valueLabel: String(ABSENT_SENTINEL), persist: true },
+    environment.brainServices
+  );
+  const packetLiteral = new BrainTileLiteralDef(
+    CoreTypeIds.Buffer,
+    mkBufferValueFromHex(PACKET_HEX),
+    { valueLabel: PACKET_HEX, persist: true },
+    environment.brainServices
+  );
+  brainDef.catalog().registerTileDef(sentinelLiteral);
+  brainDef.catalog().registerTileDef(packetLiteral);
+
   const absentRule = page.children().get(0)!;
   absentRule.when().appendTile(decoderTile);
   absentRule.do().appendTile(sendTile);
-  absentRule
-    .do()
-    .appendTile(
-      new BrainTileLiteralDef(
-        CoreTypeIds.Number,
-        mkNumberValue(ABSENT_SENTINEL),
-        { valueLabel: String(ABSENT_SENTINEL), persist: true },
-        environment.brainServices
-      )
-    );
+  absentRule.do().appendTile(sentinelLiteral);
 
   const packetRule = page.appendNewRule()!;
   packetRule.when().appendTile(decoderTile);
-  packetRule
-    .when()
-    .appendTile(
-      new BrainTileLiteralDef(
-        CoreTypeIds.Buffer,
-        mkBufferValueFromHex(PACKET_HEX),
-        { valueLabel: PACKET_HEX, persist: true },
-        environment.brainServices
-      )
-    );
+  packetRule.when().appendTile(packetLiteral);
   packetRule.do().appendTile(sendTile);
 
   const built = buildWodalProgramImage({

@@ -1,7 +1,10 @@
-mcprogram-dump 2
+mcprogram-dump 3
 profile 1
 precision f32
-strings 0
+strings 3
+  string 0 "microbit"
+  string 1 "buttonA"
+  string 2 "display"
 types 1
   type 0 atom b
 numbers 2
@@ -10,7 +13,7 @@ numbers 2
 values 1
   value 0 nil
 functions 3
-  function 0 params 0 locals 0 ctx - code 8
+  function 0 params 0 locals 0 ctx - receiver 0 code 8
     instr 46
     instr 2a 0 0 0
     instr 47 4
@@ -19,24 +22,28 @@ functions 3
     instr 49
     instr 0 0
     instr 1f
-  function 1 params 1 locals 1 ctx 0 code 9
+  function 1 params 1 locals 1 ctx 0 receiver 0 code b
     instr 82 0
-    instr 72 6
-    instr 72 1
-    instr 28 403 1 0
+    instr 5 0
+    instr 78
+    instr 5 1
+    instr 78
+    instr 28 403 1 2
     instr 4 0
-    instr 28 13 2 1
+    instr 28 13 2 3
     instr 1f
     instr 0 0
     instr 1f
-  function 2 params 1 locals 1 ctx 0 code a
+  function 2 params 1 locals 1 ctx 0 receiver 0 code c
     instr 82 0
-    instr 72 6
-    instr 72 0
+    instr 5 0
+    instr 78
+    instr 5 2
+    instr 78
     instr 4 0
     instr 4 0
     instr 4 1
-    instr 28 400 4 0
+    instr 28 400 4 4
     instr 1
     instr 0 0
     instr 1f
@@ -48,7 +55,7 @@ rulefuncs 1
   rulefunc 0 0
 ruleancestors 0
 pages 1
-  page 0 index 0 id "K2ub6oZbxcviYzjL" roots 1 callsites 2
+  page 0 index 0 id "1uQGngetiRKxqU5k" roots 1 callsites 2
     root 0
     callsite bytecode 0 slot 0
     callsite bytecode 1 slot 1

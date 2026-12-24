@@ -1,5 +1,5 @@
 import type { UserTileMetadata } from "@wendoo/bridge-app";
-import type { ActionKind, WendooEnvironment } from "@wendoo/core/app";
+import type { TileActionKind, WendooEnvironment } from "@wendoo/core/app";
 import { mkActionTileId } from "@wendoo/core/app";
 import type { ITileCatalog } from "@wendoo/core/brain";
 import type { DocsRegistry, DocsTileEntry } from "@wendoo/docs";
@@ -17,9 +17,10 @@ import {
 } from "./manifest";
 
 /** Docs category label for each tile-bearing user-action kind. */
-const kUserTileDocCategories: Record<Exclude<ActionKind, "conversion">, string> = {
+const kUserTileDocCategories: Record<TileActionKind, string> = {
   sensor: "Sensors",
   actuator: "Actuators",
+  shaper: "Shapers",
 };
 
 /** Maps compiled user-tile metadata to docs entries keyed by tile id. */

@@ -139,10 +139,12 @@ function buildImage(environment: WendooEnvironment): WodalProgramImage<LinkedBra
   environment.replaceActionBundle(bundle);
 
   const brainDef = BrainDef.emptyBrainDef(environment.brainServices, "user-tile conversion brain");
+  const inputLiteral = new BrainTileLiteralDef(CoreTypeIds.Number, INPUT_VALUE, {}, environment.brainServices);
+  brainDef.catalog().registerTileDef(inputLiteral);
   const rule = brainDef.pages().get(0)!.children().get(0)!;
   rule.when().appendTile(findBundleTile(bundle.tiles, "sensor"));
   rule.do().appendTile(findBundleTile(bundle.tiles, "actuator"));
-  rule.do().appendTile(new BrainTileLiteralDef(CoreTypeIds.Number, INPUT_VALUE, {}, environment.brainServices));
+  rule.do().appendTile(inputLiteral);
 
   const built = buildWodalProgramImage({
     brainDef,

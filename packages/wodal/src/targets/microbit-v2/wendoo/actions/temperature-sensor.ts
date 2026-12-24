@@ -19,8 +19,8 @@ function exec(ctx: ExecutionContext, _args: ReadonlyList<Value>): Value {
 /**
  * Host sensor: the die temperature in whole degrees Celsius. Each tick it polls
  * the current reading as a signed number, which becomes the WHEN result (truthy
- * while nonzero). A bare no-arg value sensor with no per-call-site state. Inline,
- * so its Number result composes with operators and accessors (for example
+ * while nonzero). A bare no-arg value sensor with no per-call-site state. Its
+ * Number result composes with operators and accessors (for example
  * `[temperature] [>] [30]`).
  */
 export const temperatureSensor: CreateHostSensorOptions = {
@@ -29,6 +29,5 @@ export const temperatureSensor: CreateHostSensorOptions = {
   fn: { exec },
   isAsync: false,
   outputType: CoreTypeIds.Number,
-  inline: true,
   metadata: { label: "temperature" },
 };

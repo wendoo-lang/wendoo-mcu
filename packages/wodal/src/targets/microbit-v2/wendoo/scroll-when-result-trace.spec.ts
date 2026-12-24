@@ -75,7 +75,9 @@ function buildBrainDef(env: WendooEnvironment, variant: Variant): BrainDef {
 
   const brainDef = BrainDef.emptyBrainDef(env.brainServices, `${variant.base} brain`);
   const rule = brainDef.pages().get(0)!.children().get(0)!;
-  rule.when().appendTile(variant.makeWhenTile(env));
+  const whenTile = variant.makeWhenTile(env);
+  brainDef.catalog().registerTileDef(whenTile);
+  rule.when().appendTile(whenTile);
   rule.do().appendTile(scrollTile);
   return brainDef;
 }

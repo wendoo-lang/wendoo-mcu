@@ -20,7 +20,7 @@ import { before, describe, test } from "node:test";
 import { List } from "@wendoo/core";
 import { BrainDef, BrainTileModifierDef, mkActuatorTileId, type WendooEnvironment } from "@wendoo/core/app";
 import { type IBrainPageDef, type IBrainTileDef, mkPageTileId, RuleSide } from "@wendoo/core/brain";
-import { type InsertionContext, parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { CoreHostActions, type LinkedBrainProgram, mkModifierTileId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
 import { MicroBit, WodalMicroBitRuntime } from "@wendoo/wodal/targets/microbit-v2";
@@ -429,8 +429,7 @@ describe("Cutebot line System", () => {
 
   test("the brain-editor picker offers the left sensor's found/lost/on modifiers", () => {
     const env = environment.current!;
-    const expr = parseTilesForSuggestions(List.from([userTile(LEFT_TILE)]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.When, expr };
+    const ctx = buildInsertionContext({ side: RuleSide.When, existingTiles: List.from([userTile(LEFT_TILE)]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs()]), env.brainServices);
 
     const offered = new Set<string>();
@@ -446,8 +445,7 @@ describe("Cutebot line System", () => {
 
   test("the brain-editor picker offers the right sensor's found/lost/on modifiers", () => {
     const env = environment.current!;
-    const expr = parseTilesForSuggestions(List.from([userTile(RIGHT_TILE)]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.When, expr };
+    const ctx = buildInsertionContext({ side: RuleSide.When, existingTiles: List.from([userTile(RIGHT_TILE)]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs()]), env.brainServices);
 
     const offered = new Set<string>();

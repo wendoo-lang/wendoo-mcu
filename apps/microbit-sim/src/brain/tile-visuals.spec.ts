@@ -4,8 +4,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mkLiteralFactoryTileId, mkLiteralTileId } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
-import { tileSentenceWord } from "@wendoo/core/brain/language-service";
-import { type BrainTileFactoryDef, manufactureLiteralTile } from "@wendoo/core/brain/tiles";
+import { type BrainTileFactoryDef, manufactureLiteralTile, tileLabel } from "@wendoo/core/brain/tiles";
 import { createDefaultLocalizer } from "@wendoo/core/localization";
 import { mkImageStructValue, WODAL_IMAGE_LITERAL_FACTORY_ID, WODAL_SHARED_TYPE_IDS } from "@wendoo/wodal";
 import { createMicroBitV2Environment } from "@wendoo/wodal/targets/microbit-v2";
@@ -23,7 +22,7 @@ import { tileVisuals } from "./tile-visuals";
  */
 const DATA_LABELED_KINDS = new Set<string>(["literal", "variable", "accessor", "output", "page"]);
 
-/** Separates a tile id's namespace from its local name; a word carrying it came from the id. */
+/** Separates a tile id's namespace from its local name; a label carrying it came from the id. */
 const kTileIdSeparator = "->";
 
 /** Every catalog tile of the shipped microbit-v2 environment, including hidden and deprecated tiles. */
@@ -54,27 +53,27 @@ function iconFilePath(iconUrl: string): string {
 }
 
 describe("microbit-sim tile visuals", () => {
-  test("every visible catalog tile resolves the word its own metadata authors", () => {
+  test("every visible catalog tile authors a label, and reads as it", () => {
     const localizer = createDefaultLocalizer();
     const offenders: string[] = [];
     for (const tileDef of visibleCatalogTiles()) {
       if (DATA_LABELED_KINDS.has(tileDef.kind)) {
         continue;
       }
-      const authored = tileDef.metadata?.language?.form || tileDef.metadata?.label;
+      const authored = tileDef.metadata?.label;
       if (!authored) {
         offenders.push(tileDef.tileId);
         continue;
       }
-      assert.equal(tileSentenceWord(tileDef, localizer), authored, tileDef.tileId);
+      assert.equal(tileLabel(tileDef, localizer), authored, tileDef.tileId);
     }
-    assert.deepEqual(offenders, [], `tiles without an authored word: ${offenders.join(", ")}`);
+    assert.deepEqual(offenders, [], `tiles without an authored label: ${offenders.join(", ")}`);
   });
 
   test("no visible catalog tile reads as a namespaced fragment of its tile id", () => {
     const localizer = createDefaultLocalizer();
     const leaking = visibleCatalogTiles()
-      .filter((tileDef) => tileSentenceWord(tileDef, localizer).includes(kTileIdSeparator))
+      .filter((tileDef) => tileLabel(tileDef, localizer).includes(kTileIdSeparator))
       .map((tileDef) => tileDef.tileId);
     assert.deepEqual(leaking, [], `tiles reading as a tile-id fragment: ${leaking.join(", ")}`);
   });

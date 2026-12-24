@@ -186,7 +186,6 @@ import { Position } from "@lib/wendoo-lang/lib-codal-position";
 export default Sensor({
   name: "position probe",
   returnType: Position,
-  inline: true,
   onExecute(ctx: Context): Position {
     return Position({ x: 0, y: 0 });
   },

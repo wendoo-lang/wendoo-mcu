@@ -12,11 +12,8 @@
  * - unknown: a name outside the built-in set is a silent no-op -- no port line,
  *   the handle resolves at once, and the marker lands on the dispatch tick.
  * - all: a ten-level child-rule chain, one awaited play per rule, `giggle`
- *   through `yawn`. Each rule's actuator dispatches with the fresh time of the
- *   round its rule fired (an async bytecode action runs on a context snapshot,
- *   so a single actuator awaiting all ten in sequence would reuse its first
- *   dispatch time and every later play would settle at once). Ten port lines,
- *   and each play's settle tick pins that sound's nominal duration cross-VM.
+ *   through `yawn`. Ten port lines, and each play's settle tick pins that
+ *   sound's nominal duration cross-VM.
  *
  * The root rule fires once on page entry (the core `on page entered` host
  * sensor); each `do` is a compiled async actuator, whose `playSound` /
@@ -54,10 +51,7 @@ import { ObservableTraceWriter, observableTraceVmEvents } from "./observable-tra
 
 /**
  * Milliseconds advanced per scheduled think. Below every built-in sound's
- * nominal duration, so no play completes within its own dispatch tick (an
- * actuator's context snapshot freezes its lease start one tick before the
- * dispatch, and a same-tick completion would settle on a poll-ordering corner
- * the two VM harnesses time differently).
+ * nominal duration, so no play completes within its own dispatch tick.
  */
 const TICK_ADVANCE_MS = 500;
 
@@ -277,20 +271,20 @@ interface ChainStep {
 /**
  * The play schedule of a chained-rule fixture whose root rule fires on tick 1.
  * A rule's async bytecode actuator dispatches on the think after the rule
- * fired, on a context snapshot frozen at the rule's round, so the play's lease
- * runs from the rule's round time for the sound's nominal duration. The
- * speaker poll of the first think at or past completion settles the lease
- * (after that think ran); the actuator resumes and completes on the next
- * think, the parent rule's fiber resumes on the think after that, and its
- * child rule fires there, dispatching the next actuator. The final entry's
- * settle tick + 1 is the tick the chain's last resume lands on.
+ * fired, and the play's lease runs from that think's time for the sound's
+ * nominal duration. The speaker poll of the first think at or past completion
+ * settles the lease (after that think ran); the actuator resumes and completes
+ * on the next think, the parent rule's fiber resumes on the think after that,
+ * and its child rule fires there, dispatching the next actuator. The final
+ * entry's settle tick + 1 is the tick the chain's last resume lands on.
  */
 function chainSchedule(soundNames: readonly string[]): ChainStep[] {
   const steps: ChainStep[] = [];
   let ruleTick = 1;
   for (const name of soundNames) {
-    const settleTick = ruleTick + Math.max(1, Math.ceil(nominalDurationMs(name) / TICK_ADVANCE_MS));
-    steps.push({ portTick: ruleTick + 1, settleTick });
+    const portTick = ruleTick + 1;
+    const settleTick = portTick + Math.max(1, Math.ceil(nominalDurationMs(name) / TICK_ADVANCE_MS));
+    steps.push({ portTick, settleTick });
     ruleTick = settleTick + 2;
   }
   return steps;

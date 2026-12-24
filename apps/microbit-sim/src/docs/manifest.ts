@@ -21,6 +21,7 @@ import { tileContent } from "./_generated/en";
 export const tileKindCategories: Partial<Record<BrainTileKind, string>> = {
   sensor: "Sensors",
   actuator: "Actuators",
+  shaper: "Shapers",
   modifier: "Parameters & Modifiers",
   parameter: "Parameters & Modifiers",
   literal: "Literals",

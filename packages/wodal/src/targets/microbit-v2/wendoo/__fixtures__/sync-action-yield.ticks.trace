@@ -1,4 +1,4 @@
-mctrace 1
+mctrace 3
 profile 1
 precision f32
 tick 1 time 41800000 dt 00000000
@@ -8,7 +8,7 @@ tick 2 time 42000000 dt 41800000
 port display set-pixel 00000000 00000000 40000000
 action 401 site 0 args 3 number 00000000 number 00000000 number 40000000 result void
 port display set-pixel 00000000 00000000 40800000
-action 401 site 0 args 3 number 00000000 number 00000000 number 40800000 result void
+action 401 site 4 args 3 number 00000000 number 00000000 number 40800000 result void
 fault 1 4
 tick 3 time 42400000 dt 41800000
 port display set-pixel 00000000 00000000 3f800000

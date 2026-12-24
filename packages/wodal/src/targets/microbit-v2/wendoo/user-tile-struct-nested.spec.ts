@@ -91,7 +91,6 @@ import { Sprite } from "./sprite";
 
 export default Sensor({
   name: "spawn sprite",
-  inline: true,
   returnType: Sprite,
   onExecute(ctx: Context): Sprite {
     return Sprite({ pos: Position({ x: ${POSITION_X}, y: ${POSITION_Y} }), hp: ${SPRITE_HP} });

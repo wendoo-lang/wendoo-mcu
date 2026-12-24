@@ -16,7 +16,6 @@ export default Sensor({
   icon: "./icons/stick-position.svg",
   docs: "./docs/stick-position.md",
   returnType: Position,
-  inline: true,
   onExecute(ctx: Context): Position {
     return Position({ x: readStickX(ctx), y: readStickY(ctx) });
   },

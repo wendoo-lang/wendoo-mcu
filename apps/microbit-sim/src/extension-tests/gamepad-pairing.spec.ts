@@ -36,7 +36,7 @@ import {
 } from "@wendoo/core/app";
 import { type IBrainTileDef, mkAccessorTileId, mkVariableFactoryTileId, RuleSide } from "@wendoo/core/brain";
 import { __test__appendTile } from "@wendoo/core/brain/__test__";
-import { type InsertionContext, parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import type { BrainTileFactoryDef } from "@wendoo/core/brain/tiles";
 import { mkStringValue, type TypeId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
@@ -343,8 +343,7 @@ describe("cutebot steer bridge", () => {
     __test__appendTile(rule.do(), userTile("cutebot steer"));
     const posVar = positionVariable(env, brainDef, "held");
 
-    const expr = parseTilesForSuggestions(rule.do().tiles());
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr, ruleDef: rule };
+    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: rule.do().tiles(), ruleDef: rule });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs(), brainDef.catalog()]), env.brainServices);
     const offered = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) offered.add(result.exact.get(i).tileDef.tileId);
@@ -460,8 +459,7 @@ describe("position -> Buffer conversion reach", () => {
     // conversion match.
     const scratch = BrainDef.emptyBrainDef(env.brainServices, "conversion picker");
     const posVar = positionVariable(env, scratch, "held");
-    const expr = parseTilesForSuggestions(List.from([userTile("buffer fold")]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr };
+    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from([userTile("buffer fold")]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs(), scratch.catalog()]), env.brainServices);
     const exact = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) exact.add(result.exact.get(i).tileDef.tileId);
@@ -480,8 +478,10 @@ describe("position -> Buffer conversion reach", () => {
     const scratch = BrainDef.emptyBrainDef(env.brainServices, "radio send picker");
     const posVar = positionVariable(env, scratch, "aimed");
     const stickSensor = userTile("stick position");
-    const expr = parseTilesForSuggestions(List.from([hostTile(env, mkActuatorTileId(RADIO_SEND))]));
-    const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr };
+    const ctx = buildInsertionContext({
+      side: RuleSide.Do,
+      existingTiles: List.from([hostTile(env, mkActuatorTileId(RADIO_SEND))]),
+    });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs(), scratch.catalog()]), env.brainServices);
     const exact = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) exact.add(result.exact.get(i).tileDef.tileId);

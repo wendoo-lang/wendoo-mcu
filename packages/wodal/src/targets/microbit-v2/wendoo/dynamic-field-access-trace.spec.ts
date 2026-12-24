@@ -79,14 +79,15 @@ function buildDynamicFieldBrainJson(): LinkedBrainProgramJson {
     setPixel,
     { op: Op.POP },
 
-    // Computed-key write: p["x"] = 9; setPixel(p.x = 9, p["y"] = 4, 255).
+    // Computed-key write: p["x"] = 9; setPixel(p["x"] = 9, p["y"] = 4, 255).
     { op: Op.LOAD_LOCAL, a: 0 },
     { op: Op.PUSH_CONST_STR, a: SX },
     { op: Op.PUSH_CONST_NUM, a: N9 },
     { op: Op.SET_FIELD },
     { op: Op.POP },
     { op: Op.LOAD_LOCAL, a: 0 },
-    { op: Op.STRUCT_GET_FIELD, a: 0 },
+    { op: Op.PUSH_CONST_STR, a: SX },
+    { op: Op.GET_FIELD },
     { op: Op.LOAD_LOCAL, a: 0 },
     { op: Op.PUSH_CONST_STR, a: SY },
     { op: Op.GET_FIELD },
@@ -94,15 +95,17 @@ function buildDynamicFieldBrainJson(): LinkedBrainProgramJson {
     setPixel,
     { op: Op.POP },
 
-    // Object-rest: c = {...p} without "x"; setPixel(c.x = nil, c.y = 4, 255).
+    // Object-rest: c = {...p} without "x"; setPixel(c["x"] = nil, c["y"] = 4, 255).
     { op: Op.LOAD_LOCAL, a: 0 },
     { op: Op.PUSH_CONST_STR, a: SX },
     { op: Op.STRUCT_COPY_EXCEPT, a: 1, b: 0 },
     { op: Op.STORE_LOCAL, a: 1 },
     { op: Op.LOAD_LOCAL, a: 1 },
-    { op: Op.STRUCT_GET_FIELD, a: 0 },
+    { op: Op.PUSH_CONST_STR, a: SX },
+    { op: Op.GET_FIELD },
     { op: Op.LOAD_LOCAL, a: 1 },
-    { op: Op.STRUCT_GET_FIELD, a: 1 },
+    { op: Op.PUSH_CONST_STR, a: SY },
+    { op: Op.GET_FIELD },
     { op: Op.PUSH_CONST_NUM, a: N255 },
     setPixel,
     { op: Op.POP },

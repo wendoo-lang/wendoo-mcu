@@ -1,4 +1,4 @@
-mctrace 1
+mctrace 3
 profile 1
 precision f32
 tick 1 time 41800000 dt 00000000
@@ -6,6 +6,6 @@ action 40c site 0 args 0 result nil
 tick 2 time 42000000 dt 41800000
 action 40c site 0 args 0 result buffer 0100ab
 port radio send group 0 buffer 0100ab
-action 408 site 2 args 4 buffer 0100ab nil nil nil result void
+action 408 site 2 args 4 nil nil nil buffer 0100ab result void
 tick 3 time 42400000 dt 41800000
 action 40c site 0 args 0 result nil

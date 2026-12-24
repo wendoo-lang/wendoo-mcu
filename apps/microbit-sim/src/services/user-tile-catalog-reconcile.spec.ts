@@ -22,7 +22,7 @@ import { AppEnvironmentHost } from "@wendoo/bridge-app";
 import { List } from "@wendoo/core";
 import { coreModule, mkActuatorTileId } from "@wendoo/core/app";
 import { type IBrainTileDef, type ITileCatalog, RuleSide } from "@wendoo/core/brain";
-import { type InsertionContext, parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { declarationMount, isCompilerControlledPath, type Mount } from "@wendoo/ts-compiler";
 
 function readText(relativePath: string): string {
@@ -139,10 +139,7 @@ function createHost(onDidCompile?: AppEnvironmentHostOptions["onDidCompile"]): A
 
 /** Tile ids the suggestion oracle offers for an empty DO side, over the environment's live catalog chain. */
 function offeredDoSideTileIds(host: AppEnvironmentHost): Set<string> {
-  const context: InsertionContext = {
-    ruleSide: RuleSide.Do,
-    expr: parseTilesForSuggestions(List.empty<IBrainTileDef>()),
-  };
+  const context = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.empty<IBrainTileDef>() });
   const catalogs = List.from<ITileCatalog>([...host.env.tileCatalogs()]);
   const result = suggestTiles(context, catalogs, host.env.brainServices);
   const ids = new Set<string>();

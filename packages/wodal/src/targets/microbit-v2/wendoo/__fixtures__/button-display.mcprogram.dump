@@ -1,4 +1,4 @@
-mcprogram-dump 2
+mcprogram-dump 3
 profile 1
 precision f32
 strings 0
@@ -7,7 +7,7 @@ numbers 0
 values 1
   value 0 nil
 functions 1
-  function 0 params 0 locals 0 ctx - code 11
+  function 0 params 0 locals 0 ctx - receiver 0 code 11
     instr 46
     instr 0 0
     instr 0 0
@@ -31,7 +31,7 @@ rulefuncs 1
   rulefunc 0 0
 ruleancestors 0
 pages 1
-  page 0 index 0 id "K2ub6oZbxcviYzjL" roots 1 callsites 2
+  page 0 index 0 id "1uQGngetiRKxqU5k" roots 1 callsites 2
     root 0
     callsite host 0 action 400
     callsite host 1 action 401

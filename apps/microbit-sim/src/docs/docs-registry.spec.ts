@@ -27,29 +27,14 @@ const TILE_CONTENT_DIR = "../../../../packages/wodal/targets/microbit-v2/docs/en
 const EXCLUDED_KINDS = new Set<string>(["output"]);
 
 /**
- * Individual tiles with no docs entry of their own. The parenthesis tiles are
- * expression punctuation, and the boolean/nil value literals are covered by
- * the Literals concept page that the sidebar redirects literal tiles to.
+ * Individual tiles with no docs entry of their own. The boolean/nil value
+ * literals are covered by the Literals concept page that the sidebar redirects
+ * literal tiles to.
  */
 const EXCLUDED_TILE_IDS = [
-  "tile.cf->open-paren",
-  "tile.cf->close-paren",
   "tile.literal->boolean:<boolean>->true",
   "tile.literal->boolean:<boolean>->false",
   "tile.literal->nil:<nil>->nil",
-];
-
-/**
- * Core-owned docs entries whose markdown body is missing upstream: the core
- * manifest registers these tile ids but ships no content for their content
- * keys. Shrink-only; content for them belongs in the core docs package.
- */
-const CORE_ENTRIES_WITHOUT_CONTENT = [
-  "tile.var.factory->boolean",
-  "tile.var.factory->number",
-  "tile.var.factory->string",
-  "tile.lit.factory->number",
-  "tile.lit.factory->string",
 ];
 
 /**
@@ -104,7 +89,7 @@ describe("microbit-sim docs registry", () => {
       .map((tileDef) => tileDef.tileId)
       .filter((tileId) => (registry.tiles.get(tileId)?.content ?? "").trim() === "")
       .sort();
-    assert.deepEqual(contentless, [...EXCLUDED_TILE_IDS, ...CORE_ENTRIES_WITHOUT_CONTENT].sort());
+    assert.deepEqual(contentless, [...EXCLUDED_TILE_IDS].sort());
   });
 
   test("the generated content module matches the markdown files on disk", () => {

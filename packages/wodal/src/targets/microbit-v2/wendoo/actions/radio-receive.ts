@@ -97,7 +97,8 @@ function makeReceiveSensor(
     isAsync: false,
     outputType,
     outputs,
-    metadata: { label, language: { frame: "event" } },
+    headOnly: true,
+    metadata: { label },
     capabilities,
   } satisfies CreateHostSensorOptions;
 }

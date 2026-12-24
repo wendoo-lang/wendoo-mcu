@@ -3,9 +3,8 @@
  * temperature). Both are inline Number sensors, so a complete `[light level]`
  * (or `[temperature]`) is a value expression the picker continues with numeric
  * infix operators, and `[light level] [>] [50]` links into an active brain. The
- * non-inline gesture sensor is the control: completing it offers no trailing
- * operator, and its tile keeps WHEN-side-only placement. This pins the fix for
- * the playtest report that a placed light-level tile suggested no next tiles.
+ * Boolean gesture sensor is inline too, so completing it also offers trailing
+ * operators.
  */
 
 import assert from "node:assert/strict";
@@ -13,7 +12,7 @@ import { describe, test } from "node:test";
 import { List } from "@wendoo/core";
 import type { WendooEnvironment } from "@wendoo/core/app";
 import { type IBrainTileDef, mkOperatorTileId, RuleSide, TilePlacement } from "@wendoo/core/brain";
-import { parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { BrainDef } from "@wendoo/core/brain/model";
 import { CoreOpId, CoreTypeIds, mkSensorTileId } from "@wendoo/core/runtime";
 import { createMicroBitV2Environment } from "./environment";
@@ -29,8 +28,8 @@ function sensorTile(environment: WendooEnvironment, key: string): IBrainTileDef 
 /** Suggestions offered after the tiles form a complete expression on the WHEN side. */
 function suggestionsAfter(environment: WendooEnvironment, tiles: readonly IBrainTileDef[]) {
   const services = environment.brainServices;
-  const expr = parseTilesForSuggestions(List.from<IBrainTileDef>(tiles));
-  return suggestTiles({ ruleSide: RuleSide.When, expr }, List.from([services.edit.tiles]), services);
+  const context = buildInsertionContext({ side: RuleSide.When, existingTiles: List.from<IBrainTileDef>(tiles) });
+  return suggestTiles(context, List.from([services.edit.tiles]), services);
 }
 
 /** Whether the greater-than operator tile is among the offered suggestions. */
@@ -92,10 +91,10 @@ describe("numeric micro:bit sensors are inline and compose with operators", () =
     assert.equal(brain.status, "active", "the composed numeric comparison must build");
   });
 
-  test("the non-inline gesture sensor offers no trailing operator and keeps WHEN-side placement", () => {
+  test("the inline gesture sensor offers trailing operators and carries the inline placement bit", () => {
     const environment = createMicroBitV2Environment();
-    assert.equal(offeredOperatorCount(environment, MicroBitV2HostActions.Gesture.key), 0);
+    assert.ok(offeredOperatorCount(environment, MicroBitV2HostActions.Gesture.key) > 0);
     const placement = sensorTile(environment, MicroBitV2HostActions.Gesture.key).placement;
-    assert.equal(placement !== undefined && (placement & TilePlacement.Inline) !== 0, false);
+    assert.equal(placement !== undefined && (placement & TilePlacement.Inline) !== 0, true);
   });
 });

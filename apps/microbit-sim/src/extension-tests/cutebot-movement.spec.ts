@@ -17,7 +17,7 @@ import { before, describe, test } from "node:test";
 import { List } from "@wendoo/core";
 import { BrainDef, BrainTileModifierDef, mkActuatorTileId, type WendooEnvironment } from "@wendoo/core/app";
 import { type IBrainPageDef, type IBrainTileDef, mkPageTileId, RuleSide } from "@wendoo/core/brain";
-import { type InsertionContext, parseTilesForSuggestions, suggestTiles } from "@wendoo/core/brain/language-service";
+import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { CoreHostActions, type LinkedBrainProgram, mkModifierTileId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
 import { MicroBit, WodalMicroBitRuntime } from "@wendoo/wodal/targets/microbit-v2";
@@ -768,8 +768,7 @@ describe("Cutebot movement arbitrator", () => {
     const env = environment.current!;
     const offered = (tile: string, mods: readonly string[]): Set<string> => {
       const tiles = [userTile(tile), ...mods.map(sharedModifier)];
-      const expr = parseTilesForSuggestions(List.from(tiles));
-      const ctx: InsertionContext = { ruleSide: RuleSide.Do, expr };
+      const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from(tiles) });
       const result = suggestTiles(ctx, List.from([...env.tileCatalogs()]), env.brainServices);
       const ids = new Set<string>();
       for (let i = 0; i < result.exact.size(); i++) ids.add(result.exact.get(i).tileDef.tileId);

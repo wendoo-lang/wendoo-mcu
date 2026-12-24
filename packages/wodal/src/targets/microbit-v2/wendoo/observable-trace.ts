@@ -9,7 +9,7 @@
  * host-bound and bytecode-bound alike, device-port calls, fiber faults, and the
  * schedule's tick boundaries. No line depends on VM internals.
  *
- * Trace format, version 1 (LOCKED; any change bumps
+ * Trace format, version 3 (LOCKED; any change bumps
  * {@link OBSERVABLE_TRACE_FORMAT_VERSION} and regenerates every committed
  * trace):
  *
@@ -34,15 +34,24 @@
  *   <fieldCount> <value>...` (the field count in hex followed by one value
  *   token per field slot, in slot order), `list <count> <value>...` (the
  *   element count in hex followed by one value token per element, in order;
- *   empty for an empty list), or `opaque`. Every other value kind renders as
- *   `opaque`, as does a value whose contents the renderer cannot reach: a
- *   native-backed struct, or a heap-allocated string, buffer, struct, or list
- *   with no heap bound. Rendering a value never fails.
+ *   empty for an empty list), `ref <index>`, or `opaque`. Every other value
+ *   kind renders as `opaque`, as does a value whose contents the renderer
+ *   cannot reach: a native-backed struct, or a heap-allocated string, buffer,
+ *   struct, or list with no heap bound. Rendering a value never fails.
+ * - A struct with added fields writes `added <count>` (the count in hex)
+ *   before its slot tokens and, after them, each added field's quoted name and
+ *   value token in order: `struct <fieldCount> added <count> <value>...
+ *   "<name>" <value>...`. A struct that renders `opaque` writes them the same
+ *   way: `opaque added <count> "<name>" <value>...`.
+ * - Within one top-level value (an argument or a result) every struct and list
+ *   is numbered from 0 in the order it is first printed, whatever token it
+ *   prints. Every later meeting of the same value renders `ref <index>`, that
+ *   number in hex.
  *
  * Line layout: a three-line header, then events in emission order.
  *
  * ```
- * mctrace 1
+ * mctrace 3
  * profile <profileId>
  * precision f32|f64
  * tick <ordinal> time <bits> dt <bits>
@@ -166,13 +175,13 @@
  *   `ErrorCode`. Fault messages are implementation-defined and never render.
  */
 
-import { NativeType, type ReadonlyList, type Value } from "@wendoo/core/app";
+import { type ListValue, NativeType, type ReadonlyList, type StructValue, type Value } from "@wendoo/core/app";
 import { bufferToHex, type NumberPrecision, type VmEvents } from "@wendoo/core/runtime";
 import { RADIO_RAW_PACKET_TYPE, RadioPacketType, type RadioSendRecord } from "../../../core/radio";
 import type { SpeakerToneCommand } from "../microbit-speaker";
 
 /** Current observable trace format version. */
-export const OBSERVABLE_TRACE_FORMAT_VERSION = 1;
+export const OBSERVABLE_TRACE_FORMAT_VERSION = 3;
 
 /** Construction options for {@link ObservableTraceWriter}. */
 export interface ObservableTraceOptions {
@@ -222,7 +231,26 @@ function quoted(value: string): string {
   return `${out}"`;
 }
 
-function valueToken(value: Value, precision: NumberPrecision): string {
+/** The ` added <count>` part of a struct's token, or nothing for a value with no added field. */
+function addedCountPart(value: StructValue): string {
+  return value.added === undefined ? "" : ` added ${hexU32(value.added.size())}`;
+}
+
+/** The ` "<name>" <value>` part of each added field of `value`, in order. */
+function addedFieldsPart(value: StructValue, precision: NumberPrecision, numbers: Map<Value, number>): string {
+  let text = "";
+  value.added?.forEach((field) => {
+    text += ` ${quoted(field.name)} ${valueToken(field.value, precision, numbers)}`;
+  });
+  return text;
+}
+
+/**
+ * The value token of `value`. `numbers` holds the number of each struct and list
+ * printed so far within one top-level value, in print order, and gains the ones
+ * this token prints; omit it for the top-level value.
+ */
+function valueToken(value: Value, precision: NumberPrecision, numbers = new Map<Value, number>()): string {
   switch (value.t) {
     case NativeType.Void:
       return "void";
@@ -238,36 +266,45 @@ function valueToken(value: Value, precision: NumberPrecision): string {
       return `enum ${quoted(value.v)}`;
     case NativeType.Buffer:
       return `buffer ${bufferToHex(value)}`;
-    case NativeType.Struct: {
-      const fields = value.v;
-      if (fields === undefined) {
-        return OPAQUE_VALUE_TOKEN;
-      }
-      let text = `struct ${hexU32(fields.size())}`;
-      for (let i = 0; i < fields.size(); i++) {
-        text += ` ${valueToken(fields.get(i), precision)}`;
-      }
-      return text;
-    }
+    case NativeType.Struct:
     case NativeType.List: {
-      const items = value.v;
-      let text = `list ${hexU32(items.size())}`;
-      for (let i = 0; i < items.size(); i++) {
-        text += ` ${valueToken(items.get(i), precision)}`;
+      const printed = numbers.get(value);
+      if (printed !== undefined) {
+        return `ref ${hexU32(printed)}`;
       }
-      return text;
+      numbers.set(value, numbers.size);
+      return containerToken(value, precision, numbers);
     }
     default:
       return OPAQUE_VALUE_TOKEN;
   }
 }
 
+/** The token of a struct or list printed for the first time: its head, its slots or elements, its added fields. */
+function containerToken(
+  value: StructValue | ListValue,
+  precision: NumberPrecision,
+  numbers: Map<Value, number>
+): string {
+  const items = value.t === NativeType.Struct && value.native !== undefined ? undefined : value.v;
+  let text = OPAQUE_VALUE_TOKEN;
+  if (items !== undefined) {
+    text = `${value.t === NativeType.List ? "list" : "struct"} ${hexU32(items.size())}`;
+  }
+  if (value.t === NativeType.Struct) {
+    text += addedCountPart(value);
+  }
+  items?.forEach((item) => {
+    text += ` ${valueToken(item, precision, numbers)}`;
+  });
+  return value.t === NativeType.Struct ? text + addedFieldsPart(value, precision, numbers) : text;
+}
+
 /**
  * Accumulates observable-trace events and renders the canonical trace text.
  * The rendering is deterministic: equal event sequences produce byte-identical
  * traces. Construction emits the three-line header; each event method appends
- * one line. Throws when an event carries a value kind the trace format does
- * not define.
+ * one line.
  */
 export class ObservableTraceWriter {
   private readonly precision: NumberPrecision;

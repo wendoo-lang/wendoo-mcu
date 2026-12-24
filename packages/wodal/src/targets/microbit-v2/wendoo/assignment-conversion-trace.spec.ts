@@ -86,7 +86,6 @@ import { Position } from "./position";
 
 export default Sensor({
   name: "stick position",
-  inline: true,
   returnType: Position,
   onExecute(ctx: Context): Position {
     return Position({ x: 3, y: 4 });
@@ -188,6 +187,9 @@ function buildImage(environment: WendooEnvironment): WodalProgramImage<LinkedBra
   const brainDef = BrainDef.emptyBrainDef(environment.brainServices, "assignment conversion brain");
   brainDef.catalog().registerTileDef(posVar);
   brainDef.catalog().registerTileDef(numVar);
+  brainDef.catalog().registerTileDef(boolLit);
+  brainDef.catalog().registerTileDef(strLit);
+  brainDef.catalog().registerTileDef(zeroLit);
   const page = brainDef.pages().get(0)!;
 
   // r1: WHEN [user-always] DO [pos := stick position] -- seeds the struct.

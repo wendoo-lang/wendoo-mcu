@@ -110,6 +110,7 @@ function leanNormalize(json: LinkedBrainProgramJson, precision: NumberPrecision)
         numParams: fn.numParams,
         numLocals: fn.numLocals ?? fn.numParams,
         ...(fn.injectCtxTypeIdx !== undefined ? { injectCtxTypeIdx: fn.injectCtxTypeIdx } : {}),
+        ...(fn.takesReceiver ? { takesReceiver: true } : {}),
       })),
       constantPools: {
         numbers: p.constantPools.numbers.map((n) => round(n, precision)),

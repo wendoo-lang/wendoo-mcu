@@ -319,9 +319,9 @@ function runDrawFixture(name: string, actuatorName: string, source: string, tick
 }
 
 test("a user-tile timed drawImage holds the display, parks, and resumes", () => {
-  // 100ms thinks: the 250ms hold (dispatched at think 1, time 100) completes at
-  // 350, is resolved by the think-4 poll, and the actuator resumes on think 5.
-  const resumeTick = Math.floor((TICK_ADVANCE_MS + HOLD_SECONDS * 1000) / TICK_ADVANCE_MS) + 2;
+  // 100ms thinks: the 250ms hold (dispatched at think 2, time 200) completes at
+  // 450, is resolved by the think-5 poll, and the actuator resumes on think 6.
+  const resumeTick = Math.floor((2 * TICK_ADVANCE_MS + HOLD_SECONDS * 1000) / TICK_ADVANCE_MS) + 2;
   const trace = runDrawFixture(
     "user-tile-draw-timed",
     "user-draw-timed",

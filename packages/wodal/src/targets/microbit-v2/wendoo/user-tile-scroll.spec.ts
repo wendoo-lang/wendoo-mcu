@@ -253,13 +253,13 @@ function runScrollFixture(name: string, actuatorName: string, source: string, ti
 }
 
 /**
- * The tick on which an awaited show of `text` resumes its actuator: the show
- * starts on tick 1, completes one pinned duration later, is settled by the poll
- * of the first think at or past completion, and the fiber resumes on the think
- * after that.
+ * The tick on which an awaited show of `text` resumes its actuator: the rule
+ * fires on tick 1, the show starts on tick 2 and completes one pinned duration
+ * later, is settled by the poll of the first think at or past completion, and
+ * the fiber resumes on the think after that.
  */
 function resumeTickFor(text: string): number {
-  const completionTime = scrollCompletionTimeMs(TICK_ADVANCE_MS, text.length, SCROLL_DEFAULT_DELAY_MS);
+  const completionTime = scrollCompletionTimeMs(2 * TICK_ADVANCE_MS, text.length, SCROLL_DEFAULT_DELAY_MS);
   return Math.floor(completionTime / TICK_ADVANCE_MS) + 2;
 }
 
