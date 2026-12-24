@@ -4,6 +4,7 @@
 #include "core/runtime/core-type-atom-id.h"
 #include "core/runtime/load-error.h"
 #include "core/runtime/program.h"
+#include "vm-harness.h"
 #include "wire-builder.h"
 
 #include <cstdint>
@@ -251,13 +252,13 @@ TEST_CASE("FUNC bodies normalize locals, ctx, and operand encodings") {
   w.u8(0).varUint(static_cast<uint32_t>(CoreTypeAtomId::Context));
   w.varUint(0).varUint(0); // CNUM, CVAL
   w.varUint(2);            // FUNC
-  // function 0: 1 param + 2 extra locals, ctx type 0, three instructions.
-  w.varUint(1).varUint(2).varUint(1).varUint(3);
+  // function 0: 1 param + 2 extra locals, ctx type 0, no flags, three instructions.
+  w.varUint(1).varUint(2).varUint(1).varUint(0).varUint(3);
   w.u8(static_cast<uint8_t>(Op::JMP)).varInt(-2);
   w.u8(static_cast<uint8_t>(Op::LIST_NEW)).varUint(3).varUint(0); // optional b absent
   w.u8(static_cast<uint8_t>(Op::RET));
-  // function 1: no params, no ctx, one typed constructor.
-  w.varUint(0).varUint(0).varUint(0).varUint(1);
+  // function 1: no params, no ctx, no flags, one typed constructor.
+  w.varUint(0).varUint(0).varUint(0).varUint(0).varUint(1);
   w.u8(static_cast<uint8_t>(Op::STRUCT_NEW)).varUint(0).varUint(1); // optional b = 0
   w.varUint(0);                                                     // VARS
   w.varUint(0);                                                     // PAGE
@@ -287,6 +288,84 @@ TEST_CASE("FUNC bodies normalize locals, ctx, and operand encodings") {
   CHECK(fn1.codeOffset == 3);
   CHECK(image.instructions[3].op == Op::STRUCT_NEW);
   CHECK(image.instructions[3].b == 0);
+}
+
+TEST_CASE("the receiver flag of a FUNC record decodes per function") {
+  ProgramBuilder b;
+  b.beginFunction(2, 1).takesReceiver().instr(Op::RET);
+  b.beginFunction(2, 1).instr(Op::RET);
+
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  REQUIRE(image.functions.size() == 2);
+  CHECK(image.functions[0].takesReceiver == 1);
+  CHECK(image.functions[0].numParams == 2);
+  CHECK(image.functions[0].numLocals == 3);
+  CHECK(image.functions[1].takesReceiver == 0);
+  CHECK(image.functions[1].numParams == 2);
+  CHECK(image.functions[1].numLocals == 3);
+}
+
+TEST_CASE("a FUNC record with an undeclared flag bit fails InvalidFunctionFlags") {
+  for (const uint32_t flags : {2u, 3u}) {
+    CAPTURE(flags);
+    WireBuilder w = programHeader();
+    w.varUint(0).varUint(0);            // CSTR
+    w.varUint(0).varUint(0).varUint(0); // TYPS, CNUM, CVAL
+    w.varUint(1);                       // FUNC
+    // The buffer ends at the flags, so they are refused before the
+    // instruction count is read.
+    w.varUint(1).varUint(0).varUint(0).varUint(flags);
+    CHECK(decodeError(w) == LoadError::InvalidFunctionFlags);
+  }
+}
+
+TEST_CASE("a FUNC record cut after its injected-context field fails Truncated") {
+  WireBuilder w = programHeader();
+  w.varUint(0).varUint(0);            // CSTR
+  w.varUint(0).varUint(0).varUint(0); // TYPS, CNUM, CVAL
+  w.varUint(1);                       // FUNC
+  w.varUint(1).varUint(0).varUint(0); // params, extra locals, ctx
+  CHECK(decodeError(w) == LoadError::Truncated);
+}
+
+TEST_CASE("CALL_MEMBER_ARGS decodes with its argument count") {
+  WireBuilder w = programHeader();
+  w.varUint(0).varUint(0);                       // CSTR
+  w.varUint(0).varUint(0).varUint(0);            // TYPS, CNUM, CVAL
+  w.varUint(1);                                  // FUNC
+  w.varUint(0).varUint(0).varUint(0).varUint(0); // params, extra locals, ctx, flags
+  w.varUint(2);                                  // two instructions
+  w.u8(162).varUint(3);
+  w.u8(static_cast<uint8_t>(Op::RET));
+  w.varUint(0); // VARS
+  w.varUint(0); // PAGE
+
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = decodeOk(w, storage);
+  REQUIRE(image.instructions.size() == 2);
+  CHECK(image.instructions[0].op == Op::CALL_MEMBER_ARGS);
+  CHECK(image.instructions[0].a == 3);
+  CHECK(image.instructions[1].op == Op::RET);
+}
+
+TEST_CASE("the byte after opcode 114 decodes as the next opcode") {
+  WireBuilder w = programHeader();
+  w.varUint(0).varUint(0);                       // CSTR
+  w.varUint(0).varUint(0).varUint(0);            // TYPS, CNUM, CVAL
+  w.varUint(1);                                  // FUNC
+  w.varUint(0).varUint(0).varUint(0).varUint(0); // params, extra locals, ctx, flags
+  w.varUint(2);                                  // two instructions
+  w.u8(114).u8(static_cast<uint8_t>(Op::DUP));
+  w.varUint(0); // VARS
+  w.varUint(0); // PAGE
+
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = decodeOk(w, storage);
+  REQUIRE(image.instructions.size() == 2);
+  CHECK(image.instructions[0].op == Op::RESERVED_114);
+  CHECK(image.instructions[0].a == 0);
+  CHECK(image.instructions[1].op == Op::DUP);
 }
 
 TEST_CASE("optional sections decode per the presence bitmask") {
@@ -371,8 +450,8 @@ TEST_CASE("bad magic fails InvalidMagic") {
   CHECK(decodeError(json) == LoadError::InvalidMagic);
 }
 
-TEST_CASE("format versions other than 3 fail UnsupportedFormatVersion") {
-  for (const uint8_t version : {0, 1, 2, 255}) {
+TEST_CASE("format versions other than 5 fail UnsupportedFormatVersion") {
+  for (const uint8_t version : {0, 1, 2, 4, 255}) {
     WireBuilder w;
     w.u8(0x89).u8('M').u8('B').u8('P').u8(version).varUint(0).u8(0);
     emptyRequiredSectionsThroughVars(w);
@@ -536,8 +615,8 @@ TEST_CASE("an instruction with an undeclared opcode fails UnknownOpcode") {
   w.varUint(0).varUint(0);                       // CSTR
   w.varUint(0).varUint(0).varUint(0);            // TYPS, CNUM, CVAL
   w.varUint(1);                                  // FUNC
-  w.varUint(0).varUint(0).varUint(0).varUint(1); // one instruction
-  w.u8(7);                                       // opcode 7 is undeclared
+  w.varUint(0).varUint(0).varUint(0).varUint(0); // params, extra locals, ctx, flags
+  w.varUint(1).u8(7);                            // one instruction; opcode 7 is undeclared
   CHECK(decodeError(w) == LoadError::UnknownOpcode);
 }
 

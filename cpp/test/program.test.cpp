@@ -95,7 +95,7 @@ TEST_CASE("a synthetic program image constructs in one arena and reads back") {
 
   FunctionBytecode* functions = arena.allocate<FunctionBytecode>(1);
   REQUIRE(functions != nullptr);
-  functions[0] = {0, 4, 1, 2, kNoTypeIdx};
+  functions[0] = {0, 4, 1, 0, 2, kNoTypeIdx};
 
   uint32_t* variableNames = arena.allocate<uint32_t>(1);
   REQUIRE(variableNames != nullptr);

@@ -8,9 +8,9 @@ namespace wendoo {
  * Brain VM bytecode opcodes. Mirrors the Op enum in
  * external/wendoo-lang/packages/core/src/runtime/bytecode.ts. Serialized
  * programs record these values as the instruction opcode byte, so they are
- * wire-stable: never renumber or reuse a value. `RESERVED_111` and
- * `RESERVED_112` are reserved opcode numbers with no VM handler, kept so the
- * remaining struct opcodes keep their numbers.
+ * wire-stable: never renumber or reuse a value. `RESERVED_111`,
+ * `RESERVED_112`, and `RESERVED_114` are reserved opcode numbers with no VM
+ * handler, kept so the remaining struct opcodes keep their numbers.
  */
 enum class Op : uint8_t {
   // Stack manipulation
@@ -95,7 +95,7 @@ enum class Op : uint8_t {
   RESERVED_111 = 111,
   RESERVED_112 = 112,
   STRUCT_COPY_EXCEPT = 113,
-  STRUCT_GET_FIELD = 114,
+  RESERVED_114 = 114,
   STRUCT_SET_FIELD = 115,
   STRUCT_DEEP_COPY = 116,
 
@@ -118,6 +118,11 @@ enum class Op : uint8_t {
   // Indirect function calls
   CALL_INDIRECT = 160,
   CALL_INDIRECT_ARGS = 161,
+  // Calls a function value read from an object: `[func, receiver, ...args]`
+  // with `a` arguments. A callee that takes a receiver gets the receiver as
+  // parameter 0 and the arguments after it; any other callee gets the arguments
+  // alone.
+  CALL_MEMBER_ARGS = 162,
 
   // Closure operations
   MAKE_CLOSURE = 170,
@@ -130,7 +135,7 @@ enum class Op : uint8_t {
 };
 
 /** Number of declared {@link Op} members, including the reserved opcodes. */
-inline constexpr uint32_t kOpCount = 69;
+inline constexpr uint32_t kOpCount = 70;
 
 /**
  * Var-int encoding of a single instruction operand: `UVar` is an unsigned
@@ -233,7 +238,7 @@ inline constexpr OpOperandSchema kOperandSchema[] = {
     {Op::RESERVED_111, 0, {}},
     {Op::RESERVED_112, 0, {}},
     {Op::STRUCT_COPY_EXCEPT, 2, {detail::kUVar, detail::kUVarOpt}},
-    {Op::STRUCT_GET_FIELD, 1, {detail::kUVar}},
+    {Op::RESERVED_114, 0, {}},
     {Op::STRUCT_SET_FIELD, 1, {detail::kUVar}},
     {Op::STRUCT_DEEP_COPY, 0, {}},
     {Op::GET_FIELD, 0, {}},
@@ -246,6 +251,7 @@ inline constexpr OpOperandSchema kOperandSchema[] = {
     {Op::INSTANCE_OF, 1, {detail::kUVar}},
     {Op::CALL_INDIRECT, 1, {detail::kUVar}},
     {Op::CALL_INDIRECT_ARGS, 1, {detail::kUVar}},
+    {Op::CALL_MEMBER_ARGS, 1, {detail::kUVar}},
     {Op::MAKE_CLOSURE, 2, {detail::kUVar, detail::kUVar}},
     {Op::LOAD_CAPTURE, 1, {detail::kUVar}},
     {Op::WHEN_END_CHAIN, 1, {detail::kSVar}},

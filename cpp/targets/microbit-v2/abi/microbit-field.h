@@ -9,9 +9,9 @@ namespace wendoo
  * Numeric field ids of the microbit-v2 `MicroBit` struct. Each value is the
  * field's durable id and its storage slot. Mirrors the MicroBitField enum in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts. Serialized
- * programs carry these ids in `STRUCT_GET_FIELD` / `STRUCT_SET_FIELD`
- * operands, so the values are wire-stable: never renumber or reuse a value;
- * append new members at the next free id.
+ * programs carry these ids in `STRUCT_SET_FIELD` operands, so the values are
+ * wire-stable: never renumber or reuse a value; append new members at the next
+ * free id.
  */
 enum class MicroBitField : uint8_t
 {

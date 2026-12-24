@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "core/platform/span.h"
 #include "core/runtime/error-code.h"
@@ -14,11 +15,11 @@ namespace wendoo {
 class ManagedHeap;
 
 /** Observable trace format version this emitter renders. */
-inline constexpr uint32_t kObservableTraceFormatVersion = 1;
+inline constexpr uint32_t kObservableTraceFormatVersion = 3;
 
 /**
  * Renders one VM run's observable effects as the canonical observable
- * trace: format version 1, ASCII, LF line endings, byte-identical to the
+ * trace: format version 3, ASCII, LF line endings, byte-identical to the
  * rendering of wodal
  * `targets/microbit-v2/wendoo/observable-trace.ts` (the format record)
  * for the same event sequence. Construction emits the three-line header;
@@ -27,6 +28,8 @@ inline constexpr uint32_t kObservableTraceFormatVersion = 1;
  * render as zero-padded IEEE-754 f32 bit patterns; strings render
  * double-quoted with non-printable bytes escaped. A value kind the format
  * does not render, or one whose contents are unreachable, renders `opaque`.
+ * Within one argument or result, a managed struct or list prints once; meeting
+ * it again renders `ref <index>`, its position in first-print order from 0.
  *
  * The program supplies the header's profile id and the string table that
  * resolves string-valued tokens; it must outlive the writer.
@@ -194,7 +197,19 @@ public:
 
 private:
   void callPrefix(const char* verb, uint32_t id, uint32_t callSiteId, Span<const Value> args);
+  /** Renders one argument or result, numbering the structs and lists in it from 0. */
   void valueToken(const Value& value);
+  /**
+   * Renders `value` inside an argument or result whose already printed structs
+   * and lists have the heap handles `printed`, in print order. Appends the ones
+   * this token prints.
+   */
+  void nestedValueToken(const Value& value, std::vector<uint32_t>& printed);
+  /**
+   * Renders a `ref` and returns true when `handle` is in `printed`; otherwise
+   * appends it and returns false.
+   */
+  bool refToken(uint32_t handle, std::vector<uint32_t>& printed);
   bool enumSymbolBytes(const Value& value, const uint8_t*& bytes, uint32_t& length) const;
 
   TextWriter w_;

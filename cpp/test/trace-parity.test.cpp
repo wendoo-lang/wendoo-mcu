@@ -2151,7 +2151,7 @@ TEST_CASE("the user-tile button-display fixture byte-matches the golden observab
   // ports the host-action path uses, so the pixel write emits the same port line.
   auto hostFuncs = wendoo::makeMicroBitV2HostFuncBindings(microbit.ports);
   ExecutionContext ctx;
-  // STRUCT_GET_FIELD requires a heap even though native struct values carry no
+  // GET_FIELD requires a heap even though native struct values carry no
   // managed slab; the brain allocates nothing on it.
   wendoo::ManagedHeap heap(arena);
   wendoo::TypeRegistry types(image);

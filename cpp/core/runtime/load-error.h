@@ -49,6 +49,8 @@ enum class LoadError : uint16_t {
   UnsupportedDeviceProfile = 15,
   /** A type-table enum entry's value-kind byte is not `0` (number) or `1` (string). */
   InvalidEnumValueKind = 16,
+  /** A function record's flags hold a bit other than the receiver bit. */
+  InvalidFunctionFlags = 17,
 };
 
 /** One row of the {@link kLoadErrorNames} table: a code and its canonical ASCII name. */
@@ -75,6 +77,7 @@ inline constexpr LoadErrorName kLoadErrorNames[] = {
     {LoadError::ArenaExhausted, "ArenaExhausted"},
     {LoadError::UnsupportedDeviceProfile, "UnsupportedDeviceProfile"},
     {LoadError::InvalidEnumValueKind, "InvalidEnumValueKind"},
+    {LoadError::InvalidFunctionFlags, "InvalidFunctionFlags"},
 };
 
 /**

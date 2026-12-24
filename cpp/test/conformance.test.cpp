@@ -214,9 +214,11 @@ TEST_CASE("every dispatchable core host-action id has a registered binding") {
 
 namespace {
 
-// The two reserved opcode numbers carry no VM handler and so never appear in a
+// The reserved opcode numbers carry no VM handler and so never appear in a
 // compiled program.
-bool isReservedOp(Op op) { return op == Op::RESERVED_111 || op == Op::RESERVED_112; }
+bool isReservedOp(Op op) {
+  return op == Op::RESERVED_111 || op == Op::RESERVED_112 || op == Op::RESERVED_114;
+}
 
 std::vector<uint8_t> readFileBytes(const std::string& path) {
   std::ifstream stream(path, std::ios::binary);

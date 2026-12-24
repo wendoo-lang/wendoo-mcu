@@ -3,6 +3,7 @@
 #include "core/runtime/brain-runtime.h"
 #include "core/runtime/execution-context.h"
 #include "core/runtime/fiber-scheduler.h"
+#include "core/runtime/managed-heap.h"
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
 #include "hostkit/observable-trace.h"
@@ -62,6 +63,13 @@ struct BytecodeActionTraceTap : VmObserver {
   void onFiberFault(uint32_t fiberId, ErrorCode code) override { writer.fiberFault(fiberId, code); }
 };
 
+/** A managed heap over its own region, large enough that no allocation collects. */
+struct TraceHeap {
+  std::vector<uint8_t> storage = std::vector<uint8_t>(16 * 1024);
+  RegionArena arena{Span<uint8_t>(storage.data(), storage.size())};
+  wendoo::ManagedHeap heap{arena};
+};
+
 /** Call-site id the bytecode-action fixtures bind their dispatch to. */
 constexpr uint32_t kActionCallSiteId = 5;
 
@@ -74,7 +82,7 @@ TEST_CASE("the trace header renders the format version, profile, and precision")
 
   StringTextSink sink;
   ObservableTraceWriter writer(sink, image);
-  CHECK(sink.text() == "mctrace 1\nprofile 0\nprecision f32\n");
+  CHECK(sink.text() == "mctrace 3\nprofile 0\nprecision f32\n");
 }
 
 TEST_CASE("tick lines render 1-based ordinals and f32 bit-pattern stamps") {
@@ -86,7 +94,7 @@ TEST_CASE("tick lines render 1-based ordinals and f32 bit-pattern stamps") {
   ObservableTraceWriter writer(sink, image);
   writer.tick(1, 16.0f, 0.0f);
   writer.tick(10, 224.0f, 16.0f);
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "tick 1 time 41800000 dt 00000000\n"
                                "tick a time 43600000 dt 41800000\n";
   CHECK(sink.text() == expected);
@@ -104,7 +112,7 @@ TEST_CASE("action lines render every defined value token") {
                          Value::number(-7.25f), Value::borrowedString(0)};
   writer.hostActionCall(0x400, 3, Span<const Value>(args, 5), Value::boolean(false));
   const std::string expected =
-      "mctrace 1\nprofile 0\nprecision f32\n"
+      "mctrace 3\nprofile 0\nprecision f32\n"
       "action 400 site 3 args 5 void nil bool 1 number c0e80000 string \"a\\\"b\\\\c\\x01\""
       " result bool 0\n";
   CHECK(sink.text() == expected);
@@ -121,7 +129,7 @@ TEST_CASE("a value kind outside the trace vocabulary renders opaque") {
   // program's type table cannot resolve its symbol.
   const Value args[1] = {Value::enumSymbol(0, 2)};
   writer.hostActionCall(1, 0, Span<const Value>(args, 1), Value::function(0, 0));
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "action 1 site 0 args 1 opaque result opaque\n";
   CHECK(sink.text() == expected);
 }
@@ -138,8 +146,93 @@ TEST_CASE("an enum value renders its symbol name") {
   ObservableTraceWriter writer(sink, image);
   const Value args[1] = {Value::enumSymbol(0, 1)};
   writer.hostActionCall(2, 0, Span<const Value>(args, 1), Value::enumSymbol(0, 0));
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "action 2 site 0 args 1 enum \"Stop\" result enum \"Go\"\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("a struct that holds itself renders a ref and terminates") {
+  ProgramBuilder b;
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h;
+  Value self;
+  REQUIRE(h.heap.newStruct(0, 2, nullptr, self));
+  h.heap.structSet(h.heap.structOf(self), 0, Value::number(1.0f));
+  h.heap.structSet(h.heap.structOf(self), 1, self);
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, self);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 0 result struct 2 number 3f800000 ref 0\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("a list held twice by a struct prints once and then renders a ref") {
+  ProgramBuilder b;
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h;
+  Value holder;
+  Value list;
+  REQUIRE(h.heap.newStruct(0, 2, nullptr, holder));
+  REQUIRE(h.heap.newList(0, nullptr, list));
+  REQUIRE(h.heap.listPush(h.heap.list(list), Value::boolean(true), nullptr));
+  h.heap.structSet(h.heap.structOf(holder), 0, list);
+  h.heap.structSet(h.heap.structOf(holder), 1, list);
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, holder);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 0 result struct 2 list 1 bool 1 ref 1\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("struct and list numbering restarts for each argument and result") {
+  ProgramBuilder b;
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h;
+  Value self;
+  REQUIRE(h.heap.newList(0, nullptr, self));
+  REQUIRE(h.heap.listPush(h.heap.list(self), self, nullptr));
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  const Value args[2] = {self, self};
+  writer.hostActionCall(1, 0, Span<const Value>(args, 2), self);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 2 list 1 ref 0 list 1 ref 0"
+                               " result list 1 ref 0\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("a list is numbered before the list it holds") {
+  ProgramBuilder b;
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h;
+  Value outer;
+  Value inner;
+  REQUIRE(h.heap.newList(0, nullptr, outer));
+  REQUIRE(h.heap.newList(0, nullptr, inner));
+  // The inner list holds the outer one, and the outer list ends with a second
+  // reference to the inner one, so the refs spell out both numbers.
+  REQUIRE(h.heap.listPush(h.heap.list(inner), outer, nullptr));
+  REQUIRE(h.heap.listPush(h.heap.list(outer), inner, nullptr));
+  REQUIRE(h.heap.listPush(h.heap.list(outer), inner, nullptr));
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, outer);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 0 result list 2 list 1 ref 0 ref 1\n";
   CHECK(sink.text() == expected);
 }
 
@@ -162,7 +255,7 @@ TEST_CASE("port and fault lines render their fixed shapes") {
   writer.gpioServoWrite(0x1, 0x5a);
   writer.gpioAnalogRead(0x1, 0x3ff);
   writer.fiberFault(3, ErrorCode::StackUnderflow);
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "port display set-pixel 00000000 40000000 437f0000\n"
                                "port i2c write 10 0102030405\n"
                                "port i2c read 42 3 aabbcc\n"
@@ -189,7 +282,7 @@ TEST_CASE("speaker lines render the played sound and the tone's port command") {
   writer.speakerTone(1, 262.0f, 300, 0.5f);
   writer.speakerTone(2, 9999.0f, 0, 0.25f);
   writer.speakerTone(3, 0.0f, 1000, 0.0f);
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "port speaker play \"hello\"\n"
                                "port speaker tone square 445c0000 1f4 3f800000\n"
                                "port speaker tone sawtooth 43830000 12c 3f000000\n"
@@ -225,7 +318,7 @@ TEST_CASE("a faulting rule traces the fault line shape and respawns next think")
   writer.tick(2, 32.0f, 16.0f);
   REQUIRE(brain.think(32.0f).isOk());
 
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "tick 1 time 41800000 dt 00000000\n"
                                "fault 1 6\n"
                                "tick 2 time 42000000 dt 41800000\n"
@@ -269,7 +362,7 @@ TEST_CASE("a synchronous bytecode-action call traces at the body's hand-back") {
   writer.tick(1, 16.0f, 0.0f);
   REQUIRE(brain.think(16.0f).isOk());
 
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "tick 1 time 41800000 dt 00000000\n"
                                "tile 0 site 5 args 1 number 40e00000 result number 42280000\n";
   CHECK(sink.text() == expected);
@@ -312,7 +405,7 @@ TEST_CASE("an asynchronous bytecode-action call traces at the dispatch") {
   writer.tick(1, 16.0f, 0.0f);
   REQUIRE(brain.think(16.0f).isOk());
 
-  const std::string expected = "mctrace 1\nprofile 0\nprecision f32\n"
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "tick 1 time 41800000 dt 00000000\n"
                                "tile 0 site 5 args 1 number 40e00000 async\n";
   CHECK(sink.text() == expected);

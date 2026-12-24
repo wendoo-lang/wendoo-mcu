@@ -2150,25 +2150,6 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       break;
     }
 
-    case Op::STRUCT_GET_FIELD: {
-      if (surface.heap == nullptr) {
-        return fault(ErrorCode::HostError);
-      }
-      Value structValue;
-      if (!popValue(state, structValue)) {
-        return fault(ErrorCode::StackUnderflow);
-      }
-      if (!structValue.isStruct()) {
-        return fault(ErrorCode::ScriptError);
-      }
-      const Value field = readStructFieldById(surface, structValue, ins.a);
-      if (!pushValue(state, field)) {
-        return fault(ErrorCode::StackOverflow);
-      }
-      frame.pc++;
-      break;
-    }
-
     case Op::STRUCT_SET_FIELD: {
       if (surface.heap == nullptr) {
         return fault(ErrorCode::HostError);
@@ -2340,6 +2321,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
 
     case Op::RESERVED_111:
     case Op::RESERVED_112:
+    case Op::RESERVED_114:
       // Producer-free reserved opcodes: decoded for numbering, never executed.
       return fault(ErrorCode::ScriptError);
 

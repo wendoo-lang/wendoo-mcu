@@ -56,6 +56,7 @@ constexpr Fixture kFixtures[] = {
     {wendoo::test::kCoreFixturesDir, "control-flow"},
     {wendoo::test::kCoreFixturesDir, "values-and-collections"},
     {wendoo::test::kCoreFixturesDir, "buffer-vectors"},
+    {wendoo::test::kCoreFixturesDir, "receiver-calls"},
     {wendoo::test::kWodalFixturesDir, "button-display"},
     {wendoo::test::kWodalFixturesDir, "user-tile-button-display"},
 };
@@ -112,7 +113,7 @@ TEST_CASE("a fixture decode into a too-small arena fails ArenaExhausted") {
 
 TEST_CASE("an image with an undeclared opcode is unrenderable") {
   Instr instr{static_cast<Op>(7), 0, 0, 0};
-  wendoo::FunctionBytecode fn{0, 1, 0, 0, wendoo::kNoTypeIdx};
+  wendoo::FunctionBytecode fn{0, 1, 0, 0, 0, wendoo::kNoTypeIdx};
   ProgramImage image{};
   image.instructions = {&instr, 1};
   image.functions = {&fn, 1};

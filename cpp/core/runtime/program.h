@@ -36,15 +36,17 @@ struct Instr {
 
 /**
  * Compiled function body: a slice of the program's instruction pool plus
- * param/local counts.
+ * param/local counts and the receiver flag.
  */
 struct FunctionBytecode {
   /** Index of the function's first instruction in `ProgramImage::instructions`. */
   uint32_t codeOffset;
   /** Number of instructions in the function body. */
   uint32_t codeCount;
-  /** Number of declared parameters. */
-  uint32_t numParams;
+  /** Number of declared parameters, including the receiver when {@link takesReceiver} is set. */
+  uint32_t numParams : 31;
+  /** 1 when parameter 0 is a receiver, the object a call of the function is written on; else 0. */
+  uint32_t takesReceiver : 1;
   /** Total number of local variable slots, including params. */
   uint32_t numLocals;
   /**

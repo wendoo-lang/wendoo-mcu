@@ -162,7 +162,13 @@ public:
 
   /** Opens a new function; subsequent {@link instr} calls fill its body. */
   ProgramBuilder& beginFunction(uint32_t numParams = 0, uint32_t extraLocals = 0) {
-    functions_.push_back(FunctionSpec{numParams, extraLocals, 0, WireBuilder()});
+    functions_.push_back(FunctionSpec{numParams, extraLocals, 0, 0, WireBuilder()});
+    return *this;
+  }
+
+  /** Marks the open function's parameter 0 as a receiver. */
+  ProgramBuilder& takesReceiver() {
+    functions_.back().flags = 1;
     return *this;
   }
 
@@ -269,7 +275,8 @@ public:
     w.varUint(valueCount_).raw(values_.span());
     w.varUint(static_cast<uint32_t>(functions_.size()));
     for (const FunctionSpec& fn : functions_) {
-      w.varUint(fn.numParams).varUint(fn.extraLocals).varUint(0).varUint(fn.instrCount);
+      w.varUint(fn.numParams).varUint(fn.extraLocals).varUint(0); // no injected context
+      w.varUint(fn.flags).varUint(fn.instrCount);
       w.raw(fn.body.span());
     }
     w.varUint(static_cast<uint32_t>(variables_.size()));
@@ -315,6 +322,8 @@ private:
   struct FunctionSpec {
     uint32_t numParams;
     uint32_t extraLocals;
+    /** The FUNC record's flags; bit 0 marks parameter 0 as a receiver. */
+    uint32_t flags;
     uint32_t instrCount;
     WireBuilder body;
   };

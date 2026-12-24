@@ -33,12 +33,15 @@ TEST_CASE("Op values are wire-stable at the group boundaries") {
   CHECK(static_cast<uint8_t>(Op::RESERVED_111) == 111);
   CHECK(static_cast<uint8_t>(Op::RESERVED_112) == 112);
   CHECK(static_cast<uint8_t>(Op::STRUCT_COPY_EXCEPT) == 113);
+  CHECK(static_cast<uint8_t>(Op::RESERVED_114) == 114);
+  CHECK(static_cast<uint8_t>(Op::STRUCT_SET_FIELD) == 115);
   CHECK(static_cast<uint8_t>(Op::STRUCT_DEEP_COPY) == 116);
   CHECK(static_cast<uint8_t>(Op::GET_FIELD) == 120);
   CHECK(static_cast<uint8_t>(Op::LOAD_LOCAL) == 130);
   CHECK(static_cast<uint8_t>(Op::LOAD_CALLSITE_VAR) == 140);
   CHECK(static_cast<uint8_t>(Op::TYPE_CHECK) == 150);
   CHECK(static_cast<uint8_t>(Op::CALL_INDIRECT) == 160);
+  CHECK(static_cast<uint8_t>(Op::CALL_MEMBER_ARGS) == 162);
   CHECK(static_cast<uint8_t>(Op::MAKE_CLOSURE) == 170);
   CHECK(static_cast<uint8_t>(Op::LOAD_CAPTURE) == 171);
   CHECK(static_cast<uint8_t>(Op::WHEN_END_CHAIN) == 172);
@@ -96,9 +99,17 @@ TEST_CASE("schema rows for known opcodes match the TS operand layout") {
   CHECK(structNew->operands[1].encoding == OperandEncoding::UVar);
   CHECK(structNew->operands[1].optional);
 
-  const OpOperandSchema* reserved = operandSchemaFor(Op::RESERVED_111);
-  REQUIRE(reserved != nullptr);
-  CHECK(reserved->operandCount == 0);
+  const OpOperandSchema* callMember = operandSchemaFor(Op::CALL_MEMBER_ARGS);
+  REQUIRE(callMember != nullptr);
+  CHECK(callMember->operandCount == 1);
+  CHECK(callMember->operands[0].encoding == OperandEncoding::UVar);
+  CHECK_FALSE(callMember->operands[0].optional);
+
+  for (const Op op : {Op::RESERVED_111, Op::RESERVED_112, Op::RESERVED_114}) {
+    const OpOperandSchema* reserved = operandSchemaFor(op);
+    REQUIRE(reserved != nullptr);
+    CHECK(reserved->operandCount == 0);
+  }
 }
 
 TEST_CASE("exactly the eight rel-offset opcodes use the signed encoding") {

@@ -25,6 +25,9 @@ constexpr uint8_t kNumberSmallInt = 0;
 constexpr uint8_t kNumberF32 = 1;
 constexpr uint8_t kNumberF64 = 2;
 
+// Bit of a FUNC record's flags: parameter 0 is a receiver.
+constexpr uint32_t kFunctionFlagTakesReceiver = 1;
+
 constexpr uint8_t kActionFlagInitializer = 1;
 constexpr uint8_t kActionFlagActivation = 2;
 constexpr uint8_t kActionFlagDeactivation = 4;
@@ -593,6 +596,10 @@ DecodeStatus readFuncBodies(ByteCursor& cursor, uint32_t funcCount, FunctionByte
     MC_READ(numParams, cursor.readVarUint());
     MC_READ(extraLocals, cursor.readVarUint());
     MC_READ(injectCtxBiased, cursor.readVarUint());
+    MC_READ(flags, cursor.readVarUint());
+    if ((flags & ~kFunctionFlagTakesReceiver) != 0) {
+      return DecodeStatus::fail(LoadError::InvalidFunctionFlags);
+    }
     MC_READ(instrCount, cursor.readVarUint());
     MC_CHECK(checkCountFits(instrCount, cursor));
     const uint32_t codeOffset = instrTotal;
@@ -604,7 +611,11 @@ DecodeStatus readFuncBodies(ByteCursor& cursor, uint32_t funcCount, FunctionByte
     if (functions != nullptr) {
       // numLocals travels as extraLocals = numLocals - numParams; the biased
       // injectCtx index stores 0 for absent, idx + 1 for present.
-      functions[i] = {codeOffset, instrCount, numParams, numParams + extraLocals,
+      functions[i] = {codeOffset,
+                      instrCount,
+                      numParams,
+                      flags & kFunctionFlagTakesReceiver,
+                      numParams + extraLocals,
                       injectCtxBiased == 0 ? kNoTypeIdx : injectCtxBiased - 1};
     }
   }

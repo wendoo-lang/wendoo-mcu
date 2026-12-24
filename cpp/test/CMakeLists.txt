@@ -35,6 +35,7 @@ add_executable(wendoo-tests
   pinned-numerics-parity.test.cpp
   pool.test.cpp
   program-dump.test.cpp
+  program-format-parity.test.cpp
   program-reader.test.cpp
   program.test.cpp
   radio-wire.test.cpp

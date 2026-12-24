@@ -393,6 +393,8 @@ bool writeCanonicalProgramDump(const ProgramImage& image, TextSink& sink) {
     } else {
       w.hex(fn.injectCtxTypeIdx);
     }
+    w.text(" receiver ");
+    w.ch(fn.takesReceiver != 0 ? '1' : '0');
     w.text(" code ");
     w.hex(fn.codeCount);
     w.nl();

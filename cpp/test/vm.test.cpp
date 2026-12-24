@@ -88,7 +88,6 @@ bool isImplementedOp(Op op) {
   case Op::STORE_CALLSITE_VAR:
   case Op::STRUCT_NEW:
   case Op::STRUCT_COPY_EXCEPT:
-  case Op::STRUCT_GET_FIELD:
   case Op::STRUCT_SET_FIELD:
   case Op::STRUCT_DEEP_COPY:
   case Op::GET_FIELD:
@@ -833,9 +832,11 @@ TEST_CASE("running with no live frame faults ScriptError") {
   CHECK(reentered.error == ErrorCode::ScriptError);
 }
 
-// The two reserved opcode numbers carry no VM handler; every other declared
+// The reserved opcode numbers carry no VM handler; every other declared
 // opcode is a contract opcode the dispatch loop must implement.
-bool isReservedOp(Op op) { return op == Op::RESERVED_111 || op == Op::RESERVED_112; }
+bool isReservedOp(Op op) {
+  return op == Op::RESERVED_111 || op == Op::RESERVED_112 || op == Op::RESERVED_114;
+}
 
 TEST_CASE("every contract opcode has an implemented dispatch arm") {
   // Conformance: with ACTION_CALL_ASYNC landed, the only declared opcodes the
@@ -871,6 +872,26 @@ TEST_CASE("the reserved opcodes fault ScriptError deterministically") {
   }
 }
 
+TEST_CASE("opcode 114 over a struct value faults ScriptError and pops nothing") {
+  ProgramBuilder b;
+  b.poolString("Pair");
+  b.structType(0, 1);
+  b.beginFunction().instr(Op::STRUCT_NEW, 0, 0).instr(Op::RESERVED_114).instr(Op::RET);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  std::vector<uint8_t> heapStorage(16 * 1024);
+  RegionArena arena(Span<uint8_t>(heapStorage.data(), heapStorage.size()));
+  wendoo::ManagedHeap heap(arena);
+  const wendoo::RuntimeSurface surface{nullptr, {}, nullptr, &heap};
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {}, 1000, surface);
+  REQUIRE(result.status == RunStatus::Fault);
+  CHECK(result.error == ErrorCode::ScriptError);
+  CHECK(result.site.pc == 1);
+  CHECK(machine.state.stackDepth == 1);
+}
+
 TEST_CASE("HOST_ACTION_CALL of an unregistered action id faults ScriptError") {
   // The committed device fixture's call shape: two nil args, then
   // HOST_ACTION_CALL with the stable action id, argc, and callSiteId. No
@@ -899,7 +920,7 @@ TEST_CASE("HOST_ACTION_CALL of an unregistered action id faults ScriptError") {
 
 TEST_CASE("an opcode value outside the declared set faults, never UB") {
   const Instr code[2] = {{static_cast<Op>(200), 0, 0, 0}, {Op::RET, 0, 0, 0}};
-  const FunctionBytecode fn{0, 2, 0, 0, kNoTypeIdx};
+  const FunctionBytecode fn{0, 2, 0, 0, 0, kNoTypeIdx};
   ProgramImage image{};
   image.functions = Span<const FunctionBytecode>(&fn, 1);
   image.instructions = Span<const Instr>(code, 2);
@@ -1444,7 +1465,8 @@ TEST_CASE("SET_FIELD faults ScriptError when the registered field setter rejects
 TEST_CASE("STRUCT_SET_FIELD is a pure store visible through every struct reference") {
   ProgramBuilder b;
   b.poolString("Pair");
-  b.structType(0, 2);
+  b.poolString("x");
+  b.structType(0, 2, {{1, 0}});
   b.number(7.0f);
   // local0 = new Pair; local1 = the same handle (an alias); write field 0 of one
   // and read it back through the other.
@@ -1458,12 +1480,15 @@ TEST_CASE("STRUCT_SET_FIELD is a pure store visible through every struct referen
       .instr(Op::STRUCT_SET_FIELD, 0)
       .instr(Op::POP)
       .instr(Op::LOAD_LOCAL, 1)
-      .instr(Op::STRUCT_GET_FIELD, 0)
+      .instr(Op::PUSH_CONST_STR, 1)
+      .instr(Op::GET_FIELD)
       .instr(Op::RET);
   std::vector<uint8_t> storage(16 * 1024);
   const ProgramImage image = b.build(storage);
 
+  wendoo::TypeRegistry types(image);
   HeapHarness h;
+  h.surface.types = &types;
   Machine machine;
   const RunResult result = runProgram(machine, image, {}, 1000, h.surface);
   REQUIRE(result.status == RunStatus::Done);
@@ -1473,7 +1498,8 @@ TEST_CASE("STRUCT_SET_FIELD is a pure store visible through every struct referen
 TEST_CASE("STRUCT_DEEP_COPY breaks aliasing so the original mutation is invisible") {
   ProgramBuilder b;
   b.poolString("Pair");
-  b.structType(0, 2);
+  b.poolString("x");
+  b.structType(0, 2, {{1, 0}});
   b.number(7.0f).number(9.0f);
   // local0 = new Pair{0: 7}; local1 = deep copy; mutate the original's field 0
   // to 9; the copy still reads 7.
@@ -1492,12 +1518,15 @@ TEST_CASE("STRUCT_DEEP_COPY breaks aliasing so the original mutation is invisibl
       .instr(Op::STRUCT_SET_FIELD, 0)
       .instr(Op::POP)
       .instr(Op::LOAD_LOCAL, 1)
-      .instr(Op::STRUCT_GET_FIELD, 0)
+      .instr(Op::PUSH_CONST_STR, 1)
+      .instr(Op::GET_FIELD)
       .instr(Op::RET);
   std::vector<uint8_t> storage(16 * 1024);
   const ProgramImage image = b.build(storage);
 
+  wendoo::TypeRegistry types(image);
   HeapHarness h;
+  h.surface.types = &types;
   Machine machine;
   const RunResult result = runProgram(machine, image, {}, 1000, h.surface);
   REQUIRE(result.status == RunStatus::Done);
@@ -1524,10 +1553,11 @@ TEST_CASE("GET_FIELD and SET_FIELD degrade to nil and a no-op on the binary path
   ProgramBuilder b;
   b.poolString("Pair");
   b.poolString("x");
-  b.structType(0, 1);
+  b.poolString("y");
+  b.structType(0, 1, {{2, 0}});
   b.number(5.0f).number(8.0f);
-  // s.0 = 5; SET_FIELD "x" = 8 (dropped); read field 0 by id -> still 5;
-  // GET_FIELD "x" -> nil (proven by TYPE_CHECK Nil -> true). Return field 0.
+  // The type declares "y" as field 0 and no "x": s.0 = 5; SET_FIELD "x" = 8
+  // is dropped; GET_FIELD "y" still reads 5.
   b.beginFunction(0, 1)
       .instr(Op::STRUCT_NEW, 0, 0)
       .instr(Op::STORE_LOCAL, 0)
@@ -1541,12 +1571,15 @@ TEST_CASE("GET_FIELD and SET_FIELD degrade to nil and a no-op on the binary path
       .instr(Op::SET_FIELD)
       .instr(Op::POP)
       .instr(Op::LOAD_LOCAL, 0)
-      .instr(Op::STRUCT_GET_FIELD, 0)
+      .instr(Op::PUSH_CONST_STR, 2)
+      .instr(Op::GET_FIELD)
       .instr(Op::RET);
   std::vector<uint8_t> storage(16 * 1024);
   const ProgramImage image = b.build(storage);
 
+  wendoo::TypeRegistry types(image);
   HeapHarness h;
+  h.surface.types = &types;
   Machine machine;
   const RunResult result = runProgram(machine, image, {}, 1000, h.surface);
   REQUIRE(result.status == RunStatus::Done);

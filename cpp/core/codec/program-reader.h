@@ -11,7 +11,7 @@
 namespace wendoo {
 
 /** Binary `.mcprogram` envelope/format version this reader decodes. */
-inline constexpr uint8_t kBinaryProgramFormatVersion = 4;
+inline constexpr uint8_t kBinaryProgramFormatVersion = 5;
 
 /** Options controlling {@link readProgramImage}. */
 struct ProgramReaderOptions {
@@ -32,8 +32,8 @@ struct ProgramReaderOptions {
 
 /**
  * Decodes a binary `.mcprogram` buffer into a {@link ProgramImage} whose
- * pools are allocated from `arena`. The wire layout is the format-version-3
- * encoding of
+ * pools are allocated from `arena`. The wire layout is the
+ * {@link kBinaryProgramFormatVersion} encoding of
  * external/wendoo-lang/packages/core/src/runtime/brain-program-binary-codec.ts:
  * a 4-byte magic, a format version byte, the profileId var-uint, a presence
  * bitmask, then the positional sections `CSTR`, `TYPS`, `CNUM`, `CVAL`,

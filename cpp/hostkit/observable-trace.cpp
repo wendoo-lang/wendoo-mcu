@@ -276,6 +276,23 @@ void ObservableTraceWriter::fiberFault(uint32_t fiberId, ErrorCode code) {
 }
 
 void ObservableTraceWriter::valueToken(const Value& value) {
+  std::vector<uint32_t> printed;
+  nestedValueToken(value, printed);
+}
+
+bool ObservableTraceWriter::refToken(uint32_t handle, std::vector<uint32_t>& printed) {
+  for (size_t i = 0; i < printed.size(); i++) {
+    if (printed[i] == handle) {
+      w_.text("ref ");
+      w_.hex(static_cast<uint32_t>(i));
+      return true;
+    }
+  }
+  printed.push_back(handle);
+  return false;
+}
+
+void ObservableTraceWriter::nestedValueToken(const Value& value, std::vector<uint32_t>& printed) {
   switch (value.tag()) {
   case ValueTag::Void:
     w_.text("void");
@@ -345,11 +362,14 @@ void ObservableTraceWriter::valueToken(const Value& value) {
       w_.text(kOpaqueValueToken);
       return;
     }
+    if (refToken(value.structHandle(), printed)) {
+      return;
+    }
     w_.text("struct ");
     w_.hex(obj->slotCount);
     for (uint32_t i = 0; i < obj->slotCount; i++) {
       w_.ch(' ');
-      valueToken(heap_->structGet(obj, i));
+      nestedValueToken(heap_->structGet(obj, i), printed);
     }
     return;
   }
@@ -359,11 +379,14 @@ void ObservableTraceWriter::valueToken(const Value& value) {
       w_.text(kOpaqueValueToken);
       return;
     }
+    if (refToken(value.containerHandle(), printed)) {
+      return;
+    }
     w_.text("list ");
     w_.hex(obj->size);
     for (uint32_t i = 0; i < obj->size; i++) {
       w_.ch(' ');
-      valueToken(heap_->listGet(obj, static_cast<int32_t>(i)));
+      nestedValueToken(heap_->listGet(obj, static_cast<int32_t>(i)), printed);
     }
     return;
   }
