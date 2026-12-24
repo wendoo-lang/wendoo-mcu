@@ -45,6 +45,7 @@ add_executable(wendoo-tests
   rule-chain-gate.test.cpp
   rule-completion.test.cpp
   rule-firing-record.test.cpp
+  shapers.test.cpp
   span.test.cpp
   struct-field-name-parity.test.cpp
   trace-parity.test.cpp

@@ -50,6 +50,20 @@ TEST_CASE("core host-action ids are wire-stable") {
   CHECK(CoreHostActions::PreviousPage.actionId == 7);
   CHECK(CoreHostActions::Otherwise.actionId == 8);
   CHECK(CoreHostActions::RuleTrigger.actionId == 9);
+  CHECK(CoreHostActions::Once.actionId == 10);
+  CHECK(CoreHostActions::Threshold.actionId == 11);
+  CHECK(CoreHostActions::Count.actionId == 12);
+  CHECK(CoreHostActions::Invert.actionId == 13);
+  CHECK(CoreHostActions::Latch.actionId == 14);
+  CHECK(CoreHostActions::Toggle.actionId == 15);
+  CHECK(CoreHostActions::Nth.actionId == 16);
+  CHECK(CoreHostActions::Sustained.actionId == 17);
+  CHECK(CoreHostActions::Linger.actionId == 18);
+  CHECK(CoreHostActions::Cooldown.actionId == 19);
+  CHECK(CoreHostActions::Mapped.actionId == 20);
+  CHECK(CoreHostActions::Changed.actionId == 21);
+  CHECK(CoreHostActions::Smoothed.actionId == 22);
+  CHECK(CoreHostActions::Ramp.actionId == 23);
 }
 
 TEST_CASE("core host-action fnIds reference the declared core funcIds") {
@@ -65,10 +79,24 @@ TEST_CASE("core host-action fnIds reference the declared core funcIds") {
   CHECK(CoreHostActions::Otherwise.fnId == 106);
   CHECK(CoreHostActions::RuleTrigger.fnId == static_cast<uint32_t>(CoreFuncId::SensorRuleTrigger));
   CHECK(CoreHostActions::RuleTrigger.fnId == 107);
+  CHECK(CoreHostActions::Once.fnId == 108);
+  CHECK(CoreHostActions::Threshold.fnId == 110);
+  CHECK(CoreHostActions::Count.fnId == 111);
+  CHECK(CoreHostActions::Invert.fnId == 112);
+  CHECK(CoreHostActions::Latch.fnId == 113);
+  CHECK(CoreHostActions::Toggle.fnId == 114);
+  CHECK(CoreHostActions::Nth.fnId == 115);
+  CHECK(CoreHostActions::Sustained.fnId == 116);
+  CHECK(CoreHostActions::Linger.fnId == 117);
+  CHECK(CoreHostActions::Cooldown.fnId == 118);
+  CHECK(CoreHostActions::Mapped.fnId == 119);
+  CHECK(CoreHostActions::Changed.fnId == 120);
+  CHECK(CoreHostActions::Smoothed.fnId == 121);
+  CHECK(CoreHostActions::Ramp.fnId == 122);
 }
 
 TEST_CASE("record table covers every action densely in action-id order") {
-  REQUIRE(std::size(kCoreHostActions) == 10);
+  REQUIRE(std::size(kCoreHostActions) == 24);
   for (uint32_t i = 0; i < std::size(kCoreHostActions); i++) {
     CHECK(kCoreHostActions[i].actionId == i);
     CHECK(kCoreHostActions[i].actionId < TARGET_ACTION_ID_BASE);

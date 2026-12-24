@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "core/runtime/core-func-id.h"
+#include "core/runtime/core-host-actions.h"
 #include "core/runtime/core-type-atom-id.h"
 #include "doctest/doctest.h"
 #include "fixture-paths.h"
@@ -159,9 +160,26 @@ const IdTable kTypeAtomIds = {
 
 #undef MC_ID
 
+/** One {@link IdTable} row of a core host action: its record's name and action id. */
+#define MC_ACTION_ID(member) {#member, wendoo::CoreHostActions::member.actionId}
+
+const IdTable kHostActionIds = {
+    MC_ACTION_ID(SwitchPage),  MC_ACTION_ID(RestartPage),   MC_ACTION_ID(Yield),
+    MC_ACTION_ID(Random),      MC_ACTION_ID(OnPageEntered), MC_ACTION_ID(Timeout),
+    MC_ACTION_ID(CurrentPage), MC_ACTION_ID(PreviousPage),  MC_ACTION_ID(Otherwise),
+    MC_ACTION_ID(RuleTrigger), MC_ACTION_ID(Once),          MC_ACTION_ID(Threshold),
+    MC_ACTION_ID(Count),       MC_ACTION_ID(Invert),        MC_ACTION_ID(Latch),
+    MC_ACTION_ID(Toggle),      MC_ACTION_ID(Nth),           MC_ACTION_ID(Sustained),
+    MC_ACTION_ID(Linger),      MC_ACTION_ID(Cooldown),      MC_ACTION_ID(Mapped),
+    MC_ACTION_ID(Changed),     MC_ACTION_ID(Smoothed),      MC_ACTION_ID(Ramp),
+};
+
+#undef MC_ACTION_ID
+
 // Decodes the committed id table emitted by
 // packages/wodal/src/targets/microbit-v2/wendoo/core-id-vectors.spec.ts:
-//   magic 'M' 'C' 'I' '1' | the CoreFuncId table | the CoreTypeAtomId table
+//   magic 'M' 'C' 'I' '1' | the CoreFuncId table | the CoreTypeAtomId table |
+//   the CoreHostActions table (each record's name and action id)
 //   table: varuint member count | per member: varuint id | varuint name byte
 //   length | name bytes
 struct Cursor {
@@ -231,5 +249,7 @@ TEST_CASE("the core id mirrors equal the TypeScript declarations") {
   CHECK(kFuncIds.size() == wendoo::kCoreFuncIdCount);
   CHECK(readTable(cursor) == kTypeAtomIds);
   CHECK(kTypeAtomIds.size() == wendoo::kCoreTypeAtomIdCount);
+  CHECK(readTable(cursor) == kHostActionIds);
+  CHECK(kHostActionIds.size() == std::size(wendoo::kCoreHostActions));
   CHECK(cursor.pos == buf.size());
 }

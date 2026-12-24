@@ -123,10 +123,10 @@ int main()
                   static_cast<uint16_t>(LoadError::UnsupportedDeviceProfile));
     }
 
-    // The firmware action table is the core sensor/actuator surface (ids 0-9)
-    // followed by the microbit-v2 host actions (ids 1024+). The core bodies
-    // reach the brain, RNG, heap, and scheduler through coreEnv, filled once the
-    // scheduler and brain exist.
+    // The firmware action table is the core sensors, actuators and shapers (ids
+    // below 1024) followed by the microbit-v2 host actions (ids 1024+). The core
+    // bodies reach the brain, RNG, heap, and scheduler through coreEnv, filled
+    // once the scheduler and brain exist.
     CoreHostActionEnv coreEnv;
     VmRng rng;
     // The async scroll bodies (the display-text tile action and the scrollText

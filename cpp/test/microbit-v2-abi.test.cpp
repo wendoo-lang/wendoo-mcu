@@ -7,16 +7,20 @@
 #include "core/runtime/handle-table.h"
 #include "core/runtime/managed-heap.h"
 #include "core/runtime/region-arena.h"
+#include "core/runtime/type-registry.h"
 #include "targets/microbit-v2/abi/host-actions.h"
 #include "targets/microbit-v2/abi/host-actions/host-action-bindings.h"
 #include "targets/microbit-v2/abi/host-func-id.h"
 #include "targets/microbit-v2/abi/host-functions/host-func-bindings.h"
 #include "targets/microbit-v2/abi/microbit-field.h"
+#include "targets/microbit-v2/abi/registered-structs.h"
+#include "targets/microbit-v2/abi/sound-emoji.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <string>
 #include <vector>
 
 using wendoo::CONTEXT_MICROBIT_FIELD_ID;
@@ -663,4 +667,44 @@ TEST_CASE("a nil or non-finite playTone option reads as its default") {
       CHECK(dispatch.lastTone().volume == 1.0f);
     }
   }
+}
+
+namespace {
+
+/** Roots holding one value. */
+struct OneRoot : wendoo::GcRoots {
+  Value value;
+
+  void enumerateRoots(wendoo::GcMarker& marker) override { marker.mark(value); }
+};
+
+} // namespace
+
+TEST_CASE("a SoundEmoji struct held across a collection keeps its name") {
+  const wendoo::ProgramImage image{};
+  wendoo::TypeRegistry types(image);
+  const auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
+  types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
+  std::vector<uint8_t> storage(4 * 1024);
+  RegionArena arena(wendoo::Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena);
+  heap.setTypes(&types);
+
+  const uint32_t typeId = static_cast<uint32_t>(MicroBitV2TypeAtomId::SoundEmoji);
+  uint32_t slotCount = 0;
+  REQUIRE(types.registeredStructSlotCount(typeId, slotCount));
+  OneRoot roots;
+  REQUIRE(heap.newStruct(typeId, slotCount, nullptr, roots.value));
+  Value name;
+  REQUIRE(heap.newString("giggle", 6, nullptr, name));
+  heap.structSet(heap.structOf(roots.value), wendoo::kSoundEmojiNameFieldId, name);
+
+  heap.collect(roots);
+  CHECK(heap.liveStructCount() == 1);
+  CHECK(heap.liveStringCount() == 1);
+  const Value kept = heap.structGet(heap.structOf(roots.value), wendoo::kSoundEmojiNameFieldId);
+  const char* bytes = nullptr;
+  uint32_t length = 0;
+  REQUIRE(heap.stringContent(kept, bytes, length));
+  CHECK(std::string(bytes, length) == "giggle");
 }

@@ -2064,6 +2064,25 @@ TEST_CASE("ContextSetWhenResult stores the rule's WHEN result and does nothing o
   }
 }
 
+TEST_CASE("HOST_CALL of a shaper's function id faults ScriptError") {
+  ProgramBuilder b;
+  b.valueBool(true);
+  b.beginFunction()
+      .instr(Op::PUSH_CONST_VAL, 0)
+      .instr(Op::HOST_CALL, static_cast<int32_t>(wendoo::CoreFuncId::ShaperOnce), 1, 0)
+      .instr(Op::RET);
+  std::vector<uint8_t> storage(8 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  HeapHarness h;
+  wendoo::ExecutionContext ctx;
+  h.surface.context = &ctx;
+  Machine machine;
+  const RunResult result = runProgram(machine, image, {}, 100, h.surface);
+  REQUIRE(result.status == RunStatus::Fault);
+  CHECK(result.error == ErrorCode::ScriptError);
+}
+
 TEST_CASE("a WHEN-side read of the WHEN result gets the enclosing rule's") {
   ProgramBuilder b;
   // Rule 0 reads the WHEN result inside its WHEN section; rule 1 encloses it.

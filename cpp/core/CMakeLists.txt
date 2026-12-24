@@ -11,6 +11,21 @@ add_library(wendoo-core STATIC
   runtime/duration-ms.cpp
   runtime/error-code.cpp
   runtime/fiber-scheduler.cpp
+  runtime/host-actions/shapers/changed.cpp
+  runtime/host-actions/shapers/cooldown.cpp
+  runtime/host-actions/shapers/count.cpp
+  runtime/host-actions/shapers/duration.cpp
+  runtime/host-actions/shapers/invert.cpp
+  runtime/host-actions/shapers/latch.cpp
+  runtime/host-actions/shapers/linger.cpp
+  runtime/host-actions/shapers/mapped.cpp
+  runtime/host-actions/shapers/nth.cpp
+  runtime/host-actions/shapers/once.cpp
+  runtime/host-actions/shapers/ramp.cpp
+  runtime/host-actions/shapers/smoothed.cpp
+  runtime/host-actions/shapers/sustained.cpp
+  runtime/host-actions/shapers/threshold.cpp
+  runtime/host-actions/shapers/toggle.cpp
   runtime/load-error.cpp
   runtime/managed-heap.cpp
   runtime/vm.cpp
@@ -26,6 +41,21 @@ set_source_files_properties(
   runtime/binary32-parse.cpp
   runtime/binary32-transcendental.cpp
   runtime/duration-ms.cpp
+  runtime/host-actions/shapers/changed.cpp
+  runtime/host-actions/shapers/cooldown.cpp
+  runtime/host-actions/shapers/count.cpp
+  runtime/host-actions/shapers/duration.cpp
+  runtime/host-actions/shapers/invert.cpp
+  runtime/host-actions/shapers/latch.cpp
+  runtime/host-actions/shapers/linger.cpp
+  runtime/host-actions/shapers/mapped.cpp
+  runtime/host-actions/shapers/nth.cpp
+  runtime/host-actions/shapers/once.cpp
+  runtime/host-actions/shapers/ramp.cpp
+  runtime/host-actions/shapers/smoothed.cpp
+  runtime/host-actions/shapers/sustained.cpp
+  runtime/host-actions/shapers/threshold.cpp
+  runtime/host-actions/shapers/toggle.cpp
   PROPERTIES COMPILE_OPTIONS "-ffp-contract=off"
 )
 

@@ -42,8 +42,8 @@ Deviations from the upstream commit, kept deliberately small:
   symbols; gitignored output, run after `build.py`.
 
 Device-build sources compiled in from outside this directory (added to the
-C++17 per-source flag list in `CMakeLists.txt`): all of `cpp/core/` and all of
-`cpp/codal/`.
+C++17 per-source flag list in `CMakeLists.txt`): all of `cpp/core/`, which also
+builds with `-ffp-contract=off`, and all of `cpp/codal/`.
 - `Dockerfile`: base image and toolchain replaced with pinned versions
   (upstream used an unpinned PPA on ubuntu:18.04, which has reached
   end-of-life); build context widened to `cpp/` so the image can compile

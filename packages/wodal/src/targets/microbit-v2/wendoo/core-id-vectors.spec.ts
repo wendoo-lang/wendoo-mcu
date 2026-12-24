@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CoreFuncId, CoreTypeAtomId } from "@wendoo/core/runtime";
+import { CoreFuncId, CoreHostActions, CoreTypeAtomId } from "@wendoo/core/runtime";
 import { shouldWriteGolden } from "../../../wendoo/golden-regeneration";
 
 // -- Core id parity fixture for the C++ gate ----------------------------------
 //
-// Emits the name and number of every CoreFuncId and CoreTypeAtomId member.
+// Emits the name and number of every CoreFuncId and CoreTypeAtomId member, and
+// the name and action id of every CoreHostActions record.
 // cpp/test/core-id-parity.test.cpp decodes it and checks the C++ mirrors against
 // it. The encoding is:
-//   magic 'M' 'C' 'I' '1' | the CoreFuncId table | the CoreTypeAtomId table
+//   magic 'M' 'C' 'I' '1' | the CoreFuncId table | the CoreTypeAtomId table |
+//   the CoreHostActions table
 //   table: varuint member count | per member, ascending id: varuint id |
 //   varuint name byte length | name bytes (UTF-8)
 
@@ -43,12 +45,17 @@ function enumMembers(numericEnum: Record<string, string | number>): ReadonlyArra
     .sort(([, a], [, b]) => a - b);
 }
 
+/** The name and action id of every core host action, ascending by action id. */
+const hostActionIds = Object.entries(CoreHostActions)
+  .map(([name, ids]) => [name, ids.actionId] as const)
+  .sort(([, a], [, b]) => a - b);
+
 const writer = new ByteWriter();
 writer.u8(0x4d); // 'M'
 writer.u8(0x43); // 'C'
 writer.u8(0x49); // 'I'
 writer.u8(0x31); // '1'
-for (const members of [enumMembers(CoreFuncId), enumMembers(CoreTypeAtomId)]) {
+for (const members of [enumMembers(CoreFuncId), enumMembers(CoreTypeAtomId), hostActionIds]) {
   writer.varuint(members.length);
   for (const [name, id] of members) {
     writer.varuint(id);

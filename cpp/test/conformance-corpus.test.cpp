@@ -34,6 +34,7 @@ using wendoo::ExecutionContext;
 using wendoo::FiberScheduler;
 using wendoo::HostActionBinding;
 using wendoo::LoadError;
+using wendoo::mc_number_t;
 using wendoo::ObservableTraceWriter;
 using wendoo::ProgramImage;
 using wendoo::RegionArena;
@@ -70,7 +71,7 @@ struct CorpusCase {
   /** Precisions the case is minted at. */
   std::vector<std::string> precisions;
   /** Tick advances in milliseconds, in order; one think per entry. */
-  std::vector<float> schedule;
+  std::vector<double> schedule;
 };
 
 /** The corpus manifest: the index of cases every VM must pass. */
@@ -110,7 +111,7 @@ CorpusManifest readManifest() {
       entryCase.precisions.push_back(precision.string());
     }
     for (const JsonValue& advance : entry.member("schedule").elements()) {
-      entryCase.schedule.push_back(static_cast<float>(advance.number()));
+      entryCase.schedule.push_back(advance.number());
     }
     manifest.cases.push_back(entryCase);
   }
@@ -200,7 +201,7 @@ ConformanceActionTable combineActionTable(
  * replay over the same image starts from the same program.
  */
 std::string runImageTrace(const ProgramImage& image, RegionArena& arena,
-                          const std::vector<float>& schedule) {
+                          const std::vector<double>& schedule) {
   StringTextSink sink;
   ObservableTraceWriter writer(sink, image);
   TraceTap tap(writer);
@@ -248,13 +249,14 @@ std::string runImageTrace(const ProgramImage& image, RegionArena& arena,
 
   REQUIRE(brain.startup().isOk());
 
-  float lastThinkTimeMs = 0;
+  double lastThinkTimeMs = 0;
   for (size_t i = 0; i < schedule.size(); i++) {
     const uint32_t ordinal = static_cast<uint32_t>(i + 1);
-    const float timeMs = lastThinkTimeMs + schedule[i];
-    writer.tick(ordinal, timeMs, lastThinkTimeMs == 0 ? 0 : timeMs - lastThinkTimeMs);
+    const double timeMs = lastThinkTimeMs + schedule[i];
+    const double dtMs = lastThinkTimeMs == 0 ? 0 : timeMs - lastThinkTimeMs;
+    writer.tick(ordinal, static_cast<mc_number_t>(timeMs), static_cast<mc_number_t>(dtMs));
     world.settleDue(ordinal);
-    REQUIRE(brain.think(timeMs).isOk());
+    REQUIRE(brain.think(static_cast<mc_number_t>(timeMs)).isOk());
     lastThinkTimeMs = timeMs;
   }
   wendoo::test::gConformanceNativeEnv = nullptr;
@@ -270,7 +272,7 @@ std::string runImageTrace(const ProgramImage& image, RegionArena& arena,
  * ordering rule the profile adds: the settlements due at ordinal N run
  * immediately before the think of ordinal N.
  */
-std::string runTrace(const std::vector<uint8_t>& wire, const std::vector<float>& schedule,
+std::string runTrace(const std::vector<uint8_t>& wire, const std::vector<double>& schedule,
                      uint32_t profileId) {
   std::vector<uint8_t> arenaStorage(256 * 1024);
   RegionArena arena(Span<uint8_t>(arenaStorage.data(), arenaStorage.size()));
@@ -318,7 +320,7 @@ TEST_CASE("two startups over one decoded image each seed a fresh struct starting
   const std::string base = std::string("struct-zero-no-alias.") + kProfilePrecision;
   const std::vector<uint8_t> wire = readBinaryFile(corpusPath(base + ".program.bin"));
   const std::string golden = readTextFile(corpusPath(base + ".trace"));
-  const std::vector<float> schedule{16, 16};
+  const std::vector<double> schedule{16, 16};
 
   std::vector<uint8_t> arenaStorage(512 * 1024);
   RegionArena arena(Span<uint8_t>(arenaStorage.data(), arenaStorage.size()));
