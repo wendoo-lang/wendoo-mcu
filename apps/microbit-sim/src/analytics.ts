@@ -1,12 +1,23 @@
+import { TELEMETRY_DISABLED_GLOBAL } from "@wendoo/bridge-app";
+
 /**
- * Inject the umami analytics script. Does nothing on localhost or 127.0.0.1, so
- * local dev servers do not report. Carries no domain allowlist, so every
- * deployed host reports -- the standalone web build and the VS Code webview host
- * alike. Call once during startup.
+ * Whether the page reports analytics: its host is not local (localhost,
+ * 127.0.0.1, or empty), and the host has not set the telemetry-disabled global.
+ */
+function isReportingPage(): boolean {
+  const hostname = window.location.hostname;
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") return false;
+  return (globalThis as Record<string, unknown>)[TELEMETRY_DISABLED_GLOBAL] !== true;
+}
+
+/**
+ * Inject the umami analytics script. Does nothing on a local host, nor where the
+ * embedding host has set the telemetry-disabled global, as the VS Code extension
+ * does when its user has turned telemetry off. Carries no domain allowlist, so
+ * every other host reports. Call once during startup.
  */
 export function loadAnalytics(): void {
-  const host = window.location.hostname;
-  if (host === "localhost" || host === "127.0.0.1" || host === "") {
+  if (!isReportingPage()) {
     return;
   }
   const script = document.createElement("script");

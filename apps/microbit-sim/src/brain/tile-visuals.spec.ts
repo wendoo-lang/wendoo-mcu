@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mkLiteralFactoryTileId, mkLiteralTileId } from "@wendoo/core/app";
+import {
+  CoreHostActions,
+  CoreParameterId,
+  mkLiteralFactoryTileId,
+  mkLiteralTileId,
+  mkParameterTileId,
+  mkShaperTileId,
+} from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { type BrainTileFactoryDef, manufactureLiteralTile, tileLabel } from "@wendoo/core/brain/tiles";
 import { createDefaultLocalizer } from "@wendoo/core/localization";
@@ -47,6 +54,31 @@ function visibleCatalogTiles(): IBrainTileDef[] {
   return catalogTiles().filter((tileDef) => !tileDef.hidden && !tileDef.deprecated);
 }
 
+/** The core shaper tiles and the parameter tiles they use. */
+const SHAPER_AND_PARAMETER_TILE_IDS = [
+  mkShaperTileId(CoreHostActions.Once.key),
+  mkShaperTileId(CoreHostActions.Threshold.key),
+  mkShaperTileId(CoreHostActions.Count.key),
+  mkShaperTileId(CoreHostActions.Invert.key),
+  mkShaperTileId(CoreHostActions.Latch.key),
+  mkShaperTileId(CoreHostActions.Toggle.key),
+  mkShaperTileId(CoreHostActions.Nth.key),
+  mkShaperTileId(CoreHostActions.Sustained.key),
+  mkShaperTileId(CoreHostActions.Linger.key),
+  mkShaperTileId(CoreHostActions.Cooldown.key),
+  mkShaperTileId(CoreHostActions.Mapped.key),
+  mkShaperTileId(CoreHostActions.Changed.key),
+  mkShaperTileId(CoreHostActions.Smoothed.key),
+  mkShaperTileId(CoreHostActions.Ramp.key),
+  mkParameterTileId(CoreParameterId.Above),
+  mkParameterTileId(CoreParameterId.Below),
+  mkParameterTileId(CoreParameterId.From),
+  mkParameterTileId(CoreParameterId.InputTo),
+  mkParameterTileId(CoreParameterId.As),
+  mkParameterTileId(CoreParameterId.OutputTo),
+  mkParameterTileId(CoreParameterId.By),
+];
+
 /** Absolute on-disk path of an app-served icon URL (a root-absolute `/assets/...` path). */
 function iconFilePath(iconUrl: string): string {
   return fileURLToPath(new URL(`../../public${iconUrl}`, import.meta.url));
@@ -88,6 +120,18 @@ describe("microbit-sim tile visuals", () => {
       }
     }
     assert.deepEqual(offenders, [], `tiles without an icon: ${offenders.join(", ")}`);
+  });
+
+  test("every core shaper tile and shaper parameter tile is offered with an icon that exists on disk", () => {
+    const offered = new Map(visibleCatalogTiles().map((tileDef) => [tileDef.tileId, tileDef]));
+    const resolveTileVisual = createMicrobitTileVisualResolver((url) => url);
+    for (const tileId of SHAPER_AND_PARAMETER_TILE_IDS) {
+      const tileDef = offered.get(tileId);
+      assert.ok(tileDef, `${tileId} should be in the catalog`);
+      const iconUrl = resolveTileVisual(tileDef).iconUrl;
+      assert.ok(iconUrl, `${tileId} should resolve an icon`);
+      assert.ok(existsSync(iconFilePath(iconUrl)), `${iconUrl} should exist on disk`);
+    }
   });
 
   test("every tile-visuals map entry targets a shipped catalog tile and carries an icon", () => {

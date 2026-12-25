@@ -1339,7 +1339,7 @@ Rules are evaluated top-to-bottom. Place more specific rules above more general 
 `,
   "vscode": `# Authoring Tiles in VS Code
 
-Write custom brain tiles in TypeScript using **VS Code for the Web**. The Wendoo extension connects your editor to the micro:bit simulator so new sensors and actuators appear as tiles in the Brain Editor as you code.
+Write custom brain tiles in TypeScript using **VS Code for the Web**. The Wendoo extension connects your editor to the micro:bit simulator so new sensors, actuators and shapers appear as tiles in the Brain Editor as you code.
 
 ## Setup
 
@@ -1364,7 +1364,7 @@ TypeScript files will now sync between the editor and the simulator. Edits hot-r
 
 ## Tips
 
-- Use \`Create New Sensor\` or \`Create New Actuator\` to scaffold an empty tile.
+- Run \`Wendoo: Create New Sensor\`, \`Wendoo: Create New Actuator\` or \`Wendoo: Create New Shaper\` in the Command Palette to create a starter file for a new tile.
 - Once paired, the connection persists and reconnects automatically. A new join code is only needed if either side is manually disconnected.
 `,
 };

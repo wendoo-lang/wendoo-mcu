@@ -1,0 +1,54 @@
+mctrace 3
+profile 1
+precision f32
+tick 1 time 41800000 dt 00000000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 1 args 1 bool 0 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 2 time 42000000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 1 args 1 bool 1 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 3 time 42400000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 1 args 1 bool 0 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 5 args 1 bool 1 result bool 0
+tick 4 time 42800000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 1 args 1 bool 1 result bool 1
+port display set-pixel 00000000 00000000 437f0000
+action 401 site 3 args 3 nil nil nil result void
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 5 time 42a00000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 1 args 1 bool 0 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 6 time 42c00000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 1 args 1 bool 1 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 7 time 42e00000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 1 args 1 bool 0 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 5 args 1 bool 1 result bool 1
+port display set-pixel 3f800000 00000000 437f0000
+action 401 site 7 args 3 number 3f800000 nil nil result void
+tick 8 time 43000000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+tile 0 site 1 args 1 bool 1 result bool 1
+port display set-pixel 00000000 00000000 437f0000
+action 401 site 3 args 3 nil nil nil result void
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0
+tick 9 time 43100000 dt 41800000
+action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 1 args 1 bool 0 result bool 0
+action 403 site 4 args 6 nil nil nil nil nil nil result bool 0
+tile 0 site 5 args 1 bool 0 result bool 0

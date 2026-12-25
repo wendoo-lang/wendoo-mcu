@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BrainTileModifierDef, type WendooEnvironment } from "@wendoo/core/app";
+import { BrainTileModifierDef, CoreHostActions, mkShaperTileId, type WendooEnvironment } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { createMicroBitV2Environment } from "@wendoo/wodal/targets/microbit-v2";
 import { conceptContent, patternContent, tileContent } from "./_generated/en";
@@ -35,6 +35,24 @@ const EXCLUDED_TILE_IDS = [
   "tile.literal->boolean:<boolean>->true",
   "tile.literal->boolean:<boolean>->false",
   "tile.literal->nil:<nil>->nil",
+];
+
+/** The core shapers. */
+const CORE_SHAPERS = [
+  CoreHostActions.Once,
+  CoreHostActions.Threshold,
+  CoreHostActions.Count,
+  CoreHostActions.Invert,
+  CoreHostActions.Latch,
+  CoreHostActions.Toggle,
+  CoreHostActions.Nth,
+  CoreHostActions.Sustained,
+  CoreHostActions.Linger,
+  CoreHostActions.Cooldown,
+  CoreHostActions.Mapped,
+  CoreHostActions.Changed,
+  CoreHostActions.Smoothed,
+  CoreHostActions.Ramp,
 ];
 
 /**
@@ -90,6 +108,16 @@ describe("microbit-sim docs registry", () => {
       .filter((tileId) => (registry.tiles.get(tileId)?.content ?? "").trim() === "")
       .sort();
     assert.deepEqual(contentless, [...EXCLUDED_TILE_IDS].sort());
+  });
+
+  test("every core shaper tile has a docs entry with content", () => {
+    const registry = createMicrobitDocsRegistry(createMicroBitV2Environment(), []);
+    for (const shaper of CORE_SHAPERS) {
+      const entry = registry.tiles.get(mkShaperTileId(shaper.key));
+      assert.ok(entry, `shaper '${shaper.key}' should have a docs entry`);
+      assert.equal(entry.category, tileKindCategories.shaper);
+      assert.notEqual(entry.content.trim(), "", `shaper '${shaper.key}' should resolve markdown content`);
+    }
   });
 
   test("the generated content module matches the markdown files on disk", () => {

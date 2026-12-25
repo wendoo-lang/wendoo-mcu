@@ -5570,6 +5570,8 @@ struct TriggerModeStep {
  * rule-trigger action, and the page-switch actuator) plus the microbit buttons,
  * radio, display scroll, and set-pixel. Mirrors the schedules of wodal
  * packages/wodal/src/targets/microbit-v2/wendoo/rule-trigger-modes-trace.spec.ts.
+ * The shaper fixtures replay through it as well: their brains use only the same
+ * tables.
  */
 void runTriggerModeParity(const std::string& name, const std::vector<TriggerModeStep>& schedule) {
   const std::string base = std::string(wendoo::test::kWodalFixturesDir) + "/" + name;
@@ -5765,4 +5767,36 @@ TEST_CASE("the then-page-reentry fixture byte-matches the golden observable trac
     schedule.push_back(TriggerModeStep{1100, -1, -1, {}});
   }
   runTriggerModeParity("then-page-reentry", schedule);
+}
+
+TEST_CASE("the shaper-chain fixture byte-matches the golden observable trace") {
+  // Mirrors SCHEDULE in wodal
+  // packages/wodal/src/targets/microbit-v2/wendoo/shaper-chain-trace.spec.ts.
+  runTriggerModeParity("shaper-chain", {{300, -1, -1, {}},
+                                        {300, 1, 1, {}},
+                                        {300, 0, -1, {}},
+                                        {300, 1, -1, {}},
+                                        {300, 0, 0, {}},
+                                        {300, 1, -1, {}},
+                                        {300, 0, 1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, 0, {}}});
+}
+
+TEST_CASE("the user-shaper fixture byte-matches the golden observable trace") {
+  // Mirrors SCHEDULE in wodal
+  // packages/wodal/src/targets/microbit-v2/wendoo/user-shaper-trace.spec.ts.
+  runTriggerModeParity("user-shaper", {{16, -1, -1, {}},
+                                       {16, 1, -1, {}},
+                                       {16, 0, 1, {}},
+                                       {16, 1, 0, {}},
+                                       {16, 0, -1, {}},
+                                       {16, 1, -1, {}},
+                                       {16, 0, 1, {}},
+                                       {16, 1, 0, {}},
+                                       {16, 0, -1, {}}});
 }
