@@ -31,10 +31,12 @@ which feature spec owns each `ctx.microbit.*` sub-interface.
   as op 45 `HOST_ACTION_CALL_ASYNC`. Both return an awaited handle and share one display lease.
 - ABI ids are append-only. Each member is implemented + tested on **both VMs**
   and declared in the ambient `.d.ts`.
-- **Invariant (native-struct field order):** the compiler keys `STRUCT_GET_FIELD` by a field's
-  *position* in the registered fields list, so the wodal `MicroBit` field order and the C++
-  `MicroBitField` enum values must stay equal (position == id). Append a new `ctx.microbit` field
-  **last**, at the next free id.
+- **Invariant (native-struct field order):** a program reads a field by its name
+  (`GET_FIELD`), and each VM resolves the name to the field's numeric id on the value's type. The
+  wodal `MicroBitField` ids and the C++ `MicroBitField` ids and field-name table
+  (`cpp/targets/microbit-v2/abi/registered-struct-fields.h`) must stay equal; the
+  `struct-field-name-vectors` parity vector checks them. Append a new `ctx.microbit` field **last**,
+  at the next free id.
 
 ## Surface registry (index)
 

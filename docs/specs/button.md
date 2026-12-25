@@ -10,9 +10,9 @@ precedent for the poll-on-sensors stance.
 
 ## Identity
 
-One underlying mechanism is exposed as **four** sensor tiles - one per physical input -
-because button sensors are **non-inline** (see Behavior), so a combination like A-and-B
-cannot be composed from the single-button tiles and needs its own tile.
+One underlying mechanism is exposed as **four** sensor tiles, one per input. `[A+B]` runs the
+mechanism over a single level that is true only while both buttons are down, so its events are
+those of the two buttons held together.
 
 | Tile     | Input            | CODAL source                  | Tile key                  | Action id | Function id |
 | -------- | ---------------- | ----------------------------- | ------------------------- | --------- | ----------- |
@@ -31,7 +31,7 @@ always 6 and a present modifier slot carries the number `1`.
 | ------------- | ----- |
 | Kind          | sensor |
 | Stance        | poll sensor - events derived from polled state, no bus listener (see Behavior) |
-| Composability | non-inline (rule trigger only) - why `[A+B]` is its own tile |
+| Composability | inline (a boolean value, usable on either rule side) |
 | Module        | microbit-v2 (`wendoo.microbit-v2`) |
 | Labels        | `[A]` `[B]` `[A+B]` `[logo]` |
 
@@ -41,8 +41,8 @@ input and which modifier.
 
 ## Authoring
 
-A button sensor is a rule **trigger** (the rule's "when"). Each tile takes one optional
-**modifier** choosing which button event fires the rule:
+A button sensor is most often a rule's **trigger** (the rule's "when"). Each tile takes one
+optional **modifier** choosing which button event it reports:
 
 `[pressed]` `[released]` `[click]` `[double click]` `[long click]` `[held]`
 
@@ -88,8 +88,7 @@ callDef = mkCallDef(
   (`getSlotId(callDef, Click)`, ...) and tests presence with `hasArg(args, slot)`.
 
 The four tiles (`[A]`/`[B]`/`[A+B]`/`[logo]`) are **four separate sensor actions**, each
-registering this same modifier grammar - a sensor is non-composable, so they cannot be one
-parameterized tile (hence the standalone `[A+B]`).
+registering this same modifier grammar.
 
 ## Behavior
 
@@ -112,10 +111,10 @@ parameterized tile (hence the standalone `[A+B]`).
   suppress the underlying `click`s) and **no cross-call-site suppression** - in particular
   `[A+B]` does not suppress `[A]`/`[B]`, so pressing both fires all three rules
   independently. (Diverges from CODAL's MultiButton, which suppresses the singles.)
-- **Non-inline / non-composable.** A button sensor is a rule's top-level trigger, not an
-  inline boolean composable with `and`/`or`/`not` - this is why `[A+B]` exists. Whether a
-  rule may pair a button trigger with non-button conditions is governed by the brain
-  tile-language syntax, **out of scope for this tile spec.**
+- **Inline.** A button sensor is a boolean value: it may stand anywhere a boolean is legal, on
+  either side of a rule, and composes with `and`/`or`/`not`. The positions an inline sensor may
+  take are governed by the brain tile language
+  (`external/wendoo-lang/docs/specs/sensor-composition.md`), **out of scope for this tile spec.**
 
 ### Per-modifier semantics
 
@@ -182,7 +181,7 @@ from the first pressed tick). Tick granularity caps resolution (the think loop r
   wodal a `{ advanceMs, a?, b?, logo? }` step list driving `setButtonPressed`/`setLogoTouched`
   (`button-sensor-trace.spec.ts`), mirrored in C++ as a `{ advanceMs, a, b, logo }` step list
   (`-1` = unchanged) driving the host stub's button levels (`trace-parity.test.cpp`).
-- Observable trace (format version 1, unchanged): a sensor fire renders as the existing
+- Observable trace (format version 3): a sensor fire renders as the existing
   synchronous host-action line `action <actionId> site <callSiteId> args 6 <6 slots> result
   bool 1`, where the present modifier slot renders `number 3f800000` (the f32 bits of `1`) and
   the rest `nil`; a non-firing tick renders the same line ending `result bool 0`. No new trace
@@ -206,9 +205,8 @@ in wodal both read the same `Button`/`TouchButton` device objects.
   not-1:1).
 - `Button.isPressed` (host-fn 1027) and `TouchButton.isPressed` (1028) share one C++ body keyed by
   the receiver discriminator. (The C++ `microBitFieldGetter` resolves `buttonA`/`buttonB`/`logo`.)
-- **No `buttonAB` on this surface:** the `[A+B]` brain *tile* (the Tiles) exists because button
-  sensors are non-composable, but TS user code reads `buttonA` and `buttonB` independently and `&&`s
-  them, so the composite is not exposed here.
+- **No `buttonAB` on this surface:** TS user code reads `buttonA` and `buttonB` independently and
+  `&&`s them, so the composite the `[A+B]` tile reads is not exposed here.
 
 ## Simulator (apps/microbit-sim)
 

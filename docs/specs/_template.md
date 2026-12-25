@@ -53,7 +53,7 @@ Core fields:
 | ------------- | ----- |
 | Kind          | sensor \| actuator |
 | Stance        | poll sensor (sync read) \| sync actuator (instant) \| async/awaited actuator (temporal) -- note any deliberate exception + why |
-| Composability | inline (composable into conditions/expressions) \| non-inline (rule trigger only) |
+| Composability | sensor: inline (the default; a value on either rule side) \| head-only (`headOnly`; only at the head of a WHEN side) |
 | Module        | e.g. microbit-v2 (`wendoo.microbit-v2`) |
 | Label(s)      | the on-tile text the author sees |
 
@@ -100,8 +100,8 @@ State the **stance bucket** and why, then the runtime semantics:
 - **Actuator:** sync (instantaneous, returns immediately) or async (allocates a pending handle, the
   rule `AWAIT`s and parks until completion, does not re-fire while parked). State concurrency behavior
   (serialize / reject / overlap / silent-drop / preempt).
-- Composability: if non-inline, say so and why (e.g. why a combined tile exists instead of composing
-  simpler ones).
+- Composability: a sensor is inline unless it declares `headOnly`. If it is head-only, say so and why
+  (e.g. it writes output tiles that other tiles of its rule read).
 
 ### Timing / derivation
 

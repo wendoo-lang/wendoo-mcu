@@ -2,7 +2,8 @@
  * Golden observable trace for a real compiled brain whose rules chain core
  * shapers after the micro:bit button sensors. One page holds three rules:
  *
- * - `once` after button A lights pixel (0,0) on each press;
+ * - `once` after button A's held level lights pixel (0,0) on the first think of
+ *   each hold;
  * - `count` after button A hands the number of presses so far to a display text;
  * - `sustained`, at its default duration, after button B's held level lights
  *   pixel (1,0) while the button has stayed down for the duration or longer.
@@ -59,23 +60,24 @@ interface ScheduleStep {
 }
 
 /**
- * Button A goes down on thinks 2, 4 and 6. Button B is down over thinks 2 to 4,
- * shorter than the sustained duration, then over thinks 7 to 12, longer than it.
+ * Button A is down over thinks 2 to 4, on think 6, and over thinks 9 to 12.
+ * Button B is down over thinks 2 to 4, shorter than the sustained duration, then
+ * over thinks 7 to 12, longer than it.
  */
 const SCHEDULE: readonly ScheduleStep[] = [
   {},
   { a: true, b: true },
-  { a: false },
-  { a: true },
+  {},
+  {},
   { a: false, b: false },
   { a: true },
   { a: false, b: true },
   {},
+  { a: true },
   {},
   {},
   {},
-  {},
-  { b: false },
+  { a: false, b: false },
 ];
 
 function tile(env: WendooEnvironment, tileId: string): IBrainTileDef {
@@ -102,7 +104,7 @@ function buildBrainDef(env: WendooEnvironment): BrainDef {
 
   addRule(
     page.children().get(0)! as BrainRuleDef,
-    [buttonA, tile(env, mkShaperTileId(CoreHostActions.Once.key))],
+    [buttonA, held, tile(env, mkShaperTileId(CoreHostActions.Once.key))],
     [setPixel]
   );
   // The text replaces the one before it and does not hold up the rule, so the
@@ -232,12 +234,12 @@ test("the committed shaper-chain binary and observable trace golden are byte-sta
   // The thinks, counted from 1, on which each pixel is written.
   const thinksLighting = (pixel: string) =>
     first.thinks.flatMap((output, index) => (output.pixels.includes(pixel) ? [index + 1] : []));
-  assert.deepEqual(thinksLighting("0,0"), [2, 4, 6], "`once` fires on each press of button A");
+  assert.deepEqual(thinksLighting("0,0"), [2, 6, 9], "`once` fires on the first think of each hold");
   assert.deepEqual(thinksLighting("1,0"), [11, 12], "`sustained` fires only once button B has stayed down a second");
   // The count rises on each press, and its rule is quiet while it is 0.
   assert.deepEqual(
     first.thinks.map((output) => output.texts.join()),
-    ["", "1", "1", "2", "2", "3", "3", "3", "3", "3", "3", "3", "3"]
+    ["", "1", "1", "1", "1", "2", "2", "2", "3", "3", "3", "3", "3"]
   );
 
   if (shouldWriteGolden(TRACE_PATH)) {

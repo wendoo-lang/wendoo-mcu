@@ -18,7 +18,7 @@ through the **Device API** (see both below).
 | ------------- | ----- |
 | Kind          | sensor |
 | Stance        | poll sensor - reads the current gesture each tick (sync, instantaneous; no async handle) |
-| Composability | non-inline (rule trigger only) |
+| Composability | inline (a boolean value, usable on either rule side) |
 | Tile key      | `microbit-v2.gesture` (label "gesture") |
 | Action id     | 1030 |
 | Function id   | 1047 |
@@ -139,7 +139,7 @@ gesture; there is no debounce window.
 - The injected gesture is a **held value**: a golden sets a gesture code and it persists until
   the script changes or clears it, mirroring CODAL's `getGesture()` (which holds the last gesture
   until a new one is detected).
-- Observable trace (format version 1): the chosen gesture firing reuses the existing sensor-fire
+- Observable trace (format version 3): the chosen gesture firing reuses the existing sensor-fire
   `action` trace line.
 
 ## Device API (`ctx.microbit.accelerometer`)
@@ -188,10 +188,10 @@ and acceleration - e.g. `accelerometer.pitch` to steer continuously - without a 
   tile per field (`tile.accessor->{Accelerometer struct}->{field}`) and the type-compatibility system
   slots each field's number into matching value slots - the existing struct-field mechanism, no new
   tile kind and no VM change.
-- **Available anywhere.** Unlike the `gesture` tile (a rule trigger), the `accelerometer` struct is an
-  ambient value usable in any rule, WHEN or DO, with no triggering event - the right fit for continuous
-  reads. The radians reads (`getPitchRadians/RollRadians`) and the gesture code stay Device-API-only;
-  acceleration strength (`sqrt(x^2+y^2+z^2)`) is composable from the fields.
+- **Available anywhere.** The `accelerometer` struct is an ambient value usable in any rule, WHEN or
+  DO, with no triggering event - the right fit for continuous reads. The radians reads
+  (`getPitchRadians/RollRadians`) and the gesture code stay Device-API-only; acceleration strength
+  (`sqrt(x^2+y^2+z^2)`) is composable from the fields.
 - **ABI:** a registered struct type (id assigned at build, append-only) whose field getter reuses the
   existing `AccelerometerInputPort` reads; no new host functions beyond those reads.
 

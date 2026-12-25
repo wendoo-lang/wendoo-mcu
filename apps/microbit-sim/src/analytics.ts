@@ -1,12 +1,16 @@
 import { TELEMETRY_DISABLED_GLOBAL } from "@wendoo/bridge-app";
 
+/** Hostnames of a page served from this machine, which reports no analytics. */
+const kLocalHostnames: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0", ""]);
+
 /**
- * Whether the page reports analytics: its host is not local (localhost,
- * 127.0.0.1, or empty), and the host has not set the telemetry-disabled global.
+ * Whether the page reports analytics: its host is not local (localhost, a
+ * name ending in `.localhost`, 127.0.0.1, [::1], 0.0.0.0, or empty), and the
+ * host has not set the telemetry-disabled global.
  */
 function isReportingPage(): boolean {
   const hostname = window.location.hostname;
-  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "") return false;
+  if (kLocalHostnames.has(hostname) || hostname.endsWith(".localhost")) return false;
   return (globalThis as Record<string, unknown>)[TELEMETRY_DISABLED_GLOBAL] !== true;
 }
 

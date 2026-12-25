@@ -11,10 +11,10 @@ import { loadAnalytics } from "./analytics";
 
 const globals = globalThis as Record<string, unknown>;
 
-/** Load analytics on a stood-in page served from a deployed host, and return how many elements it injected. */
-function injectedCount(): number {
+/** Load analytics on a stood-in page served from `hostname`, and return how many elements it injected. */
+function injectedCount(hostname = "microbit.example"): number {
   let injected = 0;
-  globals.window = { location: { hostname: "microbit.example" } };
+  globals.window = { location: { hostname } };
   globals.document = {
     createElement: () => ({ dataset: {} }),
     head: { appendChild: () => injected++ },
@@ -34,3 +34,9 @@ test("the tracker loads on a deployed host unless the host set the telemetry-dis
   globals[TELEMETRY_DISABLED_GLOBAL] = true;
   assert.equal(injectedCount(), 0);
 });
+
+for (const hostname of ["[::1]", "0.0.0.0", "sim.localhost"]) {
+  test(`the tracker does not load on the local host ${hostname}`, () => {
+    assert.equal(injectedCount(hostname), 0);
+  });
+}

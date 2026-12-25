@@ -864,9 +864,8 @@ bool isReservedOp(Op op) {
 }
 
 TEST_CASE("every contract opcode has an implemented dispatch arm") {
-  // Conformance: with ACTION_CALL_ASYNC landed, the only declared opcodes the
-  // dispatch loop does not implement are the reserved (handler-free) numbers.
-  // Every other opcode must have a dispatch arm - none faults as unimplemented.
+  // Every opcode of the operand schema has a dispatch arm, except the reserved
+  // numbers, which have none.
   for (const OpOperandSchema& row : kOperandSchema) {
     CAPTURE(static_cast<int>(row.op));
     if (isReservedOp(row.op)) {

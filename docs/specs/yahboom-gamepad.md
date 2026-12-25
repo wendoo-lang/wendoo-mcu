@@ -166,7 +166,6 @@ import { readStickX, readStickY } from "./stick-read";
 
 export default Sensor({
   name: "stick position",
-  inline: true,           // an inline value sensor: read in a value slot; takes no args
   returnType: Position,   // config ref required: the annotation alone cannot resolve a cross-module type
   onExecute(ctx: Context): Position {
     return Position({ x: readStickX(ctx), y: readStickY(ctx) });
@@ -195,7 +194,6 @@ import { PACKET_MAGIC } from "./protocol";
 
 export default Sensor({
   name: "decoded stick position",
-  inline: true,                    // an inline value sensor: takes no args (reads the enclosing WHEN's result)
   returnType: Position,            // config ref (cross-module type)
   consumesWhenResult: BufferType,  // reads the WHEN result as a Buffer; the editor offers + validates it accordingly
   onExecute(ctx: Context): Position {
@@ -213,9 +211,9 @@ export default Sensor({
 - `PACKET_MAGIC` is an ordinary shared module constant imported by encoder and decoder - the
   module-scope model at work.
 - The decoder is **inline and total**: it always returns a valid Position, centered `(0,0)` when
-  there is no valid packet. An inline sensor takes NO args (the accepted inline-sensor limitation),
-  so it reads its buffer from the enclosing WHEN's captured value via `ctx.getWhenResult()`, narrowed
-  with `Buffer.isBuffer` (both built platform capabilities). The Buffer surface is method-based -
+  there is no valid packet. It declares no args: it reads its buffer from the enclosing WHEN's
+  captured value via `ctx.getWhenResult()`, narrowed with `Buffer.isBuffer` (both built platform
+  capabilities). The Buffer surface is method-based -
   `length()` / `get(i)`, not `.length` / `b[i]`. It declares `consumesWhenResult: BufferType`, so
   the editor offers it under a Buffer-producing WHEN and flags a mismatch elsewhere - a non-blocking
   warning; the tile stays valid and returns the centered position.
@@ -273,11 +271,10 @@ wanted on the wire, with no protocol rework and no version machinery.
 
 **The decoder: `[decoded stick position]`.** An inline sensor that turns a received packet into a
 `position` and returns it - the same struct type the stick produces locally, read downstream
-through the accessor tiles `[decoded stick position][x]` / `[decoded stick position][y]`. As an
-inline sensor it takes NO argument (the accepted inline-sensor limitation): it reads the packet
-from the enclosing WHEN's captured value via `ctx.getWhenResult()`, narrowing with `Buffer.isBuffer`
-- so under a `radio receive buffer` rule it decodes the received bytes with no explicit wiring. It
-is **total**: a valid packet (magic + length ok) decodes to `{x, y}`; anything else (no packet,
+through the accessor tiles `[decoded stick position][x]` / `[decoded stick position][y]`. It takes
+no argument: it reads the packet from the enclosing WHEN's captured value via `ctx.getWhenResult()`,
+narrowing with `Buffer.isBuffer` - so under a `radio receive buffer` rule it decodes the received bytes
+with no explicit wiring. It is **total**: a valid packet (magic + length ok) decodes to `{x, y}`; anything else (no packet,
 wrong magic, too short) returns the **centered** position `(0, 0)`, never nil. Returning a valid
 position in every case is what an inline sensor wants - a consumer like `cutebot steer` always gets
 usable axes, and an unrecognized packet reads as "centered" (a stop). This does not conflict with

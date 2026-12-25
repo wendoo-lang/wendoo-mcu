@@ -2,14 +2,14 @@ mctrace 3
 profile 1
 precision f32
 tick 1 time 43960000 dt 00000000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
 action a site 1 args 1 bool 0 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 00000000
 action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 0
 action 11 site 8 args 2 bool 0 nil result bool 0
 tick 2 time 44160000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action a site 1 args 1 bool 1 result bool 1
 port display set-pixel 00000000 00000000 437f0000
 action 401 site 3 args 3 nil nil nil result void
@@ -20,8 +20,8 @@ action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
 action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action 11 site 8 args 2 bool 1 nil result bool 0
 tick 3 time 44610000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action a site 1 args 1 bool 1 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 3f800000
 port display scroll "1"
@@ -29,7 +29,25 @@ action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
 action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action 11 site 8 args 2 bool 1 nil result bool 0
 tick 4 time 44960000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action a site 1 args 1 bool 1 result bool 0
+action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
+action c site 5 args 1 bool 0 result number 3f800000
+port display scroll "1"
+action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
+action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action 11 site 8 args 2 bool 1 nil result bool 0
+tick 5 time 44bb8000 dt 43960000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
+action a site 1 args 1 bool 0 result bool 0
+action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
+action c site 5 args 1 bool 0 result number 3f800000
+port display scroll "1"
+action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
+action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 0
+action 11 site 8 args 2 bool 0 nil result bool 0
+tick 6 time 44e10000 dt 43960000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action a site 1 args 1 bool 1 result bool 1
 port display set-pixel 00000000 00000000 437f0000
 action 401 site 3 args 3 nil nil nil result void
@@ -37,19 +55,28 @@ action 400 site 4 args 6 nil nil nil nil nil nil result bool 1
 action c site 5 args 1 bool 1 result number 40000000
 port display scroll "2"
 action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
-action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
-action 11 site 8 args 2 bool 1 nil result bool 0
-tick 5 time 44bb8000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 0
+action 11 site 8 args 2 bool 0 nil result bool 0
+tick 7 time 45034000 dt 43960000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
 action a site 1 args 1 bool 0 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 40000000
 port display scroll "2"
 action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
-action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 0
-action 11 site 8 args 2 bool 0 nil result bool 0
-tick 6 time 44e10000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 1
+action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action 11 site 8 args 2 bool 1 nil result bool 0
+tick 8 time 45160000 dt 43960000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
+action a site 1 args 1 bool 0 result bool 0
+action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
+action c site 5 args 1 bool 0 result number 40000000
+port display scroll "2"
+action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
+action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action 11 site 8 args 2 bool 1 nil result bool 0
+tick 9 time 4528c000 dt 43960000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action a site 1 args 1 bool 1 result bool 1
 port display set-pixel 00000000 00000000 437f0000
 action 401 site 3 args 3 nil nil nil result void
@@ -57,38 +84,11 @@ action 400 site 4 args 6 nil nil nil nil nil nil result bool 1
 action c site 5 args 1 bool 1 result number 40400000
 port display scroll "3"
 action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
-action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 0
-action 11 site 8 args 2 bool 0 nil result bool 0
-tick 7 time 45034000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
-action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
-action c site 5 args 1 bool 0 result number 40400000
-port display scroll "3"
-action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
-action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
-action 11 site 8 args 2 bool 1 nil result bool 0
-tick 8 time 45160000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
-action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
-action c site 5 args 1 bool 0 result number 40400000
-port display scroll "3"
-action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
-action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
-action 11 site 8 args 2 bool 1 nil result bool 0
-tick 9 time 4528c000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
-action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
-action c site 5 args 1 bool 0 result number 40400000
-port display scroll "3"
-action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
 action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action 11 site 8 args 2 bool 1 nil result bool 0
 tick a time 453b8000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action a site 1 args 1 bool 1 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 40400000
 port display scroll "3"
@@ -96,8 +96,8 @@ action 402 site 6 args 3 nil number 3f800000 number 3f800000 async
 action 403 site 7 args 6 nil nil nil nil nil number 3f800000 result bool 1
 action 11 site 8 args 2 bool 1 nil result bool 0
 tick b time 454e4000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action a site 1 args 1 bool 1 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 40400000
 port display scroll "3"
@@ -107,8 +107,8 @@ action 11 site 8 args 2 bool 1 nil result bool 1
 port display set-pixel 3f800000 00000000 437f0000
 action 401 site a args 3 number 3f800000 nil nil result void
 tick c time 45610000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
-action a site 1 args 1 bool 0 result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action a site 1 args 1 bool 1 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 40400000
 port display scroll "3"
@@ -118,7 +118,7 @@ action 11 site 8 args 2 bool 1 nil result bool 1
 port display set-pixel 3f800000 00000000 437f0000
 action 401 site a args 3 number 3f800000 nil nil result void
 tick d time 4573c000 dt 43960000
-action 400 site 0 args 6 nil nil nil nil nil nil result bool 0
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
 action a site 1 args 1 bool 0 result bool 0
 action 400 site 4 args 6 nil nil nil nil nil nil result bool 0
 action c site 5 args 1 bool 0 result number 40400000

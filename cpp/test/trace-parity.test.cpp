@@ -5774,17 +5774,17 @@ TEST_CASE("the shaper-chain fixture byte-matches the golden observable trace") {
   // packages/wodal/src/targets/microbit-v2/wendoo/shaper-chain-trace.spec.ts.
   runTriggerModeParity("shaper-chain", {{300, -1, -1, {}},
                                         {300, 1, 1, {}},
-                                        {300, 0, -1, {}},
-                                        {300, 1, -1, {}},
+                                        {300, -1, -1, {}},
+                                        {300, -1, -1, {}},
                                         {300, 0, 0, {}},
                                         {300, 1, -1, {}},
                                         {300, 0, 1, {}},
                                         {300, -1, -1, {}},
+                                        {300, 1, -1, {}},
                                         {300, -1, -1, {}},
                                         {300, -1, -1, {}},
                                         {300, -1, -1, {}},
-                                        {300, -1, -1, {}},
-                                        {300, -1, 0, {}}});
+                                        {300, 0, 0, {}}});
 }
 
 TEST_CASE("the user-shaper fixture byte-matches the golden observable trace") {

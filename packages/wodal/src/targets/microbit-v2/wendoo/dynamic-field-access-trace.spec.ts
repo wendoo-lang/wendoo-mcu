@@ -8,7 +8,7 @@
  * struct through the dynamic computed-key opcodes: GET_FIELD (`obj[expr]`),
  * SET_FIELD (`obj[expr] = v`), and STRUCT_COPY_EXCEPT (`{...obj}` with an
  * excluded field). The struct's TYPS entry carries the field name -> id map
- * (binary format v3); each computed-key access resolves to its real field
+ * (binary format 5); each computed-key access resolves to its real field
  * value. Every surfaced scalar crosses the observable host-binding surface as a
  * display set-pixel arg. The serialized binary and its rendered trace are
  * pinned beside this spec as the cross-VM dynamic-field conformance fixture: the

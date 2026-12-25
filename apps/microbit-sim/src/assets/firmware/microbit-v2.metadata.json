@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "regionOffset": 204800,
-  "regionSize": 311296,
+  "regionOffset": 217088,
+  "regionSize": 299008,
   "regionMagic": "4d434652",
   "onFlashFormatVersion": 1,
   "vmArenaBytes": 65536

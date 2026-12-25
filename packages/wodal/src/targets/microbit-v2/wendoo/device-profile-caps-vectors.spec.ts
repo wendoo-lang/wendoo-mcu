@@ -8,8 +8,8 @@ import { shouldWriteGolden } from "../../../wendoo/golden-regeneration";
 // -- Scheduler/resource cap parity fixture for the C++ gate -------------------
 //
 // Emits the microbit-v2 device profile's scheduling and per-fiber resource caps
-// as a golden byte table. cpp/test/scheduler-caps-parity.test.cpp decodes each
-// (name, value) pair and asserts the C++ kMicroBitV2SchedulerCaps field of that
+// as a golden byte table. cpp/test/device-profile-caps-parity.test.cpp decodes each
+// (name, value) pair and asserts the C++ kMicroBitV2DeviceProfileCaps field of that
 // name equals it, so a one-sided change to either the profile or the C++ caps
 // fails the gate. The encoding is:
 //   magic 'M' 'C' 'C' '1' | varuint count | count * (varuint nameLen, name

@@ -169,10 +169,9 @@ variable, compares `signal strength` against a threshold, routes `sender`, etc.
   declared type: an exact-typed value (and nil) passes through unchanged; a single-step-convertible
   value is converted so the stored value matches the declared type; anything else is a lowering
   diagnostic, not a silent mistyped store. Exact-typed writes emit no conversion op.
-- **An output tile is not offered in its own provider's WHEN.** A non-inline (trigger) sensor's WHEN
-  evaluates before the sensor has produced, so the existing capability-timing + expression-position
-  behavior already keeps its output tiles out of its own WHEN (no dedicated filter). An inline
-  output-providing sensor would not get that exclusion - but none exist.
+- **On its provider's own side, an output tile is offered only after the provider's call.** It is not
+  offered before the provider, nor inside the provider's own arguments. The rule is the same for an
+  inline and a head-only provider.
 - **Gating is cross-pass-safe.** Because gating keys on the globally-unique identity key string (not
   an allocated bit that restarts per registration pass), a shared identity gates correctly no matter
   how many independent registration passes (built-in, user-tile, bridge-app) declared it, and

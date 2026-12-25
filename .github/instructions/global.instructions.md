@@ -152,8 +152,7 @@ infos identically to errors.
 ## Tests Never Key on Display Prose
 
 Static display chrome -- placeholders, labels, button captions, tooltips,
-aria-labels, icon pixel art, sentence-composition words (a tile's form,
-frame, and bare words), docs text, and any other user-facing wording or
+aria-labels, icon pixel art, docs text, and any other user-facing wording or
 imagery -- is not a test contract. Do not assert it in tests, and do not
 let a golden or snapshot pin it alongside structure: wording and drawings
 change freely (wording will also be localized), and a test keyed to either
