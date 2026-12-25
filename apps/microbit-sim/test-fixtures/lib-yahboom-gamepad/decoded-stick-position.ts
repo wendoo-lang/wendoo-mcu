@@ -10,8 +10,7 @@ import { PACKET_MAGIC } from "./protocol";
  * least three bytes) decodes to `{ x, y }`; anything else - no packet, wrong
  * magic, too short - returns the centered position `(0, 0)`, the idle-stick
  * value, never nil. Read the fields through the accessor tiles. It takes no
- * argument: a value sensor read inline through accessors cannot also carry a
- * value argument.
+ * argument.
  */
 export default Sensor({
   name: "decoded stick position",
