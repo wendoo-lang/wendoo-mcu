@@ -80,7 +80,7 @@ developers, and log lines. Do not use Unicode arrows, em dashes, bullet
 characters, box-drawing characters, or other non-keyboard symbols there.
 
 The rule is scoped by audience, not by file. It does not govern user-facing
-prose -- labels, sentence words, notices, and docs pages a user reads may
+prose -- labels, notices, and docs pages a user reads may
 carry any character the text needs -- and it does not govern code
 semantics: regex character classes, data and wire literals, fixture bytes,
 image hex, annotation values a tool reads (such as a toolbox icon glyph),

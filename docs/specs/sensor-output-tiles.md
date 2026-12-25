@@ -114,14 +114,14 @@ variable, compares `signal strength` against a threshold, routes `sender`, etc.
 - **Surfaced only downstream of a providing sensor.** Gating keys on the output's globally-unique
   **identity key** (`__out.<typeId>.<name>`), not on an allocated capability bit. A sensor tile
   advertises the identity keys it produces via `IBrainTileDef.providedOutputs()` (a list of
-  `mkOutputVarKey(typeId, name)` keys). The picker offers an output tile iff its `outputKey` is a
-  member of `availableOutputKeys` - a set of keys collected across the WHEN + DO and up the ancestor
-  chain (`useRuleOutputKeys` / `collectRuleHierarchyOutputKeys`, mirroring `useRuleCapabilities`). So
-  the picker offers an output tile exactly when some sensor declaring that identity is present in the
-  rule hierarchy - the same effect as the `see` sensor making the `it` literal available, generalized
-  so that, e.g., both a `see` and a `hear` sensor advertising `it` light it up. Because the key is a
-  globally-unique string (not a restart-at-N bit), this is collision-proof across independent
-  registration passes.
+  `mkOutputVarKey(typeId, name)` keys). The picker offers an output tile only where its `outputKey`
+  is among the `outputKeys` of the `ProviderScope` that `providersSeenAt` returns for the position -
+  the keys provided by earlier tiles on the same side whose calls have ended, by the rule's own WHEN
+  side for a DO-side position, and by both sides of every ancestor rule. So the picker offers an
+  output tile only where it sees some sensor declaring that identity - the same effect as the `see`
+  sensor making the `it` literal available, generalized so that, e.g., both a `see` and a `hear`
+  sensor advertising `it` light it up. Because the key is a globally-unique string (not a
+  restart-at-N bit), this is collision-proof across independent registration passes.
 - **Backing: one shared rule variable per output identity.** An output's identity is its
   **(type, name)** pair, and its value lives in a rule variable keyed `__out.<type>.<name>` - NOT
   namespaced by owner. Two sensors that declare the same name AND type write the **same** variable and
@@ -201,12 +201,14 @@ variable, compares `signal strength` against a threshold, routes `sender`, etc.
   with `[nil, CONST_STR(key), value]`. Both VMs already implement these (no VM/cpp/codec change).
 - Gating: keyed by the globally-unique **identity key** (`__out.<typeId>.<name>`), NOT a capability
   bit. A sensor tile advertises the keys it produces via `IBrainTileDef.providedOutputs()`; the output
-  tile carries an `outputKey` and is offered iff that key is in `availableOutputKeys` - a
-  `UniqueSet<string>` collected across the rule + ancestor hierarchy (`useRuleOutputKeys` /
-  `collectRuleHierarchyOutputKeys`, mirroring `useRuleCapabilities`). `areRequirementsMet` takes an
-  `availableOutputKeys` arg and applies the output-kind key-membership check (an undefined set disables
-  the filter, as with capabilities). Edit-time only; nothing is serialized into the saved brain. There
-  is no bit allocator and no bit offset.
+  tile carries an `outputKey` and is offered only where that key is in the `outputKeys` of the
+  position's `ProviderScope` - a `UniqueSet<string>` held beside the scope's `capabilities`.
+  `ruleSideSurroundings` collects what the rule's WHEN side (for a DO-side position) and the ancestor
+  rules provide, and `providersSeenAt` adds the earlier tiles on the same side whose calls have
+  ended. `suggestTiles` applies the key-membership check through `providersMet`; with no rule, the
+  surroundings provide nothing. The compiler applies the same check (`validateOutputProviders`): an
+  output tile that sees no provider is an `OutputTileMissingProvider` error and the brain does not
+  build. Nothing is serialized into the saved brain. There is no bit allocator and no bit offset.
 
 ## First consumer
 
@@ -239,8 +241,8 @@ nameless. Exposing `name` therefore depends on a separate radio enhancement: a v
   `tile.out-><typeId>.<name>`). See ABI anchors.
 - ~~**Per-output-identity gating.**~~ RESOLVED (reworked 2026-06-30 after the first real use exposed a
   cross-pass bit collision): gating keys on the globally-unique identity key string via
-  `providedOutputs()` + `availableOutputKeys` - no bit allocator, no bit offset, collision-proof across
-  registration passes. The earlier per-`(typeId, name)` capability-bit allocator (offset 64, per-pass)
+  `providedOutputs()` + `ProviderScope.outputKeys` - no bit allocator, no bit offset, collision-proof
+  across registration passes. The earlier per-`(typeId, name)` capability-bit allocator (offset 64, per-pass)
   was removed. See ABI anchors + the "cross-pass-safe" note in Semantics.
 - ~~**Shared-output staleness.**~~ RESOLVED (author discipline): for shared outputs, write-when-present
   and do not blindly nil at the top of `onExecute`; the nil-at-top clear is for exclusively-owned

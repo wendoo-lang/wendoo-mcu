@@ -215,8 +215,8 @@ export default Sensor({
   captured value via `ctx.getWhenResult()`, narrowed with `Buffer.isBuffer` (both built platform
   capabilities). The Buffer surface is method-based -
   `length()` / `get(i)`, not `.length` / `b[i]`. It declares `consumesWhenResult: BufferType`, so
-  the editor offers it under a Buffer-producing WHEN and flags a mismatch elsewhere - a non-blocking
-  warning; the tile stays valid and returns the centered position.
+  the editor offers it only where the available WHEN result is a Buffer or converts to one. Placed
+  anywhere else it is a compile error (`TileWhenResultUnavailable`), and the brain does not build.
 
 ## The radio pairing (two stages)
 
@@ -330,8 +330,8 @@ digital pin values:
   -> accessors -> `cutebot steer` -> exact wheel writes. Plus decoder totality (a valid packet
   decodes; no packet / short / wrong magic -> the centered `(0,0)` position, never nil) and the
   packet-atomicity property (`[decoded stick position][x]` and `[decoded stick position][y]` read
-  downstream always come from the same packet). Bare `[decoded stick position]` (no arg, no buffer in
-  the WHEN result) also returns centered `(0,0)`.
+  downstream always come from the same packet). `[decoded stick position]` under a WHEN with no
+  Buffer result is rejected at compile time, with a diagnostic naming the tile.
 - The conversion: the picker offers `[stick position]` in a Buffer-expected slot as a conversion
   match; the emitted conversion produces the exact state-packet bytes (trace-pinned); a second
   Buffer-expected consumer (e.g. `i2c write`) accepts a position through the same conversion - the
