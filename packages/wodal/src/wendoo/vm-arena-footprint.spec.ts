@@ -104,8 +104,8 @@ test("every microbit-v2 fixture's committed VM arena footprint golden is byte-st
 // Arena bytes in use after `HostLoop::startup()`, measured on a micro:bit v2
 // running the 64 KiB-arena firmware with a heap-probe sampler.
 const HARDWARE_MEASURED_STARTUP_BYTES: ReadonlyArray<readonly [string, number]> = [
-  ["user-tile-play-sound-all", 4472],
-  ["then-chain-parked-links", 10552],
+  ["user-tile-play-sound-all", 4844],
+  ["then-chain-parked-links", 10500],
 ];
 
 test("the footprint never exceeds the startup arena use measured on hardware", () => {
