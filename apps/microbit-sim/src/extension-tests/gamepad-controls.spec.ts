@@ -21,7 +21,7 @@ import { BrainDef, BrainTileModifierDef, type WendooEnvironment } from "@wendoo/
 import { type IBrainTileDef, mkAccessorTileId, mkVariableFactoryTileId, RuleSide } from "@wendoo/core/brain";
 import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
 import { type BrainTileFactoryDef, BrainTileOperatorDef } from "@wendoo/core/brain/tiles";
-import type { LinkedBrainProgram, TypeId } from "@wendoo/core/runtime";
+import { type LinkedBrainProgram, mkShaperTileId, type TypeId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
 import { MicroBit, WodalMicroBitRuntime } from "@wendoo/wodal/targets/microbit-v2";
 import {
@@ -420,6 +420,27 @@ describe("Yahboom gamepad buttons", () => {
       "B4 = yellow"
     );
     assert.deepEqual(marksAt(result, 5), [], "no button held: nothing fires");
+  });
+
+  test("once after the button tile fires for one think per press", () => {
+    const env = environment.current!;
+    const once = env.brainServices.edit.tiles.get(mkShaperTileId("once"));
+    assert.ok(once, "the once shaper tile should be registered");
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "gamepad button once");
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    rule.when().appendTile(userTile("button"));
+    rule.when().appendTile(once);
+    rule.do().appendTile(userTile("mark any-button"));
+
+    const result = run(env, brainDef, [
+      buttonStep([]),
+      buttonStep([RED_PIN]),
+      buttonStep([RED_PIN]),
+      buttonStep([]),
+      buttonStep([RED_PIN]),
+    ]);
+    const ticks = result.writes.filter((entry) => entry.address === OBSERVER_ADDRESS).map((entry) => entry.tick);
+    assert.deepEqual(ticks, [2, 5]);
   });
 });
 

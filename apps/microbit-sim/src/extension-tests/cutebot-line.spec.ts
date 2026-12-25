@@ -21,7 +21,8 @@ import { List } from "@wendoo/core";
 import { BrainDef, BrainTileModifierDef, mkActuatorTileId, type WendooEnvironment } from "@wendoo/core/app";
 import { type IBrainPageDef, type IBrainTileDef, mkPageTileId, RuleSide } from "@wendoo/core/brain";
 import { buildInsertionContext, suggestTiles } from "@wendoo/core/brain/language-service";
-import { CoreHostActions, type LinkedBrainProgram, mkModifierTileId } from "@wendoo/core/runtime";
+import { BrainTileOperatorDef } from "@wendoo/core/brain/tiles";
+import { CoreHostActions, type LinkedBrainProgram, mkModifierTileId, mkShaperTileId } from "@wendoo/core/runtime";
 import { buildWodalProgramImage, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
 import { MicroBit, WodalMicroBitRuntime } from "@wendoo/wodal/targets/microbit-v2";
 import { buildExtensionTestHarness, CUTEBOT_EXT_COORDINATE, type ExtensionTestHarness } from "./extension-test-harness";
@@ -509,5 +510,92 @@ describe("Cutebot line System", () => {
     assert.deepEqual(marksAt(result, 2), [MARK.online, MARK.plain], "still on-line: on and bare tile fire");
     assert.deepEqual(marksAt(result, 3), [MARK.lost], "lost modifier fires on the off crossing");
     assert.deepEqual(marksAt(result, 4), [MARK.found, MARK.online, MARK.plain], "found fires with on and bare tile");
+  });
+
+  /**
+   * Runs a one-rule brain whose WHEN side is `whenTiles` in reading order over
+   * the given [left, right] pin levels, one pair per tick, and returns the ticks
+   * the rule fired on.
+   */
+  function firingTicks(
+    env: WendooEnvironment,
+    name: string,
+    whenTiles: readonly IBrainTileDef[],
+    levels: readonly (readonly [left: number, right: number])[]
+  ): number[] {
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, name);
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    for (const tile of whenTiles) {
+      rule.when().appendTile(tile);
+    }
+    rule.do().appendTile(userTile("mark plain"));
+    const result = run(
+      env,
+      brainDef,
+      levels.map(([left, right]) => ({ pins: { [LEFT_PIN]: left, [RIGHT_PIN]: right } }))
+    );
+    return result.fires.map((entry) => entry.tick);
+  }
+
+  test("the left and right sensors joined by and fire only while both are on the line", () => {
+    const env = environment.current!;
+    const and = new BrainTileOperatorDef("and", {}, env.brainServices);
+    const ticks = firingTicks(
+      env,
+      "cutebot line both sensors",
+      [userTile(LEFT_TILE), and, userTile(RIGHT_TILE)],
+      [
+        [OFF_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, ON_LINE],
+        [ON_LINE, ON_LINE],
+        [OFF_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+      ]
+    );
+    // Tick 1 reads the startup levels, both on the line; each later tick reads
+    // the levels set on the tick before it.
+    assert.deepEqual(ticks, [1, 5, 6]);
+  });
+
+  test("once after a line sensor fires for one think each time the sensor comes onto the line", () => {
+    const env = environment.current!;
+    const ticks = firingTicks(
+      env,
+      "cutebot line once",
+      [userTile(LEFT_TILE), coreTile(env, mkShaperTileId("once"))],
+      [
+        [OFF_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+      ]
+    );
+    // The startup level is on the line, so the first think is a rising edge.
+    assert.deepEqual(ticks, [1, 4, 9]);
+  });
+
+  test("invert after a line sensor fires while the sensor is off the line", () => {
+    const env = environment.current!;
+    const ticks = firingTicks(
+      env,
+      "cutebot line invert",
+      [userTile(LEFT_TILE), coreTile(env, mkShaperTileId("invert"))],
+      [
+        [OFF_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [ON_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+        [OFF_LINE, OFF_LINE],
+      ]
+    );
+    assert.deepEqual(ticks, [2, 3, 6]);
   });
 });
