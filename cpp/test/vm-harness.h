@@ -108,6 +108,24 @@ public:
     return *this;
   }
 
+  /**
+   * Appends a program-local enum type-table entry: its name (string-table entry
+   * `nameStringIdx`) and its number-valued symbols in declared order, each a
+   * `{symbolStringIdx, value}` pair. An enum value's ordinal indexes this list.
+   */
+  ProgramBuilder& numericEnumType(uint32_t nameStringIdx,
+                                  std::initializer_list<std::pair<uint32_t, float>> symbols) {
+    typeCount_++;
+    types_.u8(7).varUint(nameStringIdx).varUint(static_cast<uint32_t>(symbols.size()));
+    if (symbols.size() > 0) {
+      types_.u8(0); // number-valued symbols
+      for (const std::pair<uint32_t, float>& symbol : symbols) {
+        types_.varUint(symbol.first).u8(1).f32(symbol.second);
+      }
+    }
+    return *this;
+  }
+
   /** Appends a boolean value constant. */
   ProgramBuilder& valueBool(bool value) {
     valueCount_++;

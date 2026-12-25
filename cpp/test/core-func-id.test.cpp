@@ -24,8 +24,9 @@ TEST_CASE("CoreFuncId extremes and count are wire-stable") {
   CHECK(static_cast<uint32_t>(CoreFuncId::ShaperOnce) == 108);
   CHECK(static_cast<uint32_t>(CoreFuncId::ContextSetWhenResult) == 109);
   CHECK(static_cast<uint32_t>(CoreFuncId::ShaperThreshold) == 110);
-  CHECK(kCoreFuncIdCount == 123);
-  CHECK(static_cast<uint32_t>(CoreFuncId::ShaperRamp) == kCoreFuncIdCount - 1);
+  CHECK(kCoreFuncIdCount == 124);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ShaperRamp) == 122);
+  CHECK(static_cast<uint32_t>(CoreFuncId::ConvEnumToValue) == kCoreFuncIdCount - 1);
   CHECK(kCoreFuncIdCount <= TARGET_FUNC_ID_BASE);
 }
 

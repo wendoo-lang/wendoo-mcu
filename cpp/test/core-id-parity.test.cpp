@@ -146,6 +146,7 @@ const IdTable kFuncIds = {
     MC_ID(CoreFuncId, ShaperChanged),
     MC_ID(CoreFuncId, ShaperSmoothed),
     MC_ID(CoreFuncId, ShaperRamp),
+    MC_ID(CoreFuncId, ConvEnumToValue),
 };
 
 const IdTable kTypeAtomIds = {

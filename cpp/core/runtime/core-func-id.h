@@ -145,9 +145,11 @@ enum class CoreFuncId : uint32_t {
   ShaperChanged = 120,
   ShaperSmoothed = 121,
   ShaperRamp = 122,
+  /** Gives an enum member's declared value as it is, a number or a string. */
+  ConvEnumToValue = 123,
 };
 
 /** Number of declared {@link CoreFuncId} members; ids are dense from 0. */
-inline constexpr uint32_t kCoreFuncIdCount = 123;
+inline constexpr uint32_t kCoreFuncIdCount = 124;
 
 } // namespace wendoo

@@ -156,6 +156,7 @@ CoreFuncDispatch coreFuncDispatch(CoreFuncId id) {
   case CoreFuncId::OpNotEqualToEnum:
   case CoreFuncId::ConvEnumToString:
   case CoreFuncId::ConvEnumToNumber:
+  case CoreFuncId::ConvEnumToValue:
     return CoreFuncDispatch::HostCall;
   case CoreFuncId::BrainContextGetVariable:
   case CoreFuncId::BrainContextSetVariable:

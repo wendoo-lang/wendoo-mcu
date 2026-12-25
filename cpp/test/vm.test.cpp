@@ -2480,6 +2480,116 @@ TEST_CASE("HOST_CALL produces a managed string from a core string body") {
   CHECK(std::string(bytes, length) == "ab");
 }
 
+namespace {
+
+/**
+ * A program that applies `$$conv_enum_to_value` to its one argument. Its type
+ * table holds a number-valued enum and a string-valued one.
+ */
+struct EnumToValueHarness {
+  /** Type-table index of the enum whose symbols are valued 0, 0.1 and 2. */
+  static constexpr uint32_t kNumericType = 0;
+  /** Type-table index of the enum whose symbols are valued "", "0" and "ready". */
+  static constexpr uint32_t kStringType = 1;
+  /** Number of symbols each enum declares. */
+  static constexpr uint32_t kSymbolCount = 3;
+
+  EnumToValueHarness() {
+    builder.poolString("Mode").poolString("A").poolString("B").poolString("C");
+    builder.poolString("Label").poolString("").poolString("0").poolString("ready");
+    builder.numericEnumType(0, {{1, 0.0f}, {2, 0.1f}, {3, 2.0f}});
+    builder.enumType(4, {{1, 5}, {2, 6}, {3, 7}});
+    builder.beginFunction(1)
+        .instr(Op::LOAD_LOCAL, 0)
+        .instr(Op::HOST_CALL, static_cast<int32_t>(wendoo::CoreFuncId::ConvEnumToValue), 1, 0)
+        .instr(Op::RET);
+    image = builder.build(imageStorage);
+  }
+
+  /** Runs the program on `operand`. */
+  RunResult run(const Value& operand) {
+    Machine machine;
+    return runProgram(machine, image, Span<const Value>(&operand, 1), 1000, surface);
+  }
+
+  /** Runs the program on `operand` and requires a string result, returning its content. */
+  std::string runString(const Value& operand) {
+    const RunResult result = run(operand);
+    REQUIRE(result.status == RunStatus::Done);
+    REQUIRE(result.result.isString());
+    const char* bytes = nullptr;
+    uint32_t length = 0;
+    REQUIRE(heap.stringContent(result.result, bytes, length));
+    return std::string(bytes, length);
+  }
+
+  /** Runs the program on `operand` and requires a number result, returning it. */
+  float runNumber(const Value& operand) {
+    const RunResult result = run(operand);
+    REQUIRE(result.status == RunStatus::Done);
+    REQUIRE(result.result.isNumber());
+    return result.result.asNumber();
+  }
+
+  ProgramBuilder builder;
+  std::vector<uint8_t> imageStorage = std::vector<uint8_t>(8 * 1024);
+  ProgramImage image{};
+  std::vector<uint8_t> heapStorage = std::vector<uint8_t>(16 * 1024);
+  RegionArena arena{Span<uint8_t>(heapStorage.data(), heapStorage.size())};
+  wendoo::ManagedHeap heap{arena, &image};
+  wendoo::TypeRegistry types{image};
+  wendoo::RuntimeSurface surface{nullptr, {}, nullptr, &heap, nullptr, nullptr, &types};
+};
+
+} // namespace
+
+TEST_CASE("ConvEnumToValue gives a number-valued member's number") {
+  EnumToValueHarness h;
+  CHECK(h.runNumber(Value::enumSymbol(EnumToValueHarness::kNumericType, 0)) == 0.0f);
+}
+
+TEST_CASE("ConvEnumToValue gives a number at binary32 precision") {
+  EnumToValueHarness h;
+  CHECK(h.runNumber(Value::enumSymbol(EnumToValueHarness::kNumericType, 1)) == 0.1f);
+}
+
+TEST_CASE("ConvEnumToValue gives a string-valued member's empty string") {
+  EnumToValueHarness h;
+  CHECK(h.runString(Value::enumSymbol(EnumToValueHarness::kStringType, 0)) == "");
+}
+
+TEST_CASE("ConvEnumToValue gives a string-valued member's digit string as a string") {
+  EnumToValueHarness h;
+  CHECK(h.runString(Value::enumSymbol(EnumToValueHarness::kStringType, 1)) == "0");
+}
+
+TEST_CASE("ConvEnumToValue resolves members through the loaded program's type table") {
+  EnumToValueHarness h;
+  CHECK(h.runNumber(Value::enumSymbol(EnumToValueHarness::kNumericType, 2)) == 2.0f);
+  CHECK(h.runString(Value::enumSymbol(EnumToValueHarness::kStringType, 2)) == "ready");
+}
+
+TEST_CASE("ConvEnumToValue of an operand that is no enum value faults ScriptError") {
+  EnumToValueHarness h;
+  for (const Value& operand : {Value::number(0.0f), Value::borrowedString(1), kNilValue}) {
+    CAPTURE(static_cast<int>(operand.tag()));
+    const RunResult result = h.run(operand);
+    REQUIRE(result.status == RunStatus::Fault);
+    CHECK(result.error == ErrorCode::ScriptError);
+  }
+}
+
+TEST_CASE("ConvEnumToValue of a member the enum lacks faults ScriptError") {
+  EnumToValueHarness h;
+  for (const uint32_t typeIdx :
+       {EnumToValueHarness::kNumericType, EnumToValueHarness::kStringType}) {
+    CAPTURE(typeIdx);
+    const RunResult result = h.run(Value::enumSymbol(typeIdx, EnumToValueHarness::kSymbolCount));
+    REQUIRE(result.status == RunStatus::Fault);
+    CHECK(result.error == ErrorCode::ScriptError);
+  }
+}
+
 TEST_CASE("HOST_CALL draws MathRandom from the VM-global RNG") {
   ProgramBuilder b;
   b.beginFunction()

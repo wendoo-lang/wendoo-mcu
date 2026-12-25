@@ -261,6 +261,14 @@ bool enumSymbolValueSlot(const HostCallEnv& env, Span<const Value> args,
   return true;
 }
 
+/** The number a number-valued enum symbol declares; `slot` is its value slot. */
+float enumSymbolNumber(const HostCallEnv& env, uint32_t slot) {
+  const uint32_t bits = env.types->program().typeRefs[slot];
+  float value = 0.0f;
+  memcpy(&value, &bits, sizeof(value));
+  return value;
+}
+
 // --- Byte-oriented string semantics (exact for the ASCII subset) -----------
 
 bool asciiWhitespace(char c) {
@@ -400,6 +408,14 @@ Status okString(const HostCallEnv& env, const char* bytes, uint32_t length, Valu
     return heapFault();
   }
   return Status::ok();
+}
+
+/** Writes the string value a string-valued enum symbol declares; `slot` is its value slot. */
+Status okEnumSymbolString(const HostCallEnv& env, uint32_t slot, Value& out) {
+  const ProgramImage& program = env.types->program();
+  const StringRef& ref = program.strings[program.typeRefs[slot]];
+  return okString(env, reinterpret_cast<const char*>(program.stringData.data()) + ref.offset,
+                  ref.length, out);
 }
 
 /** Reconstructs a `String` value from a map key's string reference. */
@@ -1193,20 +1209,14 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
     if (!enumSymbolValueSlot(env, args, enumOf, slot)) {
       return unsupported();
     }
-    const ProgramImage& program = env.types->program();
     if (enumOf->stringValued) {
-      const StringRef& ref = program.strings[program.typeRefs[slot]];
-      return okString(env, reinterpret_cast<const char*>(program.stringData.data()) + ref.offset,
-                      ref.length, out);
+      return okEnumSymbolString(env, slot, out);
     }
     if (env.heap == nullptr) {
       return capabilityAbsent();
     }
-    const uint32_t bits = program.typeRefs[slot];
-    float value = 0.0f;
-    memcpy(&value, &bits, sizeof(value));
     char buffer[32];
-    const uint32_t length = binary32::formatNumber(value, buffer);
+    const uint32_t length = binary32::formatNumber(enumSymbolNumber(env, slot), buffer);
     return okString(env, buffer, length, out);
   }
   case CoreFuncId::ConvEnumToNumber: {
@@ -1215,10 +1225,16 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
     if (!enumSymbolValueSlot(env, args, enumOf, slot) || enumOf->stringValued) {
       return unsupported();
     }
-    const uint32_t bits = env.types->program().typeRefs[slot];
-    float value = 0.0f;
-    memcpy(&value, &bits, sizeof(value));
-    return okNumber(value, out);
+    return okNumber(enumSymbolNumber(env, slot), out);
+  }
+  case CoreFuncId::ConvEnumToValue: {
+    const TypeEntry::EnumOf* enumOf = nullptr;
+    uint32_t slot = 0;
+    if (!enumSymbolValueSlot(env, args, enumOf, slot)) {
+      return unsupported();
+    }
+    return enumOf->stringValued ? okEnumSymbolString(env, slot, out)
+                                : okNumber(enumSymbolNumber(env, slot), out);
   }
 
   // --- Transcendental math builtins (f32; NaN result passes through) ---
