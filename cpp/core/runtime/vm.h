@@ -87,8 +87,9 @@ struct RunResult {
  * Brain-wide host surface the dispatch loop runs against: the execution
  * context, the host-action binding table, and the optional passive observer.
  * Every pointer is non-owning. With a null `context`, the opcodes that need
- * runtime state (`LOAD_VAR_SLOT`, `STORE_VAR_SLOT`, `HOST_ACTION_CALL`)
- * fault `ErrorCode::HostError`.
+ * runtime state (`LOAD_VAR_SLOT`, `STORE_VAR_SLOT`, `HOST_ACTION_CALL`, a
+ * `HOST_CALL` of a target function, a native struct field read) fault
+ * `ErrorCode::HostError`.
  */
 struct RuntimeSurface {
   /** Runtime state the surface-dependent opcodes read and write. */

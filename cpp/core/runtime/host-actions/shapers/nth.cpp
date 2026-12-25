@@ -58,10 +58,9 @@ Value execNth(void* hostData, ExecutionContext& ctx, Span<const Value> args) {
       kSignalSlot < args.size() && args[kSignalSlot].isBoolean() && args[kSignalSlot].asBoolean();
   if (!ctx.hasCallSiteState()) {
     Value created;
-    if (!createNthState(env, created)) {
+    if (!createNthState(env, created) || !ctx.setCallSiteState(created)) {
       return kFalseValue;
     }
-    ctx.setCallSiteState(created);
   }
   ListObject* state = env.heap->list(ctx.callSiteState());
   const bool rises = bit && !env.heap->listGet(state, kPreviousIndex).asBoolean();

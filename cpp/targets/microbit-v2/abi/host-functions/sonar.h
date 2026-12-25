@@ -50,7 +50,8 @@ inline int sonarIntArg(Span<const Value> args, uint32_t slot)
  * {@link DevicePorts}. Mirrors the `Sonar.distance` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execSonarDistance(void *hostData, Span<const Value> args, Value &result)
+inline Status execSonarDistance(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                Value &result)
 {
     SonarPort *port = detail::sonarReceiver(hostData, args);
     const int trig = detail::sonarIntArg(args, 1);

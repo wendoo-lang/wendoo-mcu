@@ -236,7 +236,10 @@ public:
     return h;
   }
 
-  /** Frees `id`'s remaining waiter nodes and its handle slot. */
+  /**
+   * Frees `id`'s remaining waiter nodes and its handle slot, taking a settled
+   * handle out of the completed queue.
+   */
   void deleteHandle(uint32_t id) {
     Handle* h = findHandle(id);
     if (h == nullptr) {
@@ -247,6 +250,7 @@ public:
       waiters_.free(cur);
       cur = next;
     }
+    unlinkCompleted(h);
     if (h->capped) {
       cappedCount_--;
     }
@@ -305,6 +309,26 @@ private:
       completedHead_ = h;
     }
     completedTail_ = h;
+  }
+
+  // Removes `h` from the completed queue; a no-op when it is not queued.
+  void unlinkCompleted(Handle* h) {
+    Handle* prev = nullptr;
+    for (Handle* cur = completedHead_; cur != nullptr; prev = cur, cur = cur->nextCompleted) {
+      if (cur != h) {
+        continue;
+      }
+      if (prev != nullptr) {
+        prev->nextCompleted = h->nextCompleted;
+      } else {
+        completedHead_ = h->nextCompleted;
+      }
+      if (completedTail_ == h) {
+        completedTail_ = prev;
+      }
+      h->nextCompleted = nullptr;
+      return;
+    }
   }
 
   Pool<Handle> handles_;

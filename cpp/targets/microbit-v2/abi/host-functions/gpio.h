@@ -48,7 +48,8 @@ inline int gpioIntArg(Span<const Value> args, uint32_t slot)
  * `hostData` is the bound {@link DevicePorts}. Mirrors the `GPIO.digitalRead`
  * host function in packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execGpioDigitalRead(void *hostData, Span<const Value> args, Value &result)
+inline Status execGpioDigitalRead(void *hostData, ExecutionContext & /*ctx*/,
+                                  Span<const Value> args, Value &result)
 {
     GPIOPort *port = detail::gpioReceiver(hostData, args);
     const int pin = detail::gpioIntArg(args, 1);
@@ -64,7 +65,8 @@ inline Status execGpioDigitalRead(void *hostData, Span<const Value> args, Value 
  * the bound {@link DevicePorts}. Mirrors the `GPIO.digitalWrite` host function
  * in packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execGpioDigitalWrite(void *hostData, Span<const Value> args, Value &result)
+inline Status execGpioDigitalWrite(void *hostData, ExecutionContext & /*ctx*/,
+                                   Span<const Value> args, Value &result)
 {
     GPIOPort *port = detail::gpioReceiver(hostData, args);
     const int pin = detail::gpioIntArg(args, 1);
@@ -81,7 +83,8 @@ inline Status execGpioDigitalWrite(void *hostData, Span<const Value> args, Value
  * {@link DevicePorts}. Mirrors the `GPIO.setPull` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execGpioSetPull(void *hostData, Span<const Value> args, Value &result)
+inline Status execGpioSetPull(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                              Value &result)
 {
     GPIOPort *port = detail::gpioReceiver(hostData, args);
     const int pin = detail::gpioIntArg(args, 1);
@@ -98,7 +101,8 @@ inline Status execGpioSetPull(void *hostData, Span<const Value> args, Value &res
  * {@link DevicePorts}. Mirrors the `GPIO.servoWrite` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execGpioServoWrite(void *hostData, Span<const Value> args, Value &result)
+inline Status execGpioServoWrite(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                 Value &result)
 {
     GPIOPort *port = detail::gpioReceiver(hostData, args);
     const int pin = detail::gpioIntArg(args, 1);
@@ -114,7 +118,8 @@ inline Status execGpioServoWrite(void *hostData, Span<const Value> args, Value &
  * `hostData` is the bound {@link DevicePorts}. Mirrors the `GPIO.analogRead`
  * host function in packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execGpioAnalogRead(void *hostData, Span<const Value> args, Value &result)
+inline Status execGpioAnalogRead(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                 Value &result)
 {
     GPIOPort *port = detail::gpioReceiver(hostData, args);
     const int pin = detail::gpioIntArg(args, 1);

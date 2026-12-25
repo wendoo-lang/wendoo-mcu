@@ -8,6 +8,7 @@ add_executable(wendoo-tests
   buffer-value.test.cpp
   byte-cursor.test.cpp
   bytecode.test.cpp
+  call-sites.test.cpp
   conformance.test.cpp
   conformance-corpus.test.cpp
   context-field.test.cpp

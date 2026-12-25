@@ -46,7 +46,8 @@ struct MicroBitV2I2CReadEnv
  * {@link MicroBitV2I2CReadEnv}. Mirrors the `I2C.readBuffer` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execI2CReadBuffer(void *hostData, Span<const Value> args, Value &result)
+inline Status execI2CReadBuffer(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                Value &result)
 {
     MicroBitV2I2CReadEnv &env = *static_cast<MicroBitV2I2CReadEnv *>(hostData);
     if (args.empty() || !detail::isReceiver(args[0], MicroBitV2TypeAtomId::I2C))

@@ -52,6 +52,9 @@ void FiberScheduler::enumerateRoots(GcMarker& marker) {
     for (size_t i = 0; i < ctx.callSiteSlots.size(); i++) {
       marker.mark(ctx.callSiteSlots[i]);
     }
+    if (ctx.callSiteRecords != nullptr) {
+      ctx.callSiteRecords->enumerateValues(marker);
+    }
     // The rule-variable store is one root: marking the outer map traces every
     // per-rule inner map and the values they hold.
     marker.mark(ctx.ruleVarStores);
@@ -257,6 +260,15 @@ void FiberScheduler::cancelChildRuleFibers() {
   });
 }
 
+void FiberScheduler::cancelActionBodyFibers() {
+  records_.forEachLive([&](FiberRecord& record) {
+    if (record.exec.asyncResultHandleId != kNoHandleId &&
+        (record.state == FiberState::Runnable || record.state == FiberState::Waiting)) {
+      cancelRecord(record);
+    }
+  });
+}
+
 Status FiberScheduler::runActionHook(uint32_t funcId, uint32_t actionId, uint32_t callSiteId) {
   ErrorCode err = ErrorCode::StackOverflow;
   FiberRecord* record = allocFiber(funcId, true, {}, err);
@@ -268,8 +280,17 @@ Status FiberScheduler::runActionHook(uint32_t funcId, uint32_t actionId, uint32_
   record->exec.frames[0].hasActionBinding = true;
   record->exec.frames[0].actionBinding = ActionFrameBinding{actionId, callSiteId, false};
 
+  // The hook's slice binds its own call site and rule; the context keeps the
+  // ones it had.
+  ExecutionContext* ctx = surface_.context;
+  const uint32_t priorCallSiteId = ctx != nullptr ? ctx->currentCallSiteId : kNoCallSiteId;
+  const uint32_t priorRuleFuncId = ctx != nullptr ? ctx->currentRuleFuncId : kNoFuncId;
   record->exec.budget = caps_.hookBudget;
   const RunResult result = runExecution(record->exec, program_, surface_);
+  if (ctx != nullptr) {
+    ctx->currentCallSiteId = priorCallSiteId;
+    ctx->currentRuleFuncId = priorRuleFuncId;
+  }
 
   Status status = Status::ok();
   switch (result.status) {

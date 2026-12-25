@@ -17,7 +17,8 @@ namespace wendoo
  * Mirrors the `MicroBitDisplay.clear` body in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execDisplayClear(void *hostData, Span<const Value> args, Value &result)
+inline Status execDisplayClear(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                               Value &result)
 {
     DevicePorts &ports = *static_cast<DevicePorts *>(hostData);
     if (!args.empty() && detail::isReceiver(args[0], MicroBitV2TypeAtomId::MicroBitDisplay))

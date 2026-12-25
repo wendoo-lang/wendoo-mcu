@@ -411,7 +411,8 @@ TEST_CASE("AWAIT on an already-resolved handle resumes inline in the same slice"
   CHECK(fx.ctx.variables[0].asNumber() == 7.0f);
 }
 
-TEST_CASE("HOST_CALL_ASYNC binds the call site and rule for its body and clears them after") {
+TEST_CASE(
+    "HOST_CALL_ASYNC binds the call site and rule for its body and rebinds the fiber's own after") {
   constexpr uint32_t kProbeFnId = 1502;
   constexpr uint32_t kCallSiteId = 7;
   ProgramBuilder b;
@@ -426,7 +427,7 @@ TEST_CASE("HOST_CALL_ASYNC binds the call site and rule for its body and clears 
   HandleTable handles(handleArena, 2);
   CallSiteProbe probe;
   const TargetHostFuncBinding hostFns[1] = {{kProbeFnId, nullptr, &probe, &execAsyncProbeCallSite}};
-  // Seeded off the no-binding sentinels so the post-call clear is observable.
+  // Seeded off the fiber's own bindings so the rebind is observable.
   ExecutionContext ctx;
   ctx.currentCallSiteId = 99;
   ctx.currentRuleFuncId = 99;
@@ -438,6 +439,8 @@ TEST_CASE("HOST_CALL_ASYNC binds the call site and rule for its body and clears 
     Machine machine;
     const RunResult result = runProgram(machine, image, {}, 10, surface);
     REQUIRE(result.status == RunStatus::Done);
+    // The rule returned, so no frame is left to bind from.
+    CHECK(ctx.currentRuleFuncId == wendoo::kNoFuncId);
   }
   SUBCASE("a failing body") {
     probe.result = Status::fail(ErrorCode::HostError);
@@ -445,15 +448,16 @@ TEST_CASE("HOST_CALL_ASYNC binds the call site and rule for its body and clears 
     const RunResult result = runProgram(machine, image, {}, 10, surface);
     REQUIRE(result.status == RunStatus::Fault);
     CHECK(result.error == ErrorCode::HostError);
+    CHECK(ctx.currentRuleFuncId == 0);
   }
 
   CHECK(probe.seenCallSiteId == kCallSiteId);
   CHECK(probe.seenRuleFuncId == 0);
   CHECK(ctx.currentCallSiteId == wendoo::kNoCallSiteId);
-  CHECK(ctx.currentRuleFuncId == wendoo::kNoFuncId);
 }
 
-TEST_CASE("HOST_ACTION_CALL_ASYNC leaves the context unbound when its handle cannot be allocated") {
+TEST_CASE(
+    "HOST_ACTION_CALL_ASYNC leaves its call site unbound when its handle cannot be allocated") {
   ProgramBuilder b;
   b.beginFunction().instr(Op::HOST_ACTION_CALL_ASYNC, kAsyncActionId, 0, 0).instr(Op::RET);
   b.ruleFunc(0);
@@ -473,9 +477,6 @@ TEST_CASE("HOST_ACTION_CALL_ASYNC leaves the context unbound when its handle can
   RegionArena ctxArena(Span<uint8_t>(ctxBytes.data(), ctxBytes.size()));
   ExecutionContext ctx;
   REQUIRE(ctx.bindSlots(ctxArena, 0, 1));
-  // Seeded off the no-binding sentinels so any bind is observable.
-  ctx.currentCallSiteId = 99;
-  ctx.currentRuleFuncId = 99;
   RuntimeSurface surface{&ctx, {actions, 1}, nullptr};
   surface.handles = &handles;
 
@@ -484,8 +485,9 @@ TEST_CASE("HOST_ACTION_CALL_ASYNC leaves the context unbound when its handle can
   REQUIRE(result.status == RunStatus::Fault);
   CHECK(result.error == ErrorCode::StackOverflow);
   CHECK(probe.seenCallSiteId == wendoo::kNoCallSiteId);
-  CHECK(ctx.currentCallSiteId == 99);
-  CHECK(ctx.currentRuleFuncId == 99);
+  // The context holds what the start of the slice bound.
+  CHECK(ctx.currentCallSiteId == wendoo::kNoCallSiteId);
+  CHECK(ctx.currentRuleFuncId == 0);
 }
 
 TEST_CASE("AWAIT inside a sync action frame faults ScriptError") {

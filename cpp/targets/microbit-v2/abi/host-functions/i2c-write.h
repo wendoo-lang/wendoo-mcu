@@ -48,7 +48,8 @@ struct MicroBitV2I2CWriteEnv
  * `I2C.writeBuffer` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execI2CWriteBuffer(void *hostData, Span<const Value> args, Value &result)
+inline Status execI2CWriteBuffer(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                 Value &result)
 {
     MicroBitV2I2CWriteEnv &env = *static_cast<MicroBitV2I2CWriteEnv *>(hostData);
     if (args.empty() || !detail::isReceiver(args[0], MicroBitV2TypeAtomId::I2C))

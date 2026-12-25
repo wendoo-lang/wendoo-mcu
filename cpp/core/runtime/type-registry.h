@@ -9,8 +9,14 @@
 
 namespace wendoo {
 
-/** Reads a native struct field by id, returning the field value. */
-using NativeStructFieldGetter = Value (*)(const Value& source, uint32_t fieldId);
+struct ExecutionContext;
+
+/**
+ * Reads a native struct field by id, returning the field value. `ctx` is the
+ * brain execution context the read runs on.
+ */
+using NativeStructFieldGetter = Value (*)(const ExecutionContext& ctx, const Value& source,
+                                          uint32_t fieldId);
 
 /**
  * Writes a native struct field by id. Returns false to reject the write (e.g. a

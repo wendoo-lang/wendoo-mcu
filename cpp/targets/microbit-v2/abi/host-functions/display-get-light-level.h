@@ -37,7 +37,8 @@ inline PixelDisplayPort *lightLevelReceiver(void *hostData, Span<const Value> ar
  * {@link DevicePorts}. Mirrors the `MicroBitDisplay.getLightLevel` body in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execDisplayGetLightLevel(void *hostData, Span<const Value> args, Value &result)
+inline Status execDisplayGetLightLevel(void *hostData, ExecutionContext & /*ctx*/,
+                                       Span<const Value> args, Value &result)
 {
     PixelDisplayPort *port = detail::lightLevelReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getLightLevel()) : 0);

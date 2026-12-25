@@ -4,7 +4,10 @@
 #include <cstdint>
 
 #include "core/platform/span.h"
+#include "core/runtime/context-field.h"
 #include "core/runtime/core-type-atom-id.h"
+#include "core/runtime/execution-context.h"
+#include "core/runtime/mc-number.h"
 #include "core/runtime/type-registry.h"
 #include "core/runtime/value.h"
 #include "targets/microbit-v2/abi/microbit-field.h"
@@ -28,19 +31,29 @@ namespace wendoo
 inline constexpr uint32_t kNativeStructSingleton = 0;
 
 /**
- * Field getter of the device-extended `Context` struct. Resolves the `microbit`
- * field to the singleton `MicroBit` device struct; any other field reads nil
- * (the core context fields are not surfaced through this getter). Mirrors the
- * Context field getter installed by the microbit-v2 module.
+ * Field getter of the device-extended `Context` struct. Reads `time`, `dt` and
+ * `tick` off `ctx` as numbers and resolves the `microbit` field to the singleton
+ * `MicroBit` device struct; any other field reads nil. Mirrors the core field
+ * getter in external/wendoo-lang/packages/core/src/runtime/context-types.ts and
+ * the extension the microbit-v2 module installs.
  */
-inline Value microBitContextFieldGetter(const Value & /*source*/, uint32_t fieldId)
+inline Value microBitContextFieldGetter(const ExecutionContext &ctx, const Value & /*source*/,
+                                        uint32_t fieldId)
 {
-    if (fieldId == CONTEXT_MICROBIT_FIELD_ID)
+    switch (fieldId)
     {
+    case static_cast<uint32_t>(ContextField::Time):
+        return Value::number(ctx.time);
+    case static_cast<uint32_t>(ContextField::Dt):
+        return Value::number(ctx.dt);
+    case static_cast<uint32_t>(ContextField::Tick):
+        return Value::number(static_cast<mc_number_t>(ctx.currentTick));
+    case CONTEXT_MICROBIT_FIELD_ID:
         return Value::structValue(static_cast<uint32_t>(MicroBitV2TypeAtomId::MicroBit),
                                   kNativeStructSingleton);
+    default:
+        return kNilValue;
     }
-    return kNilValue;
 }
 
 /**
@@ -54,7 +67,8 @@ inline Value microBitContextFieldGetter(const Value & /*source*/, uint32_t field
  * field reads nil. Mirrors the MicroBit field getter installed by the
  * microbit-v2 module.
  */
-inline Value microBitFieldGetter(const Value & /*source*/, uint32_t fieldId)
+inline Value microBitFieldGetter(const ExecutionContext & /*ctx*/, const Value & /*source*/,
+                                 uint32_t fieldId)
 {
     switch (static_cast<MicroBitField>(fieldId))
     {

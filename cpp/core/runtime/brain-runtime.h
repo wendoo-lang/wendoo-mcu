@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "core/runtime/call-site-records.h"
 #include "core/runtime/fiber-scheduler.h"
 #include "core/runtime/mc-number.h"
 #include "core/runtime/program.h"
@@ -61,8 +62,8 @@ public:
   /**
    * Ends execution: runs the current page's deactivation hooks in call-site
    * order -- each host page-exited hook or bytecode deactivation hook bound to
-   * its call site -- cancels the page's rule fibers, and then drops every
-   * pending async handle. No page is active afterwards, so {@link think} does
+   * its call site -- cancels the page's rule fibers and action-body fibers, and
+   * then drops every pending async handle. No page is active afterwards, so {@link think} does
    * nothing. Repeating the call runs the same deactivation hooks again, as
    * `shutdown` in
    * external/wendoo-lang/packages/core/src/runtime/brain-runtime.ts does. Call
@@ -75,9 +76,9 @@ public:
   /**
    * Requests a switch to page `pageIndex` at the next {@link think}, which
    * deactivates the current page (running its actions' deactivation hooks and
-   * cancelling its rule fibers) and activates the requested one. Cancels the
-   * current page's rule fibers immediately; the rest of the in-flight round does
-   * not run them. Requesting the current page restarts it (see
+   * cancelling its fibers) and activates the requested one. Cancels the current
+   * page's rule fibers, and the async action bodies they dispatched, immediately;
+   * the rest of the in-flight round does not run them. Requesting the current page restarts it (see
    * {@link requestPageRestart}); an index that names no page, being out of
    * range or not a whole number, is a no-op. Mirrors `requestPageChange` in
    * external/wendoo-lang/packages/core/src/runtime/brain-runtime.ts.
@@ -86,9 +87,9 @@ public:
 
   /**
    * Requests that the current page restart at the next {@link think}: cancels
-   * its rule fibers so {@link think} respawns them from their entry, without
-   * re-running the page's activation hooks or resetting per-callsite state.
-   * Mirrors `requestPageRestart` in
+   * its rule fibers, and the async action bodies they dispatched, so
+   * {@link think} respawns the rules from their entry, without re-running the page's activation
+   * hooks or resetting per-callsite state. Mirrors `requestPageRestart` in
    * external/wendoo-lang/packages/core/src/runtime/brain-runtime.ts.
    */
   void requestPageRestart();
@@ -137,6 +138,8 @@ private:
   const ProgramImage& program_;
   FiberScheduler& scheduler_;
   RuntimeSurface surface_;
+  /** State of the call sites past the context's dense tables, emptied at startup. */
+  CallSiteRecords callSiteRecords_;
   /** Per-root-rule tracking for the active page. Allocated once for the brain's
    * lifetime in startup and reused on every activation; its capacity covers the
    * page with the most root rules. {@link ruleFiberCount_} is the active page's

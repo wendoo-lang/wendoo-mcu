@@ -377,7 +377,10 @@ namespace {
 bool gHookedObjectExists = true;
 
 /** Field getter shared by the hooked and hookless test types: every field reads 7. */
-Value sevenTypeGetter(const Value& /*source*/, uint32_t /*fieldId*/) { return Value::number(7.0f); }
+Value sevenTypeGetter(const wendoo::ExecutionContext&, const Value& /*source*/,
+                      uint32_t /*fieldId*/) {
+  return Value::number(7.0f);
+}
 
 /** Existence hook of the hooked test type: reports {@link gHookedObjectExists}. */
 bool hookedTypeExists(const Value& /*source*/) { return gHookedObjectExists; }
@@ -1303,7 +1306,8 @@ Value execErrAction(void*, wendoo::ExecutionContext&, Span<const Value>) {
 
 } // namespace
 
-TEST_CASE("HOST_ACTION_CALL clears the bound call site and rule when its body returns err") {
+TEST_CASE(
+    "HOST_ACTION_CALL rebinds the running fiber's call site and rule when its body returns err") {
   ProgramBuilder b;
   b.beginFunction().instr(Op::HOST_ACTION_CALL, 7, 0, 5).instr(Op::RET);
   b.ruleFunc(0);
@@ -1315,7 +1319,7 @@ TEST_CASE("HOST_ACTION_CALL clears the bound call site and rule when its body re
   wendoo::RegionArena ctxArena(Span<uint8_t>(ctxStorage.data(), ctxStorage.size()));
   wendoo::ExecutionContext ctx;
   REQUIRE(ctx.bindSlots(ctxArena, 0, 6));
-  // Seeded off the no-binding sentinels so the post-call clear is observable.
+  // Seeded off the fiber's own bindings so the rebind is observable.
   ctx.currentCallSiteId = 99;
   ctx.currentRuleFuncId = 99;
   wendoo::RuntimeSurface surface;
@@ -1327,7 +1331,7 @@ TEST_CASE("HOST_ACTION_CALL clears the bound call site and rule when its body re
   REQUIRE(result.status == RunStatus::Fault);
   CHECK(result.error == ErrorCode::HostError);
   CHECK(ctx.currentCallSiteId == wendoo::kNoCallSiteId);
-  CHECK(ctx.currentRuleFuncId == wendoo::kNoFuncId);
+  CHECK(ctx.currentRuleFuncId == 0);
 }
 
 TEST_CASE("HOST_ACTION_CALL with a registered action but no context faults HostError") {
@@ -1397,7 +1401,10 @@ struct HeapHarness {
 };
 
 /** Field getter of the rejecting native struct type: every field reads nil. */
-Value rejectingTypeGetter(const Value& /*source*/, uint32_t /*fieldId*/) { return kNilValue; }
+Value rejectingTypeGetter(const wendoo::ExecutionContext&, const Value& /*source*/,
+                          uint32_t /*fieldId*/) {
+  return kNilValue;
+}
 
 /** Field setter of the rejecting native struct type: every write is refused. */
 bool rejectingTypeSetter(const Value& /*source*/, uint32_t /*fieldId*/, const Value& /*value*/) {
@@ -1645,7 +1652,7 @@ constexpr std::array<wendoo::RegisteredStructSlotCount, 1> kHostSlotCounts{
 /** Field values of the one host object behind every native value. */
 std::array<float, 2> gHostObject{};
 
-Value hostObjectGetter(const Value& /*source*/, uint32_t fieldId) {
+Value hostObjectGetter(const wendoo::ExecutionContext&, const Value& /*source*/, uint32_t fieldId) {
   return Value::number(gHostObject[fieldId]);
 }
 
@@ -1666,6 +1673,7 @@ struct HostTypeHarness {
     heap.setTypes(&types);
     surface.heap = &heap;
     surface.types = &types;
+    surface.context = &ctx;
     gHostObject = {3.0f, 4.0f};
   }
 
@@ -1673,6 +1681,7 @@ struct HostTypeHarness {
   RegionArena arena{Span<uint8_t>(storage.data(), storage.size())};
   wendoo::ManagedHeap heap;
   wendoo::TypeRegistry types;
+  wendoo::ExecutionContext ctx;
   wendoo::RuntimeSurface surface;
 };
 

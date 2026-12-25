@@ -216,14 +216,16 @@ pre-sized. The region is a forward-only bump allocator with two clients:
 
 - **Program-lifetime data** is bump-allocated once and never individually freed:
   the decoded program image (the Phase 2 reader) and the program-sized context
-  slot tables (brain variables and per-callsite state, bound at brain startup).
+  slot tables (brain variables and the state of the call sites the pages list,
+  bound at brain startup).
 - **Individually-managed objects** go through `core/runtime/pool.h` - one
   `Pool<T>` template, shared by every typed pool. A `Pool<T>` carves a `T` slot
   from the region on first use, recycles it through a free list on release, and
   chains its slots so the live set is iterable (the basis for scheduler scans
   now and mark-sweep collection later). The scheduler holds `Pool<FiberRecord>`
   and `Pool<FiberWorkspace>`; the heap's value-container pools (Phase 6a) are
-  further instances of the same template.
+  further instances of the same template. So is the pool of call-site records:
+  a call inside an action body takes one only once it writes state.
 
 A dormant fiber slot or unused variable costs zero region bytes, fibers free in
 any order (no stack-discipline retention), and the region's size is the one

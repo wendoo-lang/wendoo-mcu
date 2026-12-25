@@ -7,9 +7,29 @@
 
 namespace wendoo {
 
+namespace {
+
+/**
+ * Runs the page-lifecycle hook `hook` of `action` with `callSiteId` bound and no
+ * rule in scope, leaving both bindings as it found them.
+ */
+void runHostHook(const HostActionBinding& action, HostActionPageHook hook, ExecutionContext& ctx,
+                 uint32_t callSiteId) {
+  const uint32_t priorCallSiteId = ctx.currentCallSiteId;
+  const uint32_t priorRuleFuncId = ctx.currentRuleFuncId;
+  ctx.currentCallSiteId = callSiteId;
+  ctx.currentRuleFuncId = kNoFuncId;
+  hook(action.hostData, ctx);
+  ctx.currentCallSiteId = priorCallSiteId;
+  ctx.currentRuleFuncId = priorRuleFuncId;
+}
+
+} // namespace
+
 BrainRuntime::BrainRuntime(const ProgramImage& program, FiberScheduler& scheduler,
                            const RuntimeSurface& surface)
-    : program_(program), scheduler_(scheduler), surface_(surface) {}
+    : program_(program), scheduler_(scheduler), surface_(surface),
+      callSiteRecords_(scheduler.arena()) {}
 
 Status BrainRuntime::startup() {
   if (surface_.context == nullptr) {
@@ -26,7 +46,12 @@ Status BrainRuntime::startup() {
     }
   }
   uint32_t callSiteSlotStride = 0;
+  uint32_t programCallSiteCount = 0;
   for (const Instr& ins : program_.instructions) {
+    if (isCallInstruction(ins.op) && ins.c >= programCallSiteCount) {
+      // Saturates rather than wrapping to 0 past the largest operand.
+      programCallSiteCount = ins.c == kNoCallSiteId ? ins.c : ins.c + 1;
+    }
     if (ins.op == Op::LOAD_CALLSITE_VAR || ins.op == Op::STORE_CALLSITE_VAR) {
       if (ins.a + 1 > callSiteSlotStride) {
         callSiteSlotStride = ins.a + 1;
@@ -51,6 +76,9 @@ Status BrainRuntime::startup() {
                                    program_.variableInitValues, program_.constValues)) {
     return Status::fail(ErrorCode::HostError);
   }
+  callSiteRecords_.reset(callSiteSlotStride);
+  surface_.context->callSiteRecords = &callSiteRecords_;
+  surface_.context->programCallSiteCount = programCallSiteCount;
   // A slot whose starting value is a struct constant takes a fresh managed
   // struct of its own, so no two slots, and no two startups over this image,
   // share a struct cell. Each materialized seed is a root through the bound
@@ -129,14 +157,10 @@ Status BrainRuntime::activatePage(uint32_t pageIndex) {
       // activation of this call site) and its per-activation entered hook, in
       // that order, each with the call site bound.
       if (action->onInitialized != nullptr && ctx.ensureCallSite(site.callSiteId)) {
-        ctx.currentCallSiteId = site.callSiteId;
-        action->onInitialized(action->hostData, ctx);
-        ctx.currentCallSiteId = kNoCallSiteId;
+        runHostHook(*action, action->onInitialized, ctx, site.callSiteId);
       }
       if (action->onPageEntered != nullptr) {
-        ctx.currentCallSiteId = site.callSiteId;
-        action->onPageEntered(action->hostData, ctx);
-        ctx.currentCallSiteId = kNoCallSiteId;
+        runHostHook(*action, action->onPageEntered, ctx, site.callSiteId);
       }
       continue;
     }
@@ -166,6 +190,9 @@ Status BrainRuntime::activatePage(uint32_t pageIndex) {
     }
   }
 
+  ctx.currentCallSiteId = kNoCallSiteId;
+  ctx.currentRuleFuncId = kNoFuncId;
+
   ruleFiberCount_ = 0;
   for (uint32_t i = 0; i < page.rootRuleFuncIdsCount; i++) {
     const uint32_t funcId = program_.rootRuleFuncIds[page.rootRuleFuncIdsOffset + i];
@@ -186,7 +213,7 @@ Status BrainRuntime::deactivateCurrentPage() {
 
   // Run each call site's deactivation hook in call-site order -- the host
   // page-exited hook or the bytecode deactivation hook -- then cancel the
-  // page's rule fibers.
+  // page's fibers.
   for (uint32_t i = 0; i < page.callSitesCount; i++) {
     const ActionCallSite& site = program_.callSites[page.callSitesOffset + i];
     if (site.binding == CallSiteBinding::Host) {
@@ -197,9 +224,7 @@ Status BrainRuntime::deactivateCurrentPage() {
       if (site.callSiteId >= ctx.callSiteStates.size()) {
         return Status::fail(ErrorCode::HostError);
       }
-      ctx.currentCallSiteId = site.callSiteId;
-      action->onPageExited(action->hostData, ctx);
-      ctx.currentCallSiteId = kNoCallSiteId;
+      runHostHook(*action, action->onPageExited, ctx, site.callSiteId);
       continue;
     }
     if (!program_.hasActions || site.boundId >= program_.actions.size()) {
@@ -219,6 +244,7 @@ Status BrainRuntime::deactivateCurrentPage() {
   cancelActiveFibers();
   ruleFiberCount_ = 0;
   ctx.currentCallSiteId = kNoCallSiteId;
+  ctx.currentRuleFuncId = kNoFuncId;
   return Status::ok();
 }
 
@@ -229,6 +255,9 @@ void BrainRuntime::cancelActiveFibers() {
   // Cascade: cancel every in-flight child-rule fiber spawned beneath the page's
   // roots, so a page switch or restart leaves no orphaned child fiber.
   scheduler_.cancelChildRuleFibers();
+  // Then the async action bodies those rules dispatched, whose pending result
+  // handles are cancelled with them.
+  scheduler_.cancelActionBodyFibers();
 }
 
 Status BrainRuntime::shutdown() {

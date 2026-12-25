@@ -259,6 +259,17 @@ inline constexpr OpOperandSchema kOperandSchema[] = {
 };
 
 /**
+ * Whether `op` is a call instruction, whose operand `c` is its call-site
+ * operand. Mirrors `isCallInstruction` in
+ * external/wendoo-lang/packages/core/src/runtime/bytecode.ts.
+ */
+constexpr bool isCallInstruction(Op op) {
+  return op == Op::HOST_CALL || op == Op::HOST_CALL_ASYNC || op == Op::ACTION_CALL ||
+         op == Op::ACTION_CALL_ASYNC || op == Op::HOST_ACTION_CALL ||
+         op == Op::HOST_ACTION_CALL_ASYNC;
+}
+
+/**
  * Return the operand-schema row for `op`, or nullptr when the value is not a
  * declared opcode.
  */

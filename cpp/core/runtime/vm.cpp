@@ -123,19 +123,26 @@ bool stringValueBytes(const Value& value, const ProgramImage& program, const Man
 }
 
 /**
- * Reads struct field `fieldId` of `source`: dispatches to the type's native
- * getter when one is registered, else reads the managed slab slot. Mirrors
+ * Reads struct field `fieldId` of `source` into `out`: dispatches to the type's
+ * native getter when one is registered, else reads the managed slab slot.
+ * Returns false when a native getter has no bound context to read. Mirrors
  * `readStructFieldById` in external/wendoo-lang/.../vm.ts. Requires a
  * non-null `surface.heap`.
  */
-Value readStructFieldById(const RuntimeSurface& surface, const Value& source, uint32_t fieldId) {
+bool readStructFieldById(const RuntimeSurface& surface, const Value& source, uint32_t fieldId,
+                         Value& out) {
   if (surface.types != nullptr) {
     const NativeStructFieldGetter getter = surface.types->nativeStructGetter(source.typeId());
     if (getter != nullptr) {
-      return getter(source, fieldId);
+      if (surface.context == nullptr) {
+        return false;
+      }
+      out = getter(*surface.context, source, fieldId);
+      return true;
     }
   }
-  return surface.heap->structGet(surface.heap->structOf(source), fieldId);
+  out = surface.heap->structGet(surface.heap->structOf(source), fieldId);
+  return true;
 }
 
 /**
@@ -335,6 +342,70 @@ uint32_t resolveFrameRuleFuncId(const ProgramImage& program, const Frame& frame)
 }
 
 /**
+ * The call site of a call instruction whose call-site operand is `c`, written to
+ * `out`: `c` when no frame of `state` runs an action body, else
+ * `S * (p + 1) + c`, where `p` is the call site of the innermost action body and
+ * `S` the program's call-site count. Returns false when the call site is not a
+ * valid 32-bit id, which the caller faults `StackOverflow`. Mirrors `callSiteOf`
+ * in external/wendoo-lang/packages/core/src/runtime/vm.ts.
+ */
+bool callSiteOf(const RuntimeSurface& surface, const ExecutionState& state, uint32_t c,
+                uint32_t& out) {
+  uint64_t callSiteId = c;
+  const ActionFrameBinding* binding = currentActionBinding(state);
+  if (binding != nullptr && surface.context != nullptr) {
+    callSiteId += static_cast<uint64_t>(surface.context->programCallSiteCount) *
+                  (static_cast<uint64_t>(binding->callSiteId) + 1);
+  }
+  if (callSiteId >= kNoCallSiteId) {
+    return false;
+  }
+  out = static_cast<uint32_t>(callSiteId);
+  return true;
+}
+
+/**
+ * Binds the context's call site and rule to the running fiber's frames: the
+ * call site of the innermost action body and the top frame's rule, or neither
+ * when no frame is live. A no-op without a context. Mirrors
+ * `syncExecutionContextFromTopFrame` in
+ * external/wendoo-lang/packages/core/src/runtime/vm.ts.
+ */
+void syncContextFromFrames(const RuntimeSurface& surface, const ProgramImage& program,
+                           const ExecutionState& state) {
+  if (surface.context == nullptr) {
+    return;
+  }
+  const ActionFrameBinding* binding = currentActionBinding(state);
+  surface.context->currentCallSiteId = binding != nullptr ? binding->callSiteId : kNoCallSiteId;
+  surface.context->currentRuleFuncId =
+      state.frameDepth > 0 ? resolveFrameRuleFuncId(program, state.frames[state.frameDepth - 1])
+                           : kNoFuncId;
+}
+
+/**
+ * Binds `ctx` for a host call made from `frame` at `callSiteId`, with no
+ * call-site state failure pending. Mirrors `bindExecutionContext` in
+ * external/wendoo-lang/packages/core/src/runtime/vm.ts.
+ */
+void bindHostCall(ExecutionContext& ctx, const ProgramImage& program, const Frame& frame,
+                  uint32_t callSiteId) {
+  ctx.currentCallSiteId = callSiteId;
+  ctx.currentRuleFuncId = resolveFrameRuleFuncId(program, frame);
+  ctx.callSiteFaulted = false;
+}
+
+/**
+ * Makes room to push one value once the topmost `argc` operands are popped.
+ * Returns false when the operand stack is at its cap or cannot grow. A grow can
+ * relocate the stack.
+ */
+bool ensureResultRoom(ExecutionState& state, uint32_t argc) {
+  const uint32_t needed = state.stackDepth - argc + 1;
+  return needed <= state.stackLimit && ensureStackCapacity(state, needed);
+}
+
+/**
  * The rule funcId a called function runs under: the callee's own rule binding
  * when it is itself a rule entry, else the calling frame's rule in scope. So a
  * rule that calls a plain helper forwards its rule, and a `ctx.rule` access
@@ -530,23 +601,17 @@ Status dispatchContextVariableFunc(CoreFuncId id, Span<const Value> args,
 }
 
 /**
- * Services `Context.getWhenResult`: binds the in-scope rule from `frame` (a sync
- * HOST_CALL dispatch does not otherwise set `ctx.currentRuleFuncId`, unlike
- * HOST_ACTION_CALL) and reads that rule's captured WHEN result through the
- * dedicated reserved-key accessor. The only host argument is the struct-method
+ * Services `Context.getWhenResult`: reads the bound rule's captured WHEN result
+ * through the dedicated reserved-key accessor. The only host argument is the struct-method
  * receiver at arg 0, which carries no data, so the caller's arg buffer is unused
  * here. Faults `HostError` without a context or heap. Mirrors the
  * `Context.getWhenResult` body in external/wendoo-lang/.../context-types.ts.
  */
-Status dispatchGetWhenResult(const RuntimeSurface& surface, const ProgramImage& program,
-                             const Frame& frame, Value& out) {
+Status dispatchGetWhenResult(const RuntimeSurface& surface, Value& out) {
   if (surface.context == nullptr || surface.heap == nullptr) {
     return Status::fail(ErrorCode::HostError);
   }
-  const uint32_t priorRuleFuncId = surface.context->currentRuleFuncId;
-  surface.context->currentRuleFuncId = resolveFrameRuleFuncId(program, frame);
   out = getWhenResult(*surface.context, *surface.heap);
-  surface.context->currentRuleFuncId = priorRuleFuncId;
   return Status::ok();
 }
 
@@ -833,6 +898,8 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     return RunResult::fault(ErrorCode::HostError, kNoFuncId, 0);
   }
 
+  syncContextFromFrames(surface, program, state);
+
   while (state.budget > 0) {
     if (state.cancelled) {
       // Cancelled mid-slice by a host body (page change or restart): stop at
@@ -855,6 +922,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (!throwError(state, state.injectedError, top.funcId, top.pc, escaped)) {
         return escaped;
       }
+      syncContextFromFrames(surface, program, state);
       continue;
     }
 
@@ -999,6 +1067,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         state.stackDepth = returning.base;
       }
       state.localsDepth = returning.localsOffset;
+      syncContextFromFrames(surface, program, state);
       // A dispatched sync action frame always has a caller below it; a hook
       // frame and an async action's child frame are their fiber's entry frame,
       // and neither is a dispatch hand-back. The popped frame's locals are
@@ -1136,11 +1205,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (binding == nullptr) {
         return fault(ErrorCode::ScriptError);
       }
-      ExecutionContext& ctx = *surface.context;
-      if (binding->callSiteId >= ctx.callSiteAllocated.size()) {
-        return fault(ErrorCode::HostError);
-      }
-      if (!pushValue(state, ctx.callSiteSlot(binding->callSiteId, ins.a))) {
+      if (!pushValue(state, surface.context->callSiteSlot(binding->callSiteId, ins.a))) {
         return fault(ErrorCode::StackOverflow);
       }
       frame.pc++;
@@ -1158,9 +1223,6 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         return fault(ErrorCode::ScriptError);
       }
       ExecutionContext& ctx = *surface.context;
-      if (binding->callSiteId >= ctx.callSiteAllocated.size()) {
-        return fault(ErrorCode::HostError);
-      }
       if (ins.a >= ctx.callSiteSlotStride) {
         return fault(ErrorCode::ScriptError);
       }
@@ -1168,21 +1230,31 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (!popValue(state, value)) {
         return fault(ErrorCode::StackUnderflow);
       }
-      ctx.setCallSiteSlot(binding->callSiteId, ins.a, value);
+      if (!ctx.setCallSiteSlot(binding->callSiteId, ins.a, value)) {
+        ErrorCode err = ErrorCode::StackOverflow;
+        ctx.takeCallSiteFault(err);
+        return fault(err);
+      }
       frame.pc++;
       break;
     }
 
     case Op::HOST_CALL: {
-      // Operand layout: a = funcId, b = argc, c = callSiteId. The core bodies
-      // take no execution context, so the call-site operand is unused. Core ids
+      // Operand layout: a = funcId, b = argc, c = call-site operand. Core ids
       // dispatch by id; target ids (>= TARGET_FUNC_ID_BASE) dispatch through the
       // registered target host-function table and fault as unregistered when no
-      // binding holds the id.
+      // binding holds the id with a sync body. A target body needs a context.
       const uint32_t fnId = ins.a;
       const uint32_t argc = ins.b;
       if (argc > state.stackDepth) {
         return fault(ErrorCode::StackUnderflow);
+      }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
+      }
+      if (surface.context != nullptr) {
+        bindHostCall(*surface.context, program, frame, callSiteId);
       }
       const Span<const Value> args(state.stack + (state.stackDepth - argc), argc);
       Value result;
@@ -1192,7 +1264,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         if (isContextVariableFunc(coreId)) {
           status = dispatchContextVariableFunc(coreId, args, program, surface, frame, result);
         } else if (coreId == CoreFuncId::ContextGetWhenResult) {
-          status = dispatchGetWhenResult(surface, program, frame, result);
+          status = dispatchGetWhenResult(surface, result);
         } else if (coreId == CoreFuncId::ContextSetWhenResult) {
           status = dispatchSetWhenResult(args, surface, program, frame, result);
         } else {
@@ -1201,9 +1273,16 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         }
       } else {
         const TargetHostFuncBinding* binding = findTargetHostFuncById(surface.hostFunctions, fnId);
-        if (binding != nullptr) {
-          status = binding->exec(binding->hostData, args, result);
+        if (binding != nullptr && binding->exec != nullptr) {
+          status = surface.context != nullptr
+                       ? binding->exec(binding->hostData, *surface.context, args, result)
+                       : Status::fail(ErrorCode::HostError);
         }
+      }
+      syncContextFromFrames(surface, program, state);
+      ErrorCode callSiteError = ErrorCode::ScriptError;
+      if (surface.context != nullptr && surface.context->takeCallSiteFault(callSiteError)) {
+        return fault(callSiteError);
       }
       if (!status.isOk()) {
         return fault(status.error());
@@ -1227,23 +1306,29 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         // body), mirroring the TS resolveHostAction fault.
         return fault(ErrorCode::ScriptError);
       }
-      if (surface.context == nullptr || ins.c >= surface.context->callSiteStates.size()) {
+      if (surface.context == nullptr) {
         return fault(ErrorCode::HostError);
       }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
+      }
       ExecutionContext& ctx = *surface.context;
-      ctx.currentCallSiteId = ins.c;
-      ctx.currentRuleFuncId = resolveFrameRuleFuncId(program, frame);
+      bindHostCall(ctx, program, frame, callSiteId);
       const Span<const Value> args(state.stack + (state.stackDepth - argc), argc);
       const Value result = action->execSync(action->hostData, ctx, args);
-      ctx.currentCallSiteId = kNoCallSiteId;
-      ctx.currentRuleFuncId = kNoFuncId;
+      syncContextFromFrames(surface, program, state);
+      ErrorCode callSiteError = ErrorCode::ScriptError;
+      if (ctx.takeCallSiteFault(callSiteError)) {
+        return fault(callSiteError);
+      }
       if (result.isErr()) {
         // An err return is the sync body's fault channel: the call produces no
         // action-return observation and faults the fiber with the body's code.
         return fault(result.errorCode());
       }
       if (surface.observer != nullptr) {
-        surface.observer->onHostActionCall(ins.a, ins.c, args, result);
+        surface.observer->onHostActionCall(ins.a, callSiteId, args, result);
       }
       state.stackDepth -= argc;
       if (!pushValue(state, result)) {
@@ -1254,7 +1339,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::HOST_CALL_ASYNC: {
-      // a = funcId, b = argc, c = callSiteId. Allocates a pending handle, hands
+      // a = funcId, b = argc, c = call-site operand. Allocates a pending handle, hands
       // it to the async target host function, and pushes it. Mirrors
       // execHostCallAsync in vm.ts. Inside a sync action frame the dispatch
       // cannot suspend, so the await it sets up would be illegal: fault now.
@@ -1277,6 +1362,10 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (binding == nullptr || binding->execAsync == nullptr) {
         return fault(ErrorCode::ScriptError);
       }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
+      }
       // Backpressure on handle exhaustion: with no free handle, yield without
       // advancing the pc so the fiber re-enters the run queue and re-executes
       // this same dispatch next round. The check precedes every side effect (no
@@ -1290,6 +1379,11 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         return RunResult::yielded();
       }
       clearHandleBackpressure(state);
+      // The handle's stack slot is secured before the body runs, so a full stack
+      // faults with no body started and no handle left pending.
+      if (!ensureResultRoom(state, argc)) {
+        return fault(ErrorCode::StackOverflow);
+      }
       const uint32_t handleId = surface.handles->createPending();
       if (handleId == kNoHandleId) {
         return fault(ErrorCode::StackOverflow);
@@ -1299,15 +1393,14 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       // back the handle and faults.
       const Span<const Value> args(state.stack + (state.stackDepth - argc), argc);
       ExecutionContext& ctx = *surface.context;
-      ctx.currentCallSiteId = ins.c;
-      ctx.currentRuleFuncId = resolveFrameRuleFuncId(program, frame);
+      bindHostCall(ctx, program, frame, callSiteId);
       const Status status =
           binding->execAsync(binding->hostData, ctx, args, AsyncHandle{surface.handles, handleId});
-      ctx.currentCallSiteId = kNoCallSiteId;
-      ctx.currentRuleFuncId = kNoFuncId;
-      if (!status.isOk()) {
+      syncContextFromFrames(surface, program, state);
+      ErrorCode dispatchError = status.error();
+      if (ctx.takeCallSiteFault(dispatchError) || !status.isOk()) {
         surface.handles->deleteHandle(handleId);
-        return fault(status.error());
+        return fault(dispatchError);
       }
       state.stackDepth -= argc;
       if (!pushValue(state, Value::handle(handleId))) {
@@ -1318,7 +1411,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::HOST_ACTION_CALL_ASYNC: {
-      // a = actionId, b = argc, c = callSiteId. Allocates a pending handle, hands
+      // a = actionId, b = argc, c = call-site operand. Allocates a pending handle, hands
       // it to the async host action with its call site bound, and pushes it.
       // Mirrors execHostActionCallAsync in vm.ts.
       const ActionFrameBinding* suspendBinding = currentActionBinding(state);
@@ -1338,8 +1431,12 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         // resolveHostAction fault for a sync/missing async action.
         return fault(ErrorCode::ScriptError);
       }
-      if (surface.context == nullptr || ins.c >= surface.context->callSiteStates.size()) {
+      if (surface.context == nullptr) {
         return fault(ErrorCode::HostError);
+      }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
       }
       // Backpressure on handle exhaustion: with no free handle, yield without
       // advancing the pc so the fiber re-enters the run queue and re-executes
@@ -1356,24 +1453,28 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         return RunResult::yielded();
       }
       clearHandleBackpressure(state);
+      // The handle's stack slot is secured before the body runs, so a full stack
+      // faults with no body started and no handle left pending.
+      if (!ensureResultRoom(state, argc)) {
+        return fault(ErrorCode::StackOverflow);
+      }
       const uint32_t handleId = surface.handles->createPending(capped);
       if (handleId == kNoHandleId) {
         return fault(ErrorCode::StackOverflow);
       }
       ExecutionContext& ctx = *surface.context;
-      ctx.currentCallSiteId = ins.c;
-      ctx.currentRuleFuncId = resolveFrameRuleFuncId(program, frame);
+      bindHostCall(ctx, program, frame, callSiteId);
       const Span<const Value> args(state.stack + (state.stackDepth - argc), argc);
       const Status status =
           action->execAsync(action->hostData, ctx, args, AsyncHandle{surface.handles, handleId});
-      ctx.currentCallSiteId = kNoCallSiteId;
-      ctx.currentRuleFuncId = kNoFuncId;
-      if (!status.isOk()) {
+      syncContextFromFrames(surface, program, state);
+      ErrorCode dispatchError = status.error();
+      if (ctx.takeCallSiteFault(dispatchError) || !status.isOk()) {
         surface.handles->deleteHandle(handleId);
-        return fault(status.error());
+        return fault(dispatchError);
       }
       if (surface.observer != nullptr) {
-        surface.observer->onHostActionCallAsync(ins.a, ins.c, args);
+        surface.observer->onHostActionCallAsync(ins.a, callSiteId, args);
       }
       state.stackDepth -= argc;
       if (!pushValue(state, Value::handle(handleId))) {
@@ -1418,6 +1519,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         if (!throwError(state, h->error, frame.funcId, frame.pc, escaped)) {
           return escaped;
         }
+        syncContextFromFrames(surface, program, state);
         break;
       }
       // Pending: record where to resume (stack height is post-pop) and return
@@ -1918,17 +2020,20 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::ACTION_CALL: {
-      // Operand layout: a = action slot, b = argc, c = call-site id. Enter the
+      // Operand layout: a = action slot, b = argc, c = call-site operand. Enter the
       // action's entry function as a sync action frame; args lay out as locals
       // like a direct call, and the frame's action binding keys callsite state.
       const uint32_t actionSlot = ins.a;
       const uint32_t argc = ins.b;
-      const uint32_t callSiteId = ins.c;
       if (!program.hasActions || actionSlot >= program.actions.size()) {
         return fault(ErrorCode::ScriptError);
       }
       if (argc > state.stackDepth) {
         return fault(ErrorCode::StackUnderflow);
+      }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
       }
       const BytecodeAction& action = program.actions[actionSlot];
       // The action inherits the calling rule so a ctx.rule access inside its
@@ -1942,11 +2047,12 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         return fault(err);
       }
       state.frames[state.frameDepth - 1].ruleFuncId = inheritedRuleFuncId;
+      syncContextFromFrames(surface, program, state);
       break;
     }
 
     case Op::ACTION_CALL_ASYNC: {
-      // Operand layout: a = action slot, b = argc, c = call-site id. Spawns a
+      // Operand layout: a = action slot, b = argc, c = call-site operand. Spawns a
       // child fiber running the async bytecode action, allocates its result
       // handle, and pushes that handle for the following AWAIT. An
       // ACTION_CALL_ASYNC inside a sync action frame cannot suspend and faults.
@@ -1962,12 +2068,15 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       }
       const uint32_t actionSlot = ins.a;
       const uint32_t argc = ins.b;
-      const uint32_t callSiteId = ins.c;
       if (!program.hasActions || actionSlot >= program.actions.size()) {
         return fault(ErrorCode::ScriptError);
       }
       if (argc > state.stackDepth) {
         return fault(ErrorCode::StackUnderflow);
+      }
+      uint32_t callSiteId = 0;
+      if (!callSiteOf(surface, state, ins.c, callSiteId)) {
+        return fault(ErrorCode::StackOverflow);
       }
       // Backpressure on handle exhaustion: with no free handle, yield without
       // advancing the pc so the fiber re-enters the run queue and re-executes
@@ -2000,6 +2109,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (!pushValue(state, Value::handle(handleId))) {
         return fault(ErrorCode::StackOverflow);
       }
+      syncContextFromFrames(surface, program, state);
       frame.pc++;
       break;
     }
@@ -2246,8 +2356,9 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         uint32_t fieldId = 0;
         if (surface.types != nullptr &&
             stringValueBytes(fieldName, program, *surface.heap, nameBytes, nameLen) &&
-            surface.types->findStructField(source.typeId(), nameBytes, nameLen, fieldId)) {
-          result = readStructFieldById(surface, source, fieldId);
+            surface.types->findStructField(source.typeId(), nameBytes, nameLen, fieldId) &&
+            !readStructFieldById(surface, source, fieldId, result)) {
+          return fault(ErrorCode::HostError);
         }
       }
       if (!pushValue(state, result)) {
@@ -2345,6 +2456,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (!throwError(state, code, frame.funcId, frame.pc, escaped)) {
         return escaped;
       }
+      syncContextFromFrames(surface, program, state);
       break;
     }
 

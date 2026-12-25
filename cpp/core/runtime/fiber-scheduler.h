@@ -149,7 +149,8 @@ public:
    * inside it faults. The hook gets one {@link DeviceProfileCaps::hookBudget} slice
    * and must finish in it. Returns ok when the hook completes; fails with the fault
    * code when it faults, and with `ErrorCode::ScriptError` when it cannot
-   * finish in one slice (it suspended). Mirrors `runBytecodeHook` in
+   * finish in one slice (it suspended). Leaves the context's bound call site and
+   * rule as it found them. Mirrors `runBytecodeHook` in
    * external/wendoo-lang/packages/core/src/runtime/brain-runtime.ts.
    */
   Status runActionHook(uint32_t funcId, uint32_t actionId, uint32_t callSiteId);
@@ -193,6 +194,15 @@ public:
    * async-action child, and hook fibers are left untouched.
    */
   void cancelChildRuleFibers();
+
+  /**
+   * Cancels every live fiber running the body of an async bytecode action (those
+   * holding a result handle), and with each its pending result handle. Only a
+   * rule of the active page dispatches such a body, so every live one belongs to
+   * that page. Mirrors `cancelActionBodyFibers` in
+   * external/wendoo-lang/packages/core/src/runtime/vm.ts.
+   */
+  void cancelActionBodyFibers();
 
   /**
    * Returns true when a live (runnable or waiting) child-rule fiber belongs to

@@ -7,9 +7,11 @@ add_library(wendoo-core STATIC
   runtime/binary32-transcendental.cpp
   runtime/brain-runtime.cpp
   runtime/bytecode.cpp
+  runtime/call-site-records.cpp
   runtime/core-host-functions.cpp
   runtime/duration-ms.cpp
   runtime/error-code.cpp
+  runtime/execution-context.cpp
   runtime/fiber-scheduler.cpp
   runtime/host-actions/shapers/changed.cpp
   runtime/host-actions/shapers/cooldown.cpp

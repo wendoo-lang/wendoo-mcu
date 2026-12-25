@@ -114,7 +114,8 @@ inline void radioBufferArg(MicroBitV2RadioEnv &env, Span<const Value> args, uint
 } // namespace detail
 
 /** Host function `Radio.sendNumber`: send a NUMBER (integer) / DOUBLE (non-integer) packet. */
-inline Status execRadioSendNumber(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSendNumber(void *hostData, ExecutionContext & /*ctx*/,
+                                  Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -138,7 +139,8 @@ inline Status execRadioSendNumber(void *hostData, Span<const Value> args, Value 
 }
 
 /** Host function `Radio.sendString`: send a STRING packet. */
-inline Status execRadioSendString(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSendString(void *hostData, ExecutionContext & /*ctx*/,
+                                  Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -161,7 +163,8 @@ inline Status execRadioSendString(void *hostData, Span<const Value> args, Value 
 
 /** Host function `Radio.sendValue`: send a VALUE (integer) / DOUBLE_VALUE (non-integer) name+number
  * packet. */
-inline Status execRadioSendValue(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSendValue(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                 Value &result)
 {
     if (hostData == nullptr)
     {
@@ -186,7 +189,8 @@ inline Status execRadioSendValue(void *hostData, Span<const Value> args, Value &
 }
 
 /** Host function `Radio.sendBuffer`: send a BUFFER packet. */
-inline Status execRadioSendBuffer(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSendBuffer(void *hostData, ExecutionContext & /*ctx*/,
+                                  Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -208,7 +212,8 @@ inline Status execRadioSendBuffer(void *hostData, Span<const Value> args, Value 
 }
 
 /** Host function `Radio.sendRawBuffer`: send a raw datagram (no MakeCode prefix). */
-inline Status execRadioSendRawBuffer(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSendRawBuffer(void *hostData, ExecutionContext & /*ctx*/,
+                                     Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -230,7 +235,8 @@ inline Status execRadioSendRawBuffer(void *hostData, Span<const Value> args, Val
 }
 
 /** Host function `Radio.setGroup`: set the radio group (0-255). */
-inline Status execRadioSetGroup(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSetGroup(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                                Value &result)
 {
     if (hostData == nullptr)
     {
@@ -248,7 +254,8 @@ inline Status execRadioSetGroup(void *hostData, Span<const Value> args, Value &r
 }
 
 /** Host function `Radio.setTransmitPower`: set the transmit power level (0-7). */
-inline Status execRadioSetTransmitPower(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSetTransmitPower(void *hostData, ExecutionContext & /*ctx*/,
+                                        Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -266,7 +273,8 @@ inline Status execRadioSetTransmitPower(void *hostData, Span<const Value> args, 
 }
 
 /** Host function `Radio.setFrequencyBand`: set the frequency band (0-83). */
-inline Status execRadioSetFrequencyBand(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioSetFrequencyBand(void *hostData, ExecutionContext & /*ctx*/,
+                                        Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {
@@ -348,7 +356,8 @@ inline bool buildRadioPacketStruct(MicroBitV2RadioReceiveEnv &env, uint32_t pack
  * `Radio.receive` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execRadioReceive(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioReceive(void *hostData, ExecutionContext & /*ctx*/, Span<const Value> args,
+                               Value &result)
 {
     if (hostData == nullptr)
     {
@@ -411,7 +420,8 @@ inline Status execRadioReceive(void *hostData, Span<const Value> args, Value &re
  * bound {@link MicroBitV2RadioEnv}. Mirrors the `Radio.currentSeq` host function
  * in packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execRadioCurrentSeq(void *hostData, Span<const Value> args, Value &result)
+inline Status execRadioCurrentSeq(void *hostData, ExecutionContext & /*ctx*/,
+                                  Span<const Value> args, Value &result)
 {
     if (hostData == nullptr)
     {

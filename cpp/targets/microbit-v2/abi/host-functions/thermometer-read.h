@@ -37,7 +37,8 @@ inline ThermometerInputPort *thermometerReceiver(void *hostData, Span<const Valu
  * bound {@link DevicePorts}. Mirrors the `Thermometer.getTemperature` body in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execThermometerGetTemperature(void *hostData, Span<const Value> args, Value &result)
+inline Status execThermometerGetTemperature(void *hostData, ExecutionContext & /*ctx*/,
+                                            Span<const Value> args, Value &result)
 {
     ThermometerInputPort *port = detail::thermometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getTemperature()) : 0);

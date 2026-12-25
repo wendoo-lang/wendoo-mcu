@@ -54,10 +54,9 @@ Value execCount(void* hostData, ExecutionContext& ctx, Span<const Value> args) {
       kSignalSlot < args.size() && args[kSignalSlot].isBoolean() && args[kSignalSlot].asBoolean();
   if (!ctx.hasCallSiteState()) {
     Value created;
-    if (!createCountState(env, created)) {
+    if (!createCountState(env, created) || !ctx.setCallSiteState(created)) {
       return Value::number(0);
     }
-    ctx.setCallSiteState(created);
   }
   ListObject* state = env.heap->list(ctx.callSiteState());
   mc_number_t rises = env.heap->listGet(state, kRisesIndex).asNumber();

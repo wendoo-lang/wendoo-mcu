@@ -4,6 +4,8 @@
 #include <cstdint>
 
 #include "core/platform/span.h"
+#include "core/runtime/call-site-records.h"
+#include "core/runtime/error-code.h"
 #include "core/runtime/handle-table.h"
 #include "core/runtime/mc-number.h"
 #include "core/runtime/program.h"
@@ -12,7 +14,7 @@
 
 namespace wendoo {
 
-/** Sentinel call-site id marking execution outside any host-call dispatch. */
+/** Sentinel call-site id: no call site is bound. */
 inline constexpr uint32_t kNoCallSiteId = 0xffffffffu;
 
 /**
@@ -31,8 +33,8 @@ enum class RuleFiringState : uint8_t {
 
 /**
  * Brain-wide runtime state one execution observes: the think-loop time
- * stamps, the bound call site of an in-flight host dispatch, per-callsite
- * host state, and the brain variable slots. Mirrors the runtime-state surface
+ * stamps, the bound call site, per-callsite state, and the brain variable
+ * slots. Mirrors the runtime-state surface
  * of `ExecutionContext` in
  * external/wendoo-lang/packages/core/src/runtime/context.ts for the
  * implemented opcode subset.
@@ -56,16 +58,24 @@ struct ExecutionContext {
   uint32_t currentTick = 0;
 
   /**
-   * Call-site id of the in-flight host dispatch, or {@link kNoCallSiteId}
-   * outside one. Bound by the VM before invoking a host-action body.
+   * The call site being executed: a call's or a lifecycle hook's own site
+   * during it, otherwise the site of the innermost action body the running
+   * fiber runs, or {@link kNoCallSiteId} when it runs none.
    */
   uint32_t currentCallSiteId = kNoCallSiteId;
 
   /**
-   * Rule funcId of the in-flight host-action dispatch, or {@link kNoFuncId}
-   * outside one. Bound by the VM before invoking a host-action body.
+   * Rule funcId in scope for the running fiber's top frame, or
+   * {@link kNoFuncId} when no rule is.
    */
   uint32_t currentRuleFuncId = kNoFuncId;
+
+  /**
+   * One more than the largest call-site operand of any call instruction in the
+   * program, 0 when it has none. The VM derives the call site of a call made
+   * inside an action body from it. Set at brain startup.
+   */
+  uint32_t programCallSiteCount = 0;
 
   /** Brain variable slots, nil until stored. Sized by {@link bindSlots}. */
   Span<Value> variables{};
@@ -79,7 +89,11 @@ struct ExecutionContext {
    */
   Span<Value> systemStore{};
 
-  /** Per-callsite host-state slots, keyed by call-site id. */
+  /**
+   * Per-callsite host-state slots, keyed by call-site id. The dense tables cover
+   * the call sites the program's pages list; {@link callSiteRecords} holds the
+   * state of every other call site.
+   */
   Span<Value> callSiteStates{};
 
   /** Present flags for {@link callSiteStates}; false reads as no state. */
@@ -107,6 +121,22 @@ struct ExecutionContext {
    * False until then.
    */
   Span<bool> callSiteAllocated{};
+
+  /**
+   * State of the call sites past the dense tables, or null when the host binds
+   * none; a write to such a call site then fails `ErrorCode::HostError`.
+   */
+  CallSiteRecords* callSiteRecords = nullptr;
+
+  /**
+   * Whether a call-site state access has failed since the last
+   * {@link takeCallSiteFault}; {@link callSiteFault} is the first failure.
+   */
+  bool callSiteFaulted = false;
+
+  /** Code of the first failed call-site state access. Meaningful only when {@link callSiteFaulted}.
+   */
+  ErrorCode callSiteFault = ErrorCode::ScriptError;
 
   /**
    * Rule-scoped variable storage: an outer managed map keyed by rule funcId,
@@ -316,77 +346,84 @@ struct ExecutionContext {
   }
 
   /**
-   * Reads bytecode callsite-var slot `idx` of `callSiteId`; nil when the index
-   * is past the slot stride (mirrors an unwritten slot). `callSiteId` must be
-   * within {@link callSiteAllocated}.
+   * Reads bytecode callsite-var slot `idx` of `callSiteId`; nil when the slot is
+   * unwritten or past the slot stride.
    */
-  Value callSiteSlot(uint32_t callSiteId, uint32_t idx) const {
-    if (idx >= callSiteSlotStride) {
-      return kNilValue;
-    }
-    return callSiteSlots[callSiteId * callSiteSlotStride + idx];
-  }
+  Value callSiteSlot(uint32_t callSiteId, uint32_t idx) const;
 
   /**
-   * Writes bytecode callsite-var slot `idx` of `callSiteId`. Requires
-   * `idx` < {@link callSiteSlotStride} and `callSiteId` within the pad.
+   * Writes bytecode callsite-var slot `idx` of `callSiteId`. Requires `idx` <
+   * {@link callSiteSlotStride}. Returns false, with the failure recorded for
+   * {@link takeCallSiteFault}, when the call site's state cannot be backed.
    */
-  void setCallSiteSlot(uint32_t callSiteId, uint32_t idx, const Value& value) {
-    callSiteSlots[callSiteId * callSiteSlotStride + idx] = value;
-  }
+  bool setCallSiteSlot(uint32_t callSiteId, uint32_t idx, const Value& value);
 
   /**
    * Marks `callSiteId`'s persistent state allocated, returning true when this
    * call allocated it (when the action's one-time initializer hook must run)
-   * and false when it was already allocated.
+   * and false when it was already allocated. Also returns false, with the
+   * failure recorded for {@link takeCallSiteFault}, when the call site's state
+   * cannot be backed.
    */
-  bool ensureCallSite(uint32_t callSiteId) {
-    if (callSiteAllocated[callSiteId]) {
-      return false;
-    }
-    callSiteAllocated[callSiteId] = true;
-    return true;
-  }
+  bool ensureCallSite(uint32_t callSiteId);
 
   /**
    * Drops `callSiteId`'s whole record: its host state, and every bytecode
-   * callsite-var slot in its row. The next {@link ensureCallSite} for this
+   * callsite-var slot it holds. The next {@link ensureCallSite} for this
    * call site returns true, so the action's one-time initializer hook runs
    * again on the call site's next activation. Other call sites are untouched.
-   * `callSiteId` must be within {@link callSiteAllocated}.
    */
-  void resetCallSite(uint32_t callSiteId) {
-    callSiteStates[callSiteId] = kNilValue;
-    callSiteStatePresent[callSiteId] = false;
-    for (uint32_t idx = 0; idx < callSiteSlotStride; idx++) {
-      setCallSiteSlot(callSiteId, idx, kNilValue);
-    }
-    callSiteAllocated[callSiteId] = false;
-  }
+  void resetCallSite(uint32_t callSiteId);
 
   /**
-   * True when the current call site holds host state. Requires
-   * {@link currentCallSiteId} to be bound and within {@link callSiteStates}.
+   * True when the current call site holds host state. With no call site bound
+   * the read is refused: it returns false and records `ErrorCode::ScriptError`
+   * for {@link takeCallSiteFault}.
    */
-  bool hasCallSiteState() const { return callSiteStatePresent[currentCallSiteId]; }
+  bool hasCallSiteState() { return currentCallSiteState() != nullptr; }
+
+  /** The host state of the current call site; nil when {@link hasCallSiteState} is false. */
+  const Value& callSiteState();
 
   /**
-   * The host state of the current call site. Meaningful only when
-   * {@link hasCallSiteState} is true.
+   * Writes the host state of the current call site. Returns false, changing
+   * nothing, when the write fails: `ErrorCode::ScriptError` with no call site
+   * bound, `ErrorCode::StackOverflow` when the region cannot back the call
+   * site's state. The failure is recorded for {@link takeCallSiteFault}, so the
+   * VM faults the dispatching fiber whether or not the body checks the result.
    */
-  const Value& callSiteState() const { return callSiteStates[currentCallSiteId]; }
+  bool setCallSiteState(const Value& value);
 
-  /** Writes the host state of the current call site. */
-  void setCallSiteState(const Value& value) {
-    callSiteStates[currentCallSiteId] = value;
-    callSiteStatePresent[currentCallSiteId] = true;
-  }
+  /**
+   * Drops the host state of the current call site. With no call site bound it
+   * changes nothing and records `ErrorCode::ScriptError` for
+   * {@link takeCallSiteFault}.
+   */
+  void clearCallSiteState();
 
-  /** Drops the host state of the current call site. */
-  void clearCallSiteState() {
-    callSiteStates[currentCallSiteId] = kNilValue;
-    callSiteStatePresent[currentCallSiteId] = false;
-  }
+  /**
+   * Whether a call-site state access has failed since the last call, writing
+   * the first failure's code to `code` and forgetting it.
+   */
+  bool takeCallSiteFault(ErrorCode& code);
+
+private:
+  bool hasDenseCallSite(uint32_t callSiteId) const { return callSiteId < callSiteAllocated.size(); }
+
+  CallSiteRecord* findCallSiteRecord(uint32_t callSiteId) const;
+
+  // The record of a call site past the dense tables, created on demand, or
+  // nullptr with the failure recorded.
+  CallSiteRecord* callSiteRecordForWrite(uint32_t callSiteId);
+
+  // The current call site's host state, or nullptr when it holds none.
+  const Value* currentCallSiteState();
+
+  // False, with ScriptError recorded, when no call site is bound.
+  bool requireCallSite();
+
+  // Records a failed access; the first failure wins until it is taken.
+  void failCallSiteAccess(ErrorCode code);
 };
 
 } // namespace wendoo

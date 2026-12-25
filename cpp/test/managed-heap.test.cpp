@@ -467,7 +467,7 @@ TEST_CASE("a deep copy materializes a native struct through its type's snapshot 
   TypeRegistry types(program);
   const wendoo::NativeStructTypeBinding bindings[] = {{
       0,
-      [](const Value&, uint32_t) { return wendoo::kNilValue; },
+      [](const wendoo::ExecutionContext&, const Value&, uint32_t) { return wendoo::kNilValue; },
       nullptr,
       [](const Value& source) {
         return source.structHandle() == 0x1234 ? Value::structValue(source.typeId(), 0x5678)

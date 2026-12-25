@@ -37,7 +37,8 @@ inline AccelerometerInputPort *accelerometerReceiver(void *hostData, Span<const 
  * Mirrors the `Accelerometer.getX` body in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
-inline Status execAccelerometerGetX(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetX(void *hostData, ExecutionContext & /*ctx*/,
+                                    Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getX()) : 0);
@@ -45,7 +46,8 @@ inline Status execAccelerometerGetX(void *hostData, Span<const Value> args, Valu
 }
 
 /** Host function `Accelerometer.getY`: the Y-axis acceleration in milli-g. */
-inline Status execAccelerometerGetY(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetY(void *hostData, ExecutionContext & /*ctx*/,
+                                    Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getY()) : 0);
@@ -53,7 +55,8 @@ inline Status execAccelerometerGetY(void *hostData, Span<const Value> args, Valu
 }
 
 /** Host function `Accelerometer.getZ`: the Z-axis acceleration in milli-g. */
-inline Status execAccelerometerGetZ(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetZ(void *hostData, ExecutionContext & /*ctx*/,
+                                    Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getZ()) : 0);
@@ -61,8 +64,8 @@ inline Status execAccelerometerGetZ(void *hostData, Span<const Value> args, Valu
 }
 
 /** Host function `Accelerometer.getPitchRadians`: the pitch in radians. */
-inline Status execAccelerometerGetPitchRadians(void *hostData, Span<const Value> args,
-                                               Value &result)
+inline Status execAccelerometerGetPitchRadians(void *hostData, ExecutionContext & /*ctx*/,
+                                               Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? port->getPitchRadians() : 0);
@@ -70,7 +73,8 @@ inline Status execAccelerometerGetPitchRadians(void *hostData, Span<const Value>
 }
 
 /** Host function `Accelerometer.getRollRadians`: the roll in radians. */
-inline Status execAccelerometerGetRollRadians(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetRollRadians(void *hostData, ExecutionContext & /*ctx*/,
+                                              Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? port->getRollRadians() : 0);
@@ -78,7 +82,8 @@ inline Status execAccelerometerGetRollRadians(void *hostData, Span<const Value> 
 }
 
 /** Host function `Accelerometer.getPitch`: the pitch in whole degrees. */
-inline Status execAccelerometerGetPitch(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetPitch(void *hostData, ExecutionContext & /*ctx*/,
+                                        Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getPitch()) : 0);
@@ -86,7 +91,8 @@ inline Status execAccelerometerGetPitch(void *hostData, Span<const Value> args, 
 }
 
 /** Host function `Accelerometer.getRoll`: the roll in whole degrees. */
-inline Status execAccelerometerGetRoll(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetRoll(void *hostData, ExecutionContext & /*ctx*/,
+                                       Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getRoll()) : 0);
@@ -94,7 +100,8 @@ inline Status execAccelerometerGetRoll(void *hostData, Span<const Value> args, V
 }
 
 /** Host function `Accelerometer.getGesture`: the current gesture code. */
-inline Status execAccelerometerGetGesture(void *hostData, Span<const Value> args, Value &result)
+inline Status execAccelerometerGetGesture(void *hostData, ExecutionContext & /*ctx*/,
+                                          Span<const Value> args, Value &result)
 {
     AccelerometerInputPort *port = detail::accelerometerReceiver(hostData, args);
     result = Value::number(port ? static_cast<mc_number_t>(port->getGesture()) : 0);

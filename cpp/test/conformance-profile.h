@@ -139,6 +139,20 @@ inline constexpr uint32_t DeferFault = TARGET_FUNC_ID_BASE + 32;
 } // namespace ConformanceOperators
 
 /**
+ * Stable funcIds of the conformance profile's host functions no tile or
+ * operator carries, continuing the target partition offsets
+ * {@link ConformanceHostActions}, {@link ConformanceOperators} and
+ * {@link ConformanceOperatorOverloads} allocate from. Mirrors
+ * `ConformanceHostFunctions` in
+ * external/wendoo-lang/packages/conformance/src/profile.ts; the ids are
+ * wire-stable, so never renumber or reuse one.
+ */
+namespace ConformanceHostFunctions {
+/** Synchronous function returning its call site's call count. */
+inline constexpr uint32_t Tally = TARGET_FUNC_ID_BASE + 34;
+} // namespace ConformanceHostFunctions
+
+/**
  * Stable funcIds of the overloads the conformance profile adds to core
  * operators, continuing the target partition offsets
  * {@link ConformanceHostActions} and {@link ConformanceOperators} allocate
@@ -354,7 +368,7 @@ inline constexpr mc_number_t kConformancePointSealedY = 0.75;
 inline constexpr uint32_t kConformanceHostActionBindingCount = 30;
 
 /** Number of conformance host-function bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostFuncBindingCount = 4;
+inline constexpr uint32_t kConformanceHostFuncBindingCount = 5;
 
 /**
  * Arg-buffer slot of the value argument of `echo`, `emit`, `defer echo`,
@@ -679,7 +693,7 @@ inline ConformanceNativeEnv* resolveAnchorEnv() {
  * `Point` snapshot of its `x` and `y`; nil without one, a declared field, or,
  * for `at`, a construction env that can build the snapshot.
  */
-inline Value anchorFieldGetter(const Value& /*source*/, uint32_t fieldId) {
+inline Value anchorFieldGetter(const ExecutionContext&, const Value& /*source*/, uint32_t fieldId) {
   const ConformanceNativeEnv* env = resolveAnchorEnv();
   if (env == nullptr) {
     return kNilValue;
@@ -763,7 +777,7 @@ inline uint32_t resolveTargetToken(ConformanceNativeEnv& env) {
  * the lazy resolver token on every read of an unassigned value; nil without
  * an env or a declared field.
  */
-inline Value targetFieldGetter(const Value& source, uint32_t fieldId) {
+inline Value targetFieldGetter(const ExecutionContext&, const Value& source, uint32_t fieldId) {
   ConformanceNativeEnv* env = gConformanceNativeEnv;
   if (env == nullptr || fieldId != kConformanceTargetFieldValue) {
     return kNilValue;
@@ -824,7 +838,7 @@ inline Status execDeferTarget(void* hostData, ExecutionContext& ctx, Span<const 
  * was destroyed, so only the type's existence hook reports the destruction;
  * nil without a replay env or a declared field.
  */
-inline Value markerFieldGetter(const Value& /*source*/, uint32_t fieldId) {
+inline Value markerFieldGetter(const ExecutionContext&, const Value& /*source*/, uint32_t fieldId) {
   const ConformanceNativeEnv* env = gConformanceNativeEnv;
   if (env == nullptr || fieldId != kConformanceMarkerFieldX) {
     return kNilValue;
@@ -907,7 +921,8 @@ inline bool pointFieldNumber(const ConformancePointEnv& env, const Value& operan
   return true;
 }
 
-inline Status execPointAdd(void* hostData, Span<const Value> args, Value& result) {
+inline Status execPointAdd(void* hostData, ExecutionContext&, Span<const Value> args,
+                           Value& result) {
   ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
   if (env == nullptr) {
     result = kNilValue;
@@ -935,7 +950,8 @@ inline Status execPointAdd(void* hostData, Span<const Value> args, Value& result
  * whose `x` fields are equal numbers and whose `y` fields are equal numbers;
  * false when either carries none, nil included.
  */
-inline Status execPointEqual(void* hostData, Span<const Value> args, Value& result) {
+inline Status execPointEqual(void* hostData, ExecutionContext&, Span<const Value> args,
+                             Value& result) {
   ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
   result = kFalseValue;
   if (env == nullptr) {
@@ -984,6 +1000,14 @@ inline Value execCounter(void*, ExecutionContext& ctx, Span<const Value>) {
   const Value next = Value::number(stored + 1);
   ctx.setCallSiteState(next);
   return next;
+}
+
+/** Adds one to the count its call site keeps, from 0, and returns the count. */
+inline Status execTally(void*, ExecutionContext& ctx, Span<const Value>, Value& result) {
+  const mc_number_t count = ctx.hasCallSiteState() ? ctx.callSiteState().asNumber() : 0;
+  result = Value::number(count + 1);
+  ctx.setCallSiteState(result);
+  return Status::ok();
 }
 
 inline Value execAnyZero(void*, ExecutionContext&, Span<const Value>) { return Value::number(0); }
@@ -1060,7 +1084,9 @@ inline void recordHookClock(void* hostData, ExecutionContext& ctx, int32_t index
         !heap.listPush(heap.list(state), kNilValue, env->roots)) {
       return;
     }
-    ctx.setCallSiteState(state);
+    if (!ctx.setCallSiteState(state)) {
+      return;
+    }
   }
   heap.listSet(heap.list(ctx.callSiteState()), index, clock);
 }
@@ -1282,11 +1308,11 @@ inline constexpr std::array<RegisteredStructFields, 4> kConformanceRegisteredStr
 }};
 
 /**
- * Builds the conformance host-function binding table, one entry per profile
- * operator overload: `defer plus`, `point plus`, the `Point` overload of the
- * core `eq`, and `defer fault`. `world` and `pointEnv` must outlive every dispatch through
- * the table, and the caller fills `pointEnv`'s fields before the first `point
- * plus` or `eq` dispatch.
+ * Builds the conformance host-function binding table: one entry per profile
+ * operator overload (`defer plus`, `point plus`, the `Point` overload of the
+ * core `eq`, and `defer fault`), then `tally`. `world` and `pointEnv` must outlive every dispatch
+ * through the table, and the caller fills `pointEnv`'s fields before the first `point plus` or `eq`
+ * dispatch.
  *
  * @param world - Deterministic world the deferred overloads park their handles in.
  * @param pointEnv - Heap, type registry, and roots `point plus` builds its result through and
@@ -1299,6 +1325,7 @@ makeConformanceHostFuncBindings(ConformanceWorld& world, ConformancePointEnv& po
       {ConformanceOperators::PointAdd, &conformance_detail::execPointAdd, &pointEnv},
       {ConformanceOperatorOverloads::PointEqual, &conformance_detail::execPointEqual, &pointEnv},
       {ConformanceOperators::DeferFault, nullptr, &world, &conformance_detail::execAsyncFault},
+      {ConformanceHostFunctions::Tally, &conformance_detail::execTally, &world},
   }};
 }
 

@@ -214,9 +214,11 @@ public:
    * Appends a bytecode action whose body is `entryFuncId`, taking the next
    * action slot. Actions are emitted in append order, so the first call takes
    * slot 0 -- the operand `ACTION_CALL` / `ACTION_CALL_ASYNC` carries.
+   * `activationFuncId`, when given, is the action's page-entered hook.
    */
-  ProgramBuilder& bytecodeAction(uint32_t entryFuncId) {
-    actions_.push_back(entryFuncId);
+  ProgramBuilder& bytecodeAction(uint32_t entryFuncId,
+                                 uint32_t activationFuncId = wendoo::kNoFuncId) {
+    actions_.push_back({entryFuncId, activationFuncId});
     return *this;
   }
 
@@ -249,7 +251,15 @@ public:
 
   /** Appends a host-bound action call site to the open page. */
   ProgramBuilder& pageHostCallSite(uint32_t callSiteId, uint32_t actionId) {
-    pages_.back().callSites.push_back(CallSiteSpec{callSiteId, actionId});
+    pages_.back().callSites.push_back(
+        CallSiteSpec{wendoo::CallSiteBinding::Host, callSiteId, actionId});
+    return *this;
+  }
+
+  /** Appends a bytecode action call site to the open page. */
+  ProgramBuilder& pageBytecodeCallSite(uint32_t callSiteId, uint32_t actionSlot) {
+    pages_.back().callSites.push_back(
+        CallSiteSpec{wendoo::CallSiteBinding::Bytecode, callSiteId, actionSlot});
     return *this;
   }
 
@@ -286,8 +296,12 @@ public:
     }
     if (!actions_.empty()) {
       w.varUint(static_cast<uint32_t>(actions_.size()));
-      for (const uint32_t entryFuncId : actions_) {
-        w.u8(0).varUint(entryFuncId); // no lifecycle hooks
+      for (const ActionSpec& action : actions_) {
+        if (action.activationFuncId == wendoo::kNoFuncId) {
+          w.u8(0).varUint(action.entryFuncId); // no lifecycle hooks
+        } else {
+          w.u8(2).varUint(action.entryFuncId).varUint(action.activationFuncId);
+        }
       }
     }
     if (!ruleFuncs_.empty()) {
@@ -312,7 +326,7 @@ public:
       }
       w.varUint(static_cast<uint32_t>(page.callSites.size()));
       for (const CallSiteSpec& site : page.callSites) {
-        w.u8(0).varUint(site.callSiteId).varUint(site.actionId); // host binding tag
+        w.u8(static_cast<uint8_t>(site.binding)).varUint(site.callSiteId).varUint(site.boundId);
       }
     }
     return decodeOk(w, storage);
@@ -329,8 +343,16 @@ private:
   };
 
   struct CallSiteSpec {
+    wendoo::CallSiteBinding binding;
     uint32_t callSiteId;
-    uint32_t actionId;
+    /** Host action id, or bytecode action slot, per {@link binding}. */
+    uint32_t boundId;
+  };
+
+  /** One bytecode action: its entry function and its page-entered hook, if any. */
+  struct ActionSpec {
+    uint32_t entryFuncId;
+    uint32_t activationFuncId;
   };
 
   /** One rule-ancestor edge: a child rule's funcId and its parent rule's funcId. */
@@ -361,7 +383,7 @@ private:
 
   std::vector<FunctionSpec> functions_;
   std::vector<VariableSlot> variables_;
-  std::vector<uint32_t> actions_;
+  std::vector<ActionSpec> actions_;
   std::vector<uint32_t> ruleFuncs_;
   std::vector<RuleAncestorSpec> ruleAncestors_;
   std::vector<PageSpec> pages_;

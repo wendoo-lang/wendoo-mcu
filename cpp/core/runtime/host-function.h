@@ -12,15 +12,15 @@ namespace wendoo {
 
 /**
  * A target host-function body: services one `HOST_CALL` whose funcId is at or
- * above {@link TARGET_FUNC_ID_BASE}. `args` is an ephemeral view of the
- * positional arg buffer (argc slots, arg0 first; a missing optional slot is
- * nil) valid only for the duration of the call; `hostData` is the pointer the
- * function was registered with. On success the body writes the pushed-back
- * value to `result` and returns ok; a non-ok status faults the call. Target
- * host functions take no execution context, mirroring the core host-function
- * convention.
+ * above {@link TARGET_FUNC_ID_BASE}. `ctx` is the brain execution context with
+ * the call's call site bound; `args` is an ephemeral view of the positional arg
+ * buffer (argc slots, arg0 first; a missing optional slot is nil) valid only
+ * for the duration of the call; `hostData` is the pointer the function was
+ * registered with. On success the body writes the pushed-back value to `result`
+ * and returns ok; a non-ok status faults the call.
  */
-using TargetHostFuncExec = Status (*)(void* hostData, Span<const Value> args, Value& result);
+using TargetHostFuncExec = Status (*)(void* hostData, ExecutionContext& ctx, Span<const Value> args,
+                                      Value& result);
 
 /**
  * An asynchronous target host-function body: services one `HOST_CALL_ASYNC`
