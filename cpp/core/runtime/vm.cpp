@@ -234,17 +234,20 @@ uint32_t addRel(uint32_t pc, uint32_t relBits) {
  * Commits a call frame for `calleeId`. The callee's args are the topmost `argc`
  * operands (arg0 deepest); they are moved into the callee's locals 0..argc-1 and
  * the operand stack is truncated, dropping the args plus `extraDrop` slots below
- * them (1 for the indirect-call function reference, 0 for a direct call).
- * `captures` becomes the callee frame's capture handle. When `injectCtx` is set
- * and the callee declares a context injection, a native context struct is
- * synthesized into local 0 and the bytecode args follow it, so `argc` is one
- * short of `numParams`. With `exactArity`, `argc` must equal the stack-supplied
- * parameter count (`numParams`, less the injected context); otherwise surplus
- * args are dropped and missing args are nil-padded. On success the caller
- * frame's pc is advanced past the call instruction. Returns false with `err`
- * set on an out-of-bounds funcId, arity mismatch, or frame/locals overflow; on
- * failure the caller pc is left at the call instruction. The caller must have
- * checked that `argc + extraDrop <= stackDepth`.
+ * them: 0 for a direct call, 1 for an indirect call's function reference, 2 for
+ * a member call's function reference and the receiver above it. An indirect or
+ * member call of a callee that takes a receiver fills local 0 with the receiver,
+ * nil for an indirect call, and the args follow it. `captures` becomes the
+ * callee frame's capture handle. When `injectCtx` is set and the callee declares
+ * a context injection, a native context struct is synthesized into local 0 and
+ * the bytecode args follow it. With `exactArity`, `argc` must equal the argument
+ * parameter count (`numParams`, less a local 0 filled either way); otherwise
+ * surplus args are dropped and missing args are nil-padded. On success the
+ * caller frame's pc is advanced past the call instruction. Returns false with
+ * `err` set on an out-of-bounds funcId, a receiver callee with no parameter,
+ * arity mismatch, or frame/locals overflow; on failure the caller pc is left at
+ * the call instruction. The caller must have checked that
+ * `argc + extraDrop <= stackDepth`.
  */
 bool pushCallFrame(ExecutionState& state, const ProgramImage& program, uint32_t calleeId,
                    uint32_t argc, uint32_t captures, bool exactArity, uint32_t extraDrop,
@@ -263,7 +266,13 @@ bool pushCallFrame(ExecutionState& state, const ProgramImage& program, uint32_t 
   // call site does not push; the bytecode arg count is then one short of the
   // declared parameter count.
   const uint32_t injected = (injectCtx && fn.injectCtxTypeIdx != kNoTypeIdx) ? 1u : 0u;
-  const uint32_t stackParams = fn.numParams - injected;
+  const uint32_t received = (extraDrop != 0 && fn.takesReceiver != 0) ? 1u : 0u;
+  if (received > fn.numParams) {
+    err = ErrorCode::ScriptError;
+    return false;
+  }
+  const uint32_t leading = injected + received;
+  const uint32_t stackParams = fn.numParams - leading;
   if (exactArity && argc != stackParams) {
     err = ErrorCode::ScriptError;
     return false;
@@ -284,14 +293,18 @@ bool pushCallFrame(ExecutionState& state, const ProgramImage& program, uint32_t 
   const uint32_t take = argc < stackParams ? argc : stackParams;
   const uint32_t localsOffset = state.localsDepth;
   // The operand stack and locals region are distinct arrays, so the args are
-  // read out before the stack is truncated below. The injected context, when
-  // present, occupies local 0 and the bytecode args follow it.
+  // read out before the stack is truncated below. The injected context or the
+  // receiver, when present, occupies local 0 and the bytecode args follow it.
   for (uint32_t i = 0; i < fn.numLocals; i++) {
     if (injected == 1 && i == 0) {
       state.locals[localsOffset] = Value::structValue(fn.injectCtxTypeIdx, 0);
       continue;
     }
-    const uint32_t argIdx = i - injected;
+    if (received == 1 && i == 0) {
+      state.locals[localsOffset] = extraDrop == 2 ? state.stack[argsBase - 1] : kNilValue;
+      continue;
+    }
+    const uint32_t argIdx = i - leading;
     state.locals[localsOffset + i] = argIdx < take ? state.stack[argsBase + argIdx] : kNilValue;
   }
   state.localsDepth += fn.numLocals;
@@ -1995,14 +2008,16 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
     }
 
     case Op::CALL_INDIRECT:
-    case Op::CALL_INDIRECT_ARGS: {
+    case Op::CALL_INDIRECT_ARGS:
+    case Op::CALL_MEMBER_ARGS: {
       const uint32_t argc = ins.a;
-      // Stack layout: [func, arg0, ..., arg(argc-1)]; the function reference
-      // sits below the args.
-      if (state.stackDepth <= argc) {
+      // Stack layout: [func, arg0, ..., arg(argc-1)]; a member call has the
+      // receiver between the function reference and the args.
+      const uint32_t belowArgs = ins.op == Op::CALL_MEMBER_ARGS ? 2u : 1u;
+      if (state.stackDepth < belowArgs || state.stackDepth - belowArgs < argc) {
         return fault(ErrorCode::StackUnderflow);
       }
-      const Value& funcRef = state.stack[state.stackDepth - argc - 1];
+      const Value& funcRef = state.stack[state.stackDepth - argc - belowArgs];
       if (!funcRef.isFunction()) {
         return fault(ErrorCode::ScriptError);
       }
@@ -2011,7 +2026,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       const bool exactArity = ins.op == Op::CALL_INDIRECT;
       const uint32_t calleeRuleFuncId = resolveCalleeRuleFuncId(program, frame, calleeId);
       ErrorCode err = ErrorCode::ScriptError;
-      if (!pushCallFrame(state, program, calleeId, argc, captures, exactArity, 1, false,
+      if (!pushCallFrame(state, program, calleeId, argc, captures, exactArity, belowArgs, false,
                          ActionFrameBinding{0, 0, false}, false, err)) {
         return fault(err);
       }

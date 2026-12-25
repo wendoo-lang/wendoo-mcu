@@ -97,6 +97,7 @@ bool isImplementedOp(Op op) {
   case Op::INSTANCE_OF:
   case Op::CALL_INDIRECT:
   case Op::CALL_INDIRECT_ARGS:
+  case Op::CALL_MEMBER_ARGS:
   case Op::MAKE_CLOSURE:
   case Op::LOAD_CAPTURE:
   case Op::LIST_NEW:
@@ -1959,6 +1960,185 @@ TEST_CASE("CALL_INDIRECT on a non-function value faults ScriptError") {
   const RunResult result = runProgram(machine, image, {}, 1000, h.surface);
   REQUIRE(result.status == RunStatus::Fault);
   CHECK(result.error == ErrorCode::ScriptError);
+}
+
+namespace {
+
+/** The numbers {@link callFunctionOne} pushes as the receiver and as the arguments. */
+constexpr float kReceiver = 100.0f;
+constexpr std::array<float, 3> kCallArgs = {10.0f, 20.0f, 30.0f};
+
+/**
+ * Runs a program whose function 0 calls function 1 through `op` with the first
+ * `argc` of {@link kCallArgs}, below which `CALL_MEMBER_ARGS` finds
+ * {@link kReceiver}, and returns the call's result. Function 1 has `numParams`
+ * parameters, takes a receiver when `takesReceiver` is set, and returns its
+ * local `local`, or nil when it has no parameter.
+ */
+RunResult callFunctionOne(Op op, uint32_t argc, bool takesReceiver, uint32_t numParams,
+                          int32_t local) {
+  ProgramBuilder b;
+  b.valueFunction(1).valueNil().number(kReceiver);
+  b.beginFunction().instr(Op::PUSH_CONST_VAL, 0);
+  if (op == Op::CALL_MEMBER_ARGS) {
+    b.instr(Op::PUSH_CONST_NUM, 0);
+  }
+  for (uint32_t i = 0; i < argc; i++) {
+    b.number(kCallArgs[i]).instr(Op::PUSH_CONST_NUM, static_cast<int32_t>(i + 1));
+  }
+  b.instr(op, static_cast<int32_t>(argc)).instr(Op::RET);
+  b.beginFunction(numParams);
+  if (takesReceiver) {
+    b.takesReceiver();
+  }
+  if (numParams == 0) {
+    b.instr(Op::PUSH_CONST_VAL, 1).instr(Op::RET);
+  } else {
+    b.instr(Op::LOAD_LOCAL, local).instr(Op::RET);
+  }
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  Machine machine;
+  return runProgram(machine, image);
+}
+
+void checkNumber(const RunResult& result, float expected) {
+  REQUIRE(result.status == RunStatus::Done);
+  REQUIRE(result.result.isNumber());
+  CHECK(result.result.asNumber() == expected);
+}
+
+void checkNil(const RunResult& result) {
+  REQUIRE(result.status == RunStatus::Done);
+  CHECK(result.result.isNil());
+}
+
+void checkFault(const RunResult& result, ErrorCode code) {
+  REQUIRE(result.status == RunStatus::Fault);
+  CHECK(result.error == code);
+}
+
+} // namespace
+
+TEST_CASE("CALL_MEMBER_ARGS passes the receiver as parameter 0 of a callee that takes one") {
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 2, true, 3, 0), kReceiver);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 2, true, 3, 1), kCallArgs[0]);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 2, true, 3, 2), kCallArgs[1]);
+}
+
+TEST_CASE("CALL_MEMBER_ARGS drops the receiver for a callee that takes none") {
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 2, false, 2, 0), kCallArgs[0]);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 2, false, 2, 1), kCallArgs[1]);
+}
+
+TEST_CASE("CALL_MEMBER_ARGS drops surplus arguments and passes nil for missing ones") {
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 3, true, 2, 0), kReceiver);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 3, true, 2, 1), kCallArgs[0]);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 1, true, 3, 1), kCallArgs[0]);
+  checkNil(callFunctionOne(Op::CALL_MEMBER_ARGS, 1, true, 3, 2));
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 3, false, 1, 0), kCallArgs[0]);
+  checkNumber(callFunctionOne(Op::CALL_MEMBER_ARGS, 1, false, 2, 0), kCallArgs[0]);
+  checkNil(callFunctionOne(Op::CALL_MEMBER_ARGS, 1, false, 2, 1));
+}
+
+TEST_CASE("CALL_INDIRECT_ARGS passes nil as the receiver") {
+  checkNil(callFunctionOne(Op::CALL_INDIRECT_ARGS, 2, true, 3, 0));
+  checkNumber(callFunctionOne(Op::CALL_INDIRECT_ARGS, 2, true, 3, 1), kCallArgs[0]);
+  checkNumber(callFunctionOne(Op::CALL_INDIRECT_ARGS, 2, true, 3, 2), kCallArgs[1]);
+}
+
+TEST_CASE("CALL_INDIRECT counts the parameters after the receiver, which is nil") {
+  checkNil(callFunctionOne(Op::CALL_INDIRECT, 2, true, 3, 0));
+  checkNumber(callFunctionOne(Op::CALL_INDIRECT, 2, true, 3, 1), kCallArgs[0]);
+  checkFault(callFunctionOne(Op::CALL_INDIRECT, 3, true, 3, 0), ErrorCode::ScriptError);
+  checkFault(callFunctionOne(Op::CALL_INDIRECT, 1, true, 3, 0), ErrorCode::ScriptError);
+}
+
+TEST_CASE("an indirect call of a receiver callee with no parameter faults ScriptError") {
+  for (const Op op : {Op::CALL_INDIRECT, Op::CALL_INDIRECT_ARGS, Op::CALL_MEMBER_ARGS}) {
+    CAPTURE(static_cast<int>(op));
+    checkFault(callFunctionOne(op, 0, true, 0, 0), ErrorCode::ScriptError);
+    checkNil(callFunctionOne(op, 0, false, 0, 0));
+  }
+}
+
+TEST_CASE("CALL_MEMBER_ARGS passes the receiver itself, not a copy") {
+  ProgramBuilder b;
+  b.poolString("Pair").poolString("x");
+  b.structType(0, 1, {{1, 0}});
+  b.valueFunction(1).number(7.0f);
+  // func 0: s = new Pair; member-call func 1 on s; return s.x.
+  b.beginFunction(0, 1)
+      .instr(Op::STRUCT_NEW, 0, 0)
+      .instr(Op::STORE_LOCAL, 0)
+      .instr(Op::PUSH_CONST_VAL, 0)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::CALL_MEMBER_ARGS, 0)
+      .instr(Op::POP)
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::PUSH_CONST_STR, 1)
+      .instr(Op::GET_FIELD)
+      .instr(Op::RET);
+  // func 1: receiver.x = 7.
+  b.beginFunction(1)
+      .takesReceiver()
+      .instr(Op::LOAD_LOCAL, 0)
+      .instr(Op::PUSH_CONST_NUM, 0)
+      .instr(Op::STRUCT_SET_FIELD, 0)
+      .instr(Op::RET);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  wendoo::TypeRegistry types(image);
+  HeapHarness h;
+  h.surface.types = &types;
+  Machine machine;
+  checkNumber(runProgram(machine, image, {}, 1000, h.surface), 7.0f);
+}
+
+TEST_CASE("CALL passes its first argument as the receiver") {
+  ProgramBuilder b;
+  b.number(kReceiver).number(kCallArgs[0]);
+  b.beginFunction()
+      .instr(Op::PUSH_CONST_NUM, 0)
+      .instr(Op::PUSH_CONST_NUM, 1)
+      .instr(Op::CALL, 1, 2)
+      .instr(Op::RET);
+  b.beginFunction(2).takesReceiver().instr(Op::LOAD_LOCAL, 0).instr(Op::RET);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  Machine machine;
+  checkNumber(runProgram(machine, image), kReceiver);
+}
+
+TEST_CASE("CALL_MEMBER_ARGS of a closure binds its captures and the receiver") {
+  const auto callClosure = [](bool takesReceiver, Op load, int32_t index) {
+    ProgramBuilder b;
+    b.number(7.0f).number(kReceiver).number(kCallArgs[0]);
+    // func 0: closure over func 1 capturing 7, called on kReceiver with one arg.
+    b.beginFunction()
+        .instr(Op::PUSH_CONST_NUM, 0)
+        .instr(Op::MAKE_CLOSURE, 1, 1)
+        .instr(Op::PUSH_CONST_NUM, 1)
+        .instr(Op::PUSH_CONST_NUM, 2)
+        .instr(Op::CALL_MEMBER_ARGS, 1)
+        .instr(Op::RET);
+    b.beginFunction(takesReceiver ? 2 : 1);
+    if (takesReceiver) {
+      b.takesReceiver();
+    }
+    b.instr(load, index).instr(Op::RET);
+    std::vector<uint8_t> storage(16 * 1024);
+    const ProgramImage image = b.build(storage);
+    HeapHarness h;
+    Machine machine;
+    return runProgram(machine, image, {}, 1000, h.surface);
+  };
+  checkNumber(callClosure(true, Op::LOAD_CAPTURE, 0), 7.0f);
+  checkNumber(callClosure(true, Op::LOAD_LOCAL, 0), kReceiver);
+  checkNumber(callClosure(true, Op::LOAD_LOCAL, 1), kCallArgs[0]);
+  checkNumber(callClosure(false, Op::LOAD_CAPTURE, 0), 7.0f);
+  checkNumber(callClosure(false, Op::LOAD_LOCAL, 0), kCallArgs[0]);
 }
 
 TEST_CASE("LOAD_CAPTURE in a frame with no captures faults ScriptError") {
