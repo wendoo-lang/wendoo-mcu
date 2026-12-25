@@ -2,6 +2,7 @@ import { parseExtensionReference, type UnstableDependency } from "@wendoo/app-ho
 import type { ExtensionTransactionToasts, LibraryUninstallImpact } from "@wendoo/bridge-app";
 import { presentExtensionTransaction, runGuardedLibraryUninstall } from "@wendoo/bridge-app";
 import { useDocsSidebar } from "@wendoo/docs";
+import type { ExtensionUpdateOffer } from "@wendoo/ui";
 import {
   Button,
   DropdownMenu,
@@ -206,40 +207,11 @@ export function ProjectHeader() {
     });
   };
 
-  const handleCheckUpdates = async (coordinates: readonly string[]) => {
-    const summary = await checkMicrobitExtensionUpdates(store.host, coordinates);
-    for (const failure of summary.failures) {
-      toast.error(`Could not check ${failure.coordinate} for updates. ${failure.error.code}: ${failure.error.message}`);
-    }
-    if (summary.updates.length === 0) {
-      if (summary.failures.length === 0) {
-        toast.success("Libraries are up to date");
-      }
-      return;
-    }
-    const updates = summary.updates;
-    const description = updates
-      .map((update) => `${update.coordinate} -> ${update.latestVersion ?? update.resolvedSha?.slice(0, 12) ?? ""}`)
-      .join("\n");
-    toast.info(`${updates.length} update(s) available`, {
-      description,
-      action: {
-        label: updates.length > 1 ? "Update all" : "Update",
-        onClick: () => {
-          void (async () => {
-            presentExtensionTransaction({
-              report: await store.host.applyExtensionUpdates(updates),
-              flavor: "refresh",
-              toasts: refreshToasts,
-            });
-          })();
-        },
-      },
-    });
+  const handleApplyUpdates = async (updates: readonly ExtensionUpdateOffer[]) => {
+    const report = await store.host.applyExtensionUpdates(updates);
+    presentExtensionTransaction({ report, flavor: "refresh", toasts: refreshToasts });
+    return report.committed;
   };
-
-  const handleCheckAllUpdates = () =>
-    handleCheckUpdates(extensionEntries.filter((entry) => entry.updatable === true).map((entry) => entry.coordinate));
 
   const handleRetryExtension = async () => {
     presentExtensionTransaction({
@@ -462,10 +434,10 @@ export function ProjectHeader() {
         entries={extensionEntries}
         onInstall={handleInstallExtension}
         onUninstall={handleUninstallExtension}
-        onCheckUpdate={(coordinate) => handleCheckUpdates([coordinate])}
+        onCheckUpdates={(coordinates) => checkMicrobitExtensionUpdates(store.host, coordinates)}
+        onApplyUpdates={handleApplyUpdates}
         onRetry={handleRetryExtension}
         onOpenRepo={(url) => window.open(url, "_blank", "noopener")}
-        onCheckAllUpdates={handleCheckAllUpdates}
         onInstallReference={handleInstallExtensionReference}
         catalogOffers={catalogOffers}
         catalogCoordinates={microbitCatalogCoordinateOrder}
