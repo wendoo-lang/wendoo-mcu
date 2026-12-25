@@ -1,10 +1,15 @@
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
 #include "core/platform/span.h"
+#include "core/runtime/binary32-parse.h"
 #include "core/runtime/binary32-transcendental.h"
 #include "core/runtime/core-func-id.h"
 #include "core/runtime/core-host-functions.h"
@@ -158,7 +163,114 @@ std::string hex(const uint8_t* bytes, size_t length) {
   return out;
 }
 
+uint32_t floatBits(float f) {
+  uint32_t bits = 0;
+  memcpy(&bits, &f, sizeof(bits));
+  return bits;
+}
+
+/** A value in [0, bound). */
+uint32_t below(std::mt19937& rng, uint32_t bound) { return static_cast<uint32_t>(rng()) % bound; }
+
+/**
+ * A decimal string of 1 to 400 random digits with an optional sign, an optional
+ * point, and an optional exponent in -60..50.
+ */
+std::string randomDecimal(std::mt19937& rng) {
+  static const char* const kSigns[] = {"", "-", "+"};
+  std::string digits(1 + below(rng, 400), '0');
+  for (char& c : digits) {
+    c = static_cast<char>('0' + below(rng, 10));
+  }
+  if (below(rng, 4) != 0) {
+    digits.insert(below(rng, static_cast<uint32_t>(digits.size()) + 1), 1, '.');
+  }
+  std::string out = kSigns[below(rng, 3)] + digits;
+  if (below(rng, 2) != 0) {
+    out += "e" + std::to_string(static_cast<int>(below(rng, 111)) - 60);
+  }
+  return out;
+}
+
+/**
+ * Digits after the point that hold every binary64 rounding boundary adjacent to
+ * a binary32 midpoint exactly; the finest is a multiple of 2^-204.
+ */
+constexpr int kBoundaryFractionDigits = 204;
+
+/** Exact fixed-point text of a nonnegative value, zero-padded to a common width. */
+std::string fixedPoint(double value) {
+  char buffer[300];
+  const int width = 40 + 1 + kBoundaryFractionDigits;
+  const int length =
+      snprintf(buffer, sizeof(buffer), "%0*.*f", width, kBoundaryFractionDigits, value);
+  REQUIRE(length == width);
+  return std::string(buffer, static_cast<size_t>(length));
+}
+
+/** `a + b`, or `a - b` when `subtract` (requires a >= b), on `fixedPoint` texts. */
+std::string addFixedPoint(std::string a, const std::string& b, bool subtract) {
+  int carry = 0;
+  for (size_t i = a.size(); i-- > 0;) {
+    if (a[i] == '.') {
+      continue;
+    }
+    const int operand = b[i] - '0' + carry;
+    int digit = a[i] - '0' + (subtract ? -operand : operand);
+    carry = (digit < 0 || digit > 9) ? 1 : 0;
+    digit += carry * (subtract ? 10 : -10);
+    a[i] = static_cast<char>('0' + digit);
+  }
+  return a;
+}
+
+/**
+ * The exact decimal text of a binary64 rounding boundary adjacent to a random
+ * binary32 midpoint, with one digit past the 17th significant one replaced.
+ */
+std::string perturbedBoundary(std::mt19937& rng) {
+  const uint32_t bits = below(rng, 0x7f800000u);
+  float lower = 0;
+  memcpy(&lower, &bits, sizeof(lower));
+  const double upper = bits == 0x7f7fffffu ? std::ldexp(1.0, 128)
+                                           : static_cast<double>(std::nextafter(lower, HUGE_VALF));
+  const double midpoint = (static_cast<double>(lower) + upper) / 2;
+  const bool subtract = below(rng, 2) != 0;
+  const double neighbor = std::nextafter(midpoint, subtract ? 0.0 : HUGE_VAL);
+  const double halfGap = std::fabs(neighbor - midpoint) / 2;
+  std::string text = addFixedPoint(fixedPoint(midpoint), fixedPoint(halfGap), subtract);
+
+  std::vector<size_t> significant;
+  for (size_t i = text.find_first_not_of("0."); i < text.size(); i++) {
+    if (text[i] != '.') {
+      significant.push_back(i);
+    }
+  }
+  const uint32_t candidates = static_cast<uint32_t>(significant.size()) - 17;
+  text[significant[17 + below(rng, candidates)]] = static_cast<char>('0' + below(rng, 10));
+  return (below(rng, 2) != 0 ? "-" : "") + text;
+}
+
 } // namespace
+
+TEST_CASE("parseNumber matches strtod rounded to binary32 on generated decimal strings") {
+  std::mt19937 rng(0x5eed1234u);
+  uint32_t mismatches = 0;
+  std::string firstMismatch;
+  for (uint32_t i = 0; i < 200000; i++) {
+    const std::string text = i % 2 == 0 ? randomDecimal(rng) : perturbedBoundary(rng);
+    const float expected = static_cast<float>(std::strtod(text.c_str(), nullptr));
+    const float actual = binary32::parseNumber(text.data(), static_cast<uint32_t>(text.size()));
+    if (floatBits(actual) != floatBits(expected)) {
+      if (mismatches == 0) {
+        firstMismatch = text;
+      }
+      mismatches++;
+    }
+  }
+  INFO("first mismatch: " << firstMismatch);
+  CHECK(mismatches == 0);
+}
 
 TEST_CASE("the pinned-numeric translation unit rounds per operation (no FMA contraction)") {
   CHECK(binary32::multiplyAddRoundsTwice());

@@ -267,6 +267,66 @@ for (const x of FORMAT_INPUTS) {
   emit(CoreFuncId.ConvNumberToString, [num(x)]);
 }
 
+/** The dyadic rational `units * 2^exponent`. */
+interface Dyadic {
+  units: bigint;
+  exponent: number;
+}
+
+/** Exact decimal form of `value` as an integer digit string and a power of ten. */
+function exactDecimal(value: Dyadic): { digits: bigint; exponent: number } {
+  if (value.exponent >= 0) {
+    return { digits: value.units << BigInt(value.exponent), exponent: 0 };
+  }
+  return { digits: value.units * 5n ** BigInt(-value.exponent), exponent: value.exponent };
+}
+
+/** Decimal strings exactly at, barely above, and barely below `value`. */
+function stringsAround(value: Dyadic): string[] {
+  const { digits, exponent } = exactDecimal(value);
+  return [
+    `${digits}e${exponent}`,
+    `${digits}.${"0".repeat(300)}1e${exponent}`,
+    `${digits - 1n}.${"9".repeat(300)}e${exponent}`,
+  ];
+}
+
+/** The two binary64 rounding boundaries adjacent to `value`, itself a binary64 value. */
+function adjacentBinary64Midpoints(value: Dyadic): Dyadic[] {
+  const lowBit = value.units.toString(2).length - 54;
+  // The binary64 spacing halves below a power of two, so its lower boundary is half as far away.
+  const isPowerOfTwo = (value.units & (value.units - 1n)) === 0n;
+  const scaled = value.units << BigInt(1 - lowBit);
+  const exponent = value.exponent + lowBit - 1;
+  return [
+    { units: scaled - (isPowerOfTwo ? 1n : 2n), exponent },
+    { units: scaled + 2n, exponent },
+  ];
+}
+
+/** The midpoint between the finite binary32 value with pattern `bits` and the next one up. */
+function binary32MidpointAbove(bits: number): Dyadic {
+  const biasedExponent = bits >>> 23;
+  const fraction = bits & 0x7fffff;
+  const significand = biasedExponent === 0 ? fraction : fraction | 0x800000;
+  return { units: BigInt(2 * significand + 1), exponent: Math.max(biasedExponent, 1) - 151 };
+}
+
+const BINARY32_MIDPOINTS = [
+  0x7f7ffffe, // the two largest finite values
+  0x7f7fffff, // the largest finite value and 2^128
+  0x3f7fffff, // just below 1
+  0x3f800000, // just above 1
+  0x4b800000, // just above 2^24
+  0x3dcccccd, // just above 0.1
+  0x2edbe6ff, // just above 1e-10
+  0x00800000, // the two smallest normals
+  0x007fffff, // the largest subnormal and the smallest normal
+  0x00400000, // two mid-range subnormals
+  0x00000001, // the two smallest subnormals
+  0x00000000, // zero and the smallest subnormal
+].map(binary32MidpointAbove);
+
 // string -> number (parseFloat grammar, partial parse, no hex, NaN -> 0).
 const PARSE_INPUTS = [
   "0",
@@ -315,6 +375,20 @@ const PARSE_INPUTS = [
   "1.7976931348623157e308",
   "5e-324",
   "340282350000000000000000000000000000000",
+  ...BINARY32_MIDPOINTS.flatMap((midpoint) => adjacentBinary64Midpoints(midpoint).flatMap(stringsAround)),
+  ...BINARY32_MIDPOINTS.map((midpoint) => stringsAround(midpoint)[0]),
+  // Magnitudes around which the C++ parser resolves to infinity or zero directly.
+  "9.99999e39",
+  "1e40",
+  "1.00001e40",
+  "9.99999e-48",
+  "1e-47",
+  "1.00001e-47",
+  // Long digit runs and leading zeros.
+  `${"1234567890".repeat(39)}1234567891e-390`,
+  `0.${"0".repeat(300)}123e310`,
+  `${"0".repeat(300)}7`,
+  "9".repeat(250),
 ];
 for (const s of PARSE_INPUTS) {
   emit(CoreFuncId.ConvStringToNumber, [mkStringValue(s)]);

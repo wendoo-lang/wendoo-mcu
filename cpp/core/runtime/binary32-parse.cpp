@@ -23,12 +23,30 @@ constexpr int kFloatMinNormalExp = -126;
 
 constexpr uint32_t kFloatQuietNaNBits = 0x7FC00000u;
 
+// Leading significant decimal digits captured exactly. Between kMinMagnitude
+// and kMaxMagnitude a binary64 rounding boundary has at most 164 significant
+// digits, so the captured digits plus a flag for a dropped nonzero digit place
+// any decimal value on the correct side of every boundary.
+constexpr int kMaxSignificantDigits = 200;
+
+// Decimal orders of magnitude resolved by big-integer arithmetic. A value of
+// order m lies in [10^(m-1), 10^m): above the maximum it is at least 10^40,
+// which rounds to infinity; below the minimum it is less than 10^-47, which
+// rounds to zero.
+constexpr int kMaxMagnitude = 40;
+constexpr int kMinMagnitude = -46;
+
+// Bit length bound of the largest big integer the conversion forms: the
+// denominator 10^(kMaxSignificantDigits - kMinMagnitude), at under 10/3 bits
+// per decimal order, or the numerator or remainder aligned to it with up to
+// kDoubleSignificandBits further bits.
+constexpr int kMaxBigIntBits =
+    (kMaxSignificantDigits - kMinMagnitude) * 10 / 3 + 1 + kDoubleSignificandBits;
+
 // A nonnegative big integer stored as base-2^32 limbs, least significant first.
-// Sized to hold the largest intermediate produced while converting any decimal
-// string that this parser will ever accept (mantissa digits times a power of
-// ten on one side, a power of ten on the other), with headroom for shifts.
+// Holds kMaxBigIntBits, plus the limb `shiftLeft` spills into and one spare.
 struct BigInt {
-  static constexpr int kMaxLimbs = 160;
+  static constexpr int kMaxLimbs = (kMaxBigIntBits + 31) / 32 + 2;
   uint32_t limbs[kMaxLimbs];
   int count;
 
@@ -148,45 +166,40 @@ void mulPow10(BigInt& value, int exp) {
   }
 }
 
-// Divide `num` by `den` (den != 0), returning the quotient and leaving the
-// remainder in `num`. Restoring long division at bit granularity; the operands
-// here are at most a few hundred bits, so this stays cheap.
-void divMod(const BigInt& num, const BigInt& den, BigInt& quotient, BigInt& remainder) {
-  quotient.setZero();
-  remainder.setZero();
-  int numBits = num.bitLength();
-  if (numBits == 0) {
-    return;
-  }
-  for (int i = 0; i <= (numBits - 1) / 32; i++) {
-    quotient.limbs[i] = 0;
-  }
-  quotient.count = (numBits - 1) / 32 + 1;
-  for (int bit = numBits - 1; bit >= 0; bit--) {
+// One step of restoring long division: bring `nextBit` down into `remainder`,
+// subtract `den` if it fits, and return the resulting quotient bit. `remainder`
+// is less than `den` before and after.
+uint32_t divideStep(BigInt& remainder, const BigInt& den, uint32_t nextBit) {
+  if (remainder.isZero()) {
+    remainder.setU32(nextBit);
+  } else {
     remainder.shiftLeft(1);
-    uint32_t numBit = (num.limbs[bit >> 5] >> (bit & 31)) & 1u;
-    if (numBit) {
-      if (remainder.count == 0) {
-        remainder.limbs[0] = 1;
-        remainder.count = 1;
-      } else {
-        remainder.limbs[0] |= 1u;
-      }
-    }
-    if (remainder.compare(den) >= 0) {
-      // remainder -= den
-      uint64_t borrow = 0;
-      for (int i = 0; i < remainder.count; i++) {
-        uint64_t d = (i < den.count) ? den.limbs[i] : 0;
-        uint64_t cur = uint64_t(remainder.limbs[i]) - d - borrow;
-        remainder.limbs[i] = uint32_t(cur);
-        borrow = (cur >> 63) & 1u;
-      }
-      remainder.trim();
-      quotient.limbs[bit >> 5] |= (1u << (bit & 31));
-    }
+    remainder.limbs[0] |= nextBit;
   }
-  quotient.trim();
+  if (remainder.compare(den) < 0) {
+    return 0;
+  }
+  uint64_t borrow = 0;
+  for (int i = 0; i < remainder.count; i++) {
+    uint64_t d = (i < den.count) ? den.limbs[i] : 0;
+    uint64_t cur = uint64_t(remainder.limbs[i]) - d - borrow;
+    remainder.limbs[i] = uint32_t(cur);
+    borrow = (cur >> 63) & 1u;
+  }
+  remainder.trim();
+  return 1;
+}
+
+// Divide `num` by `den` (den != 0) one bit at a time, returning the quotient,
+// which must fit in 64 bits, and setting `remainder`.
+uint64_t divMod(const BigInt& num, const BigInt& den, BigInt& remainder) {
+  uint64_t quotient = 0;
+  remainder.setZero();
+  for (int bit = num.bitLength() - 1; bit >= 0; bit--) {
+    uint32_t numBit = (num.limbs[bit >> 5] >> (bit & 31)) & 1u;
+    quotient = (quotient << 1) | divideStep(remainder, den, numBit);
+  }
+  return quotient;
 }
 
 // Assemble a binary64 from a sign, a normalized-or-subnormal 53-bit significand,
@@ -215,16 +228,17 @@ uint64_t assembleDouble(bool negative, uint64_t significand, int exponent) {
   return signBit | (uint64_t(biased) << kDoubleMantissaBits) | (significand & kDoubleMantissaMask);
 }
 
-// Convert the decimal value (digits * 10^decimalExp, all digits captured in
-// `digits` as a big integer with `decimalExp` applied) to the binary64 bit
-// pattern, correctly rounded to nearest, ties to even. `digits` is nonzero.
-uint64_t decimalToDouble(bool negative, BigInt& digits, int decimalExp, bool droppedNonzero) {
+// Convert the decimal value num * 10^decimalExp to the binary64 bit pattern,
+// correctly rounded to nearest, ties to even. `num` is nonzero and is
+// overwritten; the value's decimal order of magnitude must lie in
+// [kMinMagnitude, kMaxMagnitude], where every binary64 is normal.
+// `droppedNonzero` marks a true value above the given one by less than one unit
+// of the last captured digit.
+uint64_t decimalToDouble(bool negative, BigInt& num, int decimalExp, bool droppedNonzero) {
   uint64_t signBit = negative ? (uint64_t(1) << 63) : 0;
 
-  // Form numerator / denominator so the true value is num / den.
-  BigInt num;
+  // Form numerator / denominator so the value is num / den.
   BigInt den;
-  num = digits;
   den.setU32(1);
   if (decimalExp >= 0) {
     mulPow10(num, decimalExp);
@@ -232,78 +246,36 @@ uint64_t decimalToDouble(bool negative, BigInt& digits, int decimalExp, bool dro
     mulPow10(den, -decimalExp);
   }
 
-  // Position of the value's most significant binary bit, estimated from bit
-  // lengths and corrected to be exact below. value lies in
-  // [2^msbExp, 2^(msbExp+1)).
+  // Exponent of the value's most significant binary bit, estimated from bit
+  // lengths: exact or one too high.
   int msbExp = num.bitLength() - den.bitLength();
 
-  // Number of significand bits the format can hold for this magnitude:
-  // kDoubleSignificandBits when normal, fewer in the subnormal range.
-  int allowedBits = kDoubleSignificandBits;
-  if (msbExp < kDoubleMinNormalExp) {
-    allowedBits += (msbExp - kDoubleMinNormalExp);
-    if (allowedBits < 0) {
-      allowedBits = 0;
-    }
-  }
-
   // Scale numerator/denominator by a power of two so the integer quotient holds
-  // exactly the significand bits: quotientExp is the binary exponent of the
-  // quotient's least significant bit, value == quotient * 2^quotientExp + frac.
-  int quotientExp;
-  if (msbExp < kDoubleMinNormalExp) {
-    quotientExp = kDoubleMinNormalExp - (kDoubleSignificandBits - 1);
+  // the significand bits: quotientExp is the binary exponent of the quotient's
+  // least significant bit, value == quotient * 2^quotientExp + frac.
+  int quotientExp = msbExp - (kDoubleSignificandBits - 1);
+  if (quotientExp <= 0) {
+    num.shiftLeft(-quotientExp);
   } else {
-    quotientExp = msbExp - (allowedBits - 1);
-  }
-  int shift = -quotientExp;
-  if (shift >= 0) {
-    num.shiftLeft(shift);
-  } else {
-    den.shiftLeft(-shift);
+    den.shiftLeft(quotientExp);
   }
 
-  BigInt quotient;
   BigInt remainder;
-  divMod(num, den, quotient, remainder);
+  uint64_t q = divMod(num, den, remainder);
 
-  uint64_t q = 0;
-  for (int i = quotient.count - 1; i >= 0; i--) {
-    q = (q << 32) | quotient.limbs[i];
+  // An estimate one too high leaves the quotient one bit short; divide one bit
+  // further.
+  if ((q & kDoubleImplicitBit) == 0) {
+    q = (q << 1) | divideStep(remainder, den, 0);
+    quotientExp--;
   }
 
-  // The bit-length estimate can be one too low, giving a quotient with one extra
-  // bit; fold that bit back into quotientExp by re-dividing one position higher.
-  if (q >> allowedBits) {
-    den.shiftLeft(1);
-    quotientExp++;
-    divMod(num, den, quotient, remainder);
-    q = 0;
-    for (int i = quotient.count - 1; i >= 0; i--) {
-      q = (q << 32) | quotient.limbs[i];
-    }
-  }
-
-  // Round to nearest, ties to even, using the exact remainder fraction
-  // (remainder / den) below the least significant kept bit. When digits beyond
-  // the captured window were dropped and at least one was nonzero, the true
-  // fraction is strictly larger than remainder/den by less than one unit in the
-  // last kept place, so a computed exact-half becomes a strictly-greater-half
-  // (round up) and a computed below-half stays below half.
-  bool roundUp = false;
-  if (!remainder.isZero()) {
-    BigInt twice = remainder;
-    twice.shiftLeft(1);
-    int cmp = twice.compare(den);
-    if (cmp > 0) {
-      roundUp = true;
-    } else if (cmp == 0) {
-      roundUp = droppedNonzero ? true : ((q & 1u) != 0);
-    }
-  } else if (droppedNonzero) {
-    // The captured part divided exactly, but unseen nonzero digits push the true
-    // value above the kept significand; less than half a unit, so never rounds.
-  }
+  // Round to nearest, ties to even, using the exact fraction (remainder / den)
+  // below the least significant kept bit. A dropped nonzero digit puts the true
+  // fraction strictly above it, so a computed exact half rounds up.
+  remainder.shiftLeft(1);
+  int cmp = remainder.compare(den);
+  bool roundUp = cmp > 0 || (cmp == 0 && (droppedNonzero || (q & 1u) != 0));
   if (roundUp) {
     q++;
   }
@@ -462,21 +434,21 @@ float parseNumber(const char* bytes, uint32_t length) {
   digits.setZero();
   int fractionDigits = 0;
   bool sawDigit = false;
-  // The big integer captures the leading significant digits; positions beyond
-  // the captured window are tracked only as a magnitude shift (for integer-part
-  // digits) plus a sticky flag (any dropped nonzero digit), which together
-  // suffice for correct rounding because dropped digits sit far below the
-  // result's least significant bit.
+  // The big integer captures the leading significant digits. Zeros before the
+  // first nonzero digit only move the decimal exponent; positions beyond the
+  // captured window are tracked as a magnitude shift (for integer-part digits)
+  // plus a sticky flag (any dropped nonzero digit).
   int extraIntegerDigits = 0;
   bool droppedNonzero = false;
-  constexpr int kMaxSignificantDigits = 768;
   int capturedDigits = 0;
 
   // Integer part.
   while (i < length && isDigit(bytes[i])) {
     sawDigit = true;
     int d = bytes[i] - '0';
-    if (capturedDigits < kMaxSignificantDigits) {
+    if (d == 0 && digits.isZero()) {
+      // Leading zero: not significant.
+    } else if (capturedDigits < kMaxSignificantDigits) {
       digits.mulAddSmall(10, uint32_t(d));
       capturedDigits++;
     } else {
@@ -494,7 +466,9 @@ float parseNumber(const char* bytes, uint32_t length) {
     while (i < length && isDigit(bytes[i])) {
       sawDigit = true;
       int d = bytes[i] - '0';
-      if (capturedDigits < kMaxSignificantDigits) {
+      if (d == 0 && digits.isZero()) {
+        fractionDigits++;
+      } else if (capturedDigits < kMaxSignificantDigits) {
         digits.mulAddSmall(10, uint32_t(d));
         capturedDigits++;
         fractionDigits++;
@@ -543,15 +517,13 @@ float parseNumber(const char* bytes, uint32_t length) {
   }
 
   // The decimal order of magnitude is decimalExp plus the captured digit count.
-  // binary64's finite range is about 10^-324 to 10^308; anything far outside
-  // that overflows to a signed infinity (which frounds to a signed infinity) or
-  // underflows to a signed zero. Resolving these directly keeps the big-integer
-  // powers of ten bounded and matches the correctly-rounded result.
+  // Resolving values outside binary32's range here keeps the big-integer powers
+  // of ten bounded.
   long magnitude = long(decimalExp) + capturedDigits;
-  if (magnitude > 400) {
+  if (magnitude > kMaxMagnitude) {
     return bitsToFloat(signBit | (uint32_t(kFloatMaxBiasedExp) << kFloatMantissaBits));
   }
-  if (magnitude < -400) {
+  if (magnitude < kMinMagnitude) {
     return bitsToFloat(signBit);
   }
 
