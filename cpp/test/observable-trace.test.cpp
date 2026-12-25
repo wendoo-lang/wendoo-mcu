@@ -4,6 +4,7 @@
 #include "core/runtime/execution-context.h"
 #include "core/runtime/fiber-scheduler.h"
 #include "core/runtime/managed-heap.h"
+#include "core/runtime/type-registry.h"
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
 #include "hostkit/observable-trace.h"
@@ -65,9 +66,11 @@ struct BytecodeActionTraceTap : VmObserver {
 
 /** A managed heap over its own region, large enough that no allocation collects. */
 struct TraceHeap {
+  explicit TraceHeap(const ProgramImage* program = nullptr) : heap(arena, program) {}
+
   std::vector<uint8_t> storage = std::vector<uint8_t>(16 * 1024);
   RegionArena arena{Span<uint8_t>(storage.data(), storage.size())};
-  wendoo::ManagedHeap heap{arena};
+  wendoo::ManagedHeap heap;
 };
 
 /** Call-site id the bytecode-action fixtures bind their dispatch to. */
@@ -233,6 +236,78 @@ TEST_CASE("a list is numbered before the list it holds") {
   writer.hostActionCall(1, 0, {}, outer);
   const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
                                "action 1 site 0 args 0 result list 2 list 1 ref 0 ref 1\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE(
+    "a struct with added fields renders their count, its slots, then their names and values") {
+  ProgramBuilder b;
+  b.poolString("left").poolString("a\"b");
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h(&image);
+  Value holder;
+  REQUIRE(h.heap.newStruct(0, 1, nullptr, holder));
+  h.heap.structSet(h.heap.structOf(holder), 0, Value::number(1.0f));
+  REQUIRE(h.heap.structSetAdded(h.heap.structOf(holder), {false, false, 0.0f, 1}, wendoo::kNilValue,
+                                nullptr));
+  REQUIRE(h.heap.structSetAdded(h.heap.structOf(holder), {false, false, 0.0f, 0},
+                                Value::boolean(true), nullptr));
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, holder);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 0 result struct 1 added 2 number 3f800000"
+                               " \"a\\\"b\" nil \"left\" bool 1\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("a struct held by its own added field renders a ref") {
+  ProgramBuilder b;
+  b.poolString("self");
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h(&image);
+  Value self;
+  REQUIRE(h.heap.newStruct(0, 0, nullptr, self));
+  REQUIRE(h.heap.structSetAdded(h.heap.structOf(self), {false, false, 0.0f, 0}, self, nullptr));
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, self);
+  const std::string expected = "mctrace 3\nprofile 0\nprecision f32\n"
+                               "action 1 site 0 args 0 result struct 0 added 1 \"self\" ref 0\n";
+  CHECK(sink.text() == expected);
+}
+
+TEST_CASE("each native-backed value printed takes a number of its own") {
+  ProgramBuilder b;
+  b.poolString("Pair");
+  b.structType(0, 0);
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+  TraceHeap h(&image);
+  const wendoo::TypeRegistry types(image);
+  h.heap.setTypes(&types);
+  const Value native = Value::structValue(wendoo::TARGET_TYPE_ATOM_BASE, 0);
+  Value list;
+  Value managed;
+  REQUIRE(h.heap.newList(0, nullptr, list));
+  REQUIRE(h.heap.newStruct(0, 0, nullptr, managed));
+  for (const Value& item : {native, native, managed, managed}) {
+    REQUIRE(h.heap.listPush(h.heap.list(list), item, nullptr));
+  }
+
+  StringTextSink sink;
+  ObservableTraceWriter writer(sink, image);
+  writer.setHeap(&h.heap);
+  writer.hostActionCall(1, 0, {}, list);
+  const std::string expected =
+      "mctrace 3\nprofile 0\nprecision f32\n"
+      "action 1 site 0 args 0 result list 4 opaque opaque struct 0 ref 3\n";
   CHECK(sink.text() == expected);
 }
 

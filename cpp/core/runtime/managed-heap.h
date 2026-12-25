@@ -124,20 +124,32 @@ struct MapObject {
   bool mark;
 };
 
+/** Sentinel object handle: no object. */
+inline constexpr uint32_t kNoHeapHandle = 0xffffffffu;
+
 /**
- * A managed closed struct: a fixed `slotCount`-sized {@link Value} slot array
- * drawn from a size-classed slab and indexed directly by numeric field id
- * (`maxFieldId + 1` slots; retired ids leave reserved nil holes). The backing
- * is fixed at allocation and never grows. `mark` is the collector's
- * reachability bit; `copying` guards the recursive deep copy against
- * self-referential cycles. A fieldless struct has `slotCount == 0` and a null
- * `slots`.
+ * A managed struct: a fixed `slotCount`-sized {@link Value} slot array drawn
+ * from a size-classed slab and indexed directly by numeric field id
+ * (`maxFieldId + 1` slots; retired ids leave reserved nil holes), plus its added
+ * fields. The slot backing is fixed at allocation and never grows. `mark` is the
+ * collector's reachability bit. A fieldless struct has `slotCount == 0` and a
+ * null `slots`.
  */
 struct StructObject {
   Value* slots;
   uint32_t slotCount;
+  /**
+   * Handle of the {@link MapObject} holding the added fields, name to value in
+   * the order the names were first stored, or {@link kNoHeapHandle} until the
+   * first one is stored.
+   */
+  uint32_t added;
+  /**
+   * Handle of this struct's copy while a deep copy that reached it runs, else
+   * {@link kNoHeapHandle}.
+   */
+  uint32_t copy;
   bool mark;
-  bool copying;
 };
 
 /**
@@ -316,7 +328,11 @@ public:
   /** Resolves a `Map` value to its object. Requires a live map handle. */
   MapObject* map(const Value& value) const;
 
-  /** Resolves a `Struct` value to its object. Requires a live struct handle. */
+  /**
+   * Resolves a `Struct` value to its object, or null for a native-backed value,
+   * which has none. Requires a live handle otherwise. Without a type registry
+   * ({@link setTypes}) every struct value resolves as managed.
+   */
   StructObject* structOf(const Value& value) const;
 
   /** Resolves a captures handle to its object. Requires a live handle. */
@@ -328,12 +344,37 @@ public:
   Value structGet(const StructObject* obj, uint32_t fieldId) const;
   void structSet(StructObject* obj, uint32_t fieldId, const Value& value);
 
+  // Added fields: those stored under names the struct's type lacks. A field of
+  // the type takes precedence over an added field of its name, so resolve a name
+  // in the type first. `name` must be a string key.
+
+  /** The value of added field `name`, or nil when `obj` has none of that name. */
+  Value structGetAdded(const StructObject* obj, const MapKey& name) const;
+
   /**
-   * Deep-copies a struct value (recursively, struct slots only) into `out`;
-   * lists, maps, and primitives pass through by reference. Self-referential
-   * structs terminate: a node already being copied yields the original.
-   * Allocates new structs, keeping the in-flight copies rooted across a
-   * collection; returns false on heap exhaustion.
+   * Stores `value`, uncopied, as added field `name`: replaces the value of the
+   * added field of that name in place, or adds one after the others. Collects
+   * over `roots` and retries once on exhaustion, so the struct, `name` and
+   * `value` must be rooted; returns false when the heap cannot back the field.
+   */
+  bool structSetAdded(StructObject* obj, const MapKey& name, const Value& value, GcRoots* roots);
+
+  /** The added fields of `obj` in order, string-keyed, or null when it has none. */
+  const MapObject* structAdded(const StructObject* obj) const;
+
+  /**
+   * Resolves the bytes of string map key `key`. Returns false for a borrowed key
+   * with no program configured or an index outside its string table.
+   */
+  bool keyStringContent(const MapKey& key, const char*& bytes, uint32_t& length) const;
+
+  /**
+   * Deep-copies `value` into `out`. A managed struct copies to a new struct with
+   * recursively copied slots and added fields; each struct reached is copied
+   * once, so the copy has the shape of its source, cycles included. A
+   * native-backed struct yields its type's snapshot, or itself without one; every
+   * other value is shared. `value` must be rooted. Returns false, leaving `out`
+   * untouched, on heap exhaustion.
    */
   bool deepCopy(const Value& value, GcRoots* roots, Value& out);
 
@@ -428,31 +469,23 @@ public:
   };
 
 private:
-  // A non-null roots wrapper for the allocations inside a deep copy, so each
-  // collects over the caller's roots on failure. The in-flight copies are kept
-  // reachable by {@link collect} marking the pin chain.
-  class DeepCopyRoots : public GcRoots {
-  public:
-    explicit DeepCopyRoots(GcRoots* external) : external_(external) {}
-    void enumerateRoots(GcMarker& marker) override {
-      if (external_ != nullptr) {
-        external_->enumerateRoots(marker);
-      }
-    }
-
-  private:
-    GcRoots* external_;
-  };
-
   ListObject* allocListObject(GcRoots* roots);
   MapObject* allocMapObject(GcRoots* roots);
   bool listEnsureCapacity(ListObject* obj, uint32_t needed, GcRoots* roots);
   bool mapEnsureCapacity(MapObject* obj, uint32_t needed, GcRoots* roots);
   uint32_t mapFind(const MapObject* obj, const MapKey& key) const;
-  bool deepCopyInto(const Value& value, DeepCopyRoots& roots, Value& out);
-  // Resolves a map key's string content for content comparison. Returns false
-  // for a borrowed key with no program configured.
-  bool keyStringContent(const MapKey& key, const char*& bytes, uint32_t& length) const;
+  // The object holding `obj`'s added fields, allocated empty when it has none
+  // yet, or null when the heap cannot back it.
+  MapObject* ensureAddedObject(StructObject* obj, GcRoots* roots);
+  // Writes what a deep copy holds in place of `value` to `out`. A managed struct
+  // met for the first time gets a new empty struct, and is written to `entered`
+  // for the caller to fill with copyContents; otherwise `entered` is null.
+  bool copyReference(const Value& value, GcRoots* roots, Value& out, StructObject*& entered);
+  // Fills the copy of `source` with copies of its slots and added fields.
+  bool copyContents(StructObject* source, GcRoots* roots);
+  // Clears the copy handles of `source` and every struct a deep copy reached
+  // through it.
+  void clearCopyHandles(StructObject* source);
   bool keyEqual(const MapKey& a, const MapKey& b) const;
 
   uint32_t handleOf(const void* object) const {

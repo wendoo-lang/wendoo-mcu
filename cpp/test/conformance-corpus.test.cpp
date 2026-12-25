@@ -120,11 +120,10 @@ CorpusManifest readManifest() {
 
 /**
  * Corpus cases this VM does not replay, each for a capability it lacks.
- * `struct-routed-literal-root` needs a struct type that keeps fields in its
- * own storage and routes a field through a field setter, which this VM does
- * not register.
+ * `struct-native-added-field` needs a native-backed struct value that holds
+ * added fields; this VM keeps such a value inline, with nowhere to hold one.
  */
-constexpr std::array<const char*, 1> kUnreplayedCases{"struct-routed-literal-root"};
+constexpr std::array<const char*, 1> kUnreplayedCases{"struct-native-added-field"};
 
 /** True when this VM does not replay `entry`; see {@link kUnreplayedCases}. */
 bool isUnreplayed(const CorpusCase& entry) {
@@ -212,7 +211,7 @@ std::string runImageTrace(const ProgramImage& image, RegionArena& arena,
   wendoo::TypeRegistry types(image);
   const auto registeredStructs = wendoo::test::makeConformanceRegisteredStructSlotCounts();
   types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
-  const auto nativeStructs = wendoo::test::makeConformanceNativeStructBindings();
+  const auto nativeStructs = wendoo::test::makeConformanceNativeStructBindings(types);
   types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
   types.setRegisteredStructFields({wendoo::test::kConformanceRegisteredStructFields.data(),
                                    wendoo::test::kConformanceRegisteredStructFields.size()});

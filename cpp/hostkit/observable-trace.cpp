@@ -359,17 +359,39 @@ void ObservableTraceWriter::nestedValueToken(const Value& value, std::vector<uin
   case ValueTag::Struct: {
     const StructObject* obj = heap_ == nullptr ? nullptr : heap_->structOf(value);
     if (obj == nullptr) {
+      // Native-backed values carry no identity, so each one printed takes a
+      // number of its own and none is met again.
+      printed.push_back(kNoHeapHandle);
       w_.text(kOpaqueValueToken);
       return;
     }
     if (refToken(value.structHandle(), printed)) {
       return;
     }
+    const MapObject* added = heap_->structAdded(obj);
+    const uint32_t addedCount = added == nullptr ? 0 : added->size;
     w_.text("struct ");
     w_.hex(obj->slotCount);
+    if (addedCount > 0) {
+      w_.text(" added ");
+      w_.hex(addedCount);
+    }
     for (uint32_t i = 0; i < obj->slotCount; i++) {
       w_.ch(' ');
       nestedValueToken(heap_->structGet(obj, i), printed);
+    }
+    for (uint32_t i = 0; i < addedCount; i++) {
+      const MapEntry& entry = added->entries[i];
+      const char* name = nullptr;
+      uint32_t nameLength = 0;
+      w_.ch(' ');
+      if (heap_->keyStringContent(entry.key, name, nameLength)) {
+        quoteBytes(w_, reinterpret_cast<const uint8_t*>(name), nameLength);
+      } else {
+        w_.text(kOpaqueValueToken);
+      }
+      w_.ch(' ');
+      nestedValueToken(entry.value, printed);
     }
     return;
   }

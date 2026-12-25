@@ -42,13 +42,14 @@ using NativeStructSnapshot = Value (*)(const Value& source);
 using NativeStructExists = bool (*)(const Value& source);
 
 /**
- * One native struct type's hooks, keyed by the typeId a native struct value of
- * that type carries. The `getter` maps a source value and field id to the field
- * value; the `setter` writes a field and reports accept/reject; the `exists`
- * hook reports whether the value's host object still exists.
+ * One struct type's hooks, keyed by the typeId a value of that type carries. The
+ * `getter` maps a source value and field id to the field value; the `setter`
+ * writes a field and reports accept/reject; the `exists` hook reports whether
+ * the value's host object still exists. The field hooks serve managed and
+ * native-backed values alike.
  */
 struct NativeStructTypeBinding {
-  /** TypeId a native struct value of this type carries (its `Value::typeId`). */
+  /** TypeId a struct value of this type carries (its `Value::typeId`). */
   uint32_t typeId;
 
   /** Field reader. Must be non-null. */
@@ -100,6 +101,24 @@ struct RegisteredStructFields {
   Span<const RegisteredStructField> fields;
 };
 
+/** Sentinel string-table index: the name is not a program string. */
+inline constexpr uint32_t kNoStringIdx = 0xffffffffu;
+
+/** One field of a struct type as {@link TypeRegistry::structFieldAt} yields it. */
+struct StructFieldInfo {
+  /** The field name's bytes, not NUL-terminated. */
+  const char* name;
+
+  /** Byte length of {@link name}. */
+  uint32_t nameLength;
+
+  /** The name's program string-table index, or {@link kNoStringIdx} for a host-registered type. */
+  uint32_t nameStringIdx;
+
+  /** The field's durable id, which is also its storage slot. */
+  uint32_t fieldId;
+};
+
 /**
  * Resolves type identities against the decoded program image: struct field
  * names and slot counts, the instantiated container types the core builtins
@@ -107,8 +126,8 @@ struct RegisteredStructFields {
  * hook of a struct type. Mirrors the role of `runtime.types` in
  * external/wendoo-lang/packages/core/src/runtime/vm.ts on the device.
  *
- * A program-local struct has no native getter/setter; its fields are managed
- * slab slots indexed by field id.
+ * A struct type with no getter or setter keeps its fields in managed slab slots
+ * indexed by field id.
  */
 class TypeRegistry {
 public:
@@ -200,6 +219,46 @@ public:
     return false;
   }
 
+  /**
+   * Reads the field at position `index` of the type of a struct value carrying
+   * `typeId`, in the order the type lists its fields, into `out`. `typeId` is as
+   * for {@link findStructField}. Returns false when the type has no field at
+   * that position.
+   */
+  bool structFieldAt(uint32_t typeId, uint32_t index, StructFieldInfo& out) const {
+    uint32_t atomId = typeId;
+    if (typeId < program_->types.size()) {
+      const TypeEntry& entry = program_->types[typeId];
+      if (entry.tag == TypeTag::Struct) {
+        if (index >= entry.structOf.fieldsCount) {
+          return false;
+        }
+        const StructFieldRef& field = program_->structFields[entry.structOf.fieldsOffset + index];
+        const StringRef& ref = program_->strings[field.nameStringIdx];
+        out = {reinterpret_cast<const char*>(program_->stringData.data()) + ref.offset, ref.length,
+               field.nameStringIdx, field.fieldId};
+        return true;
+      }
+      if (entry.tag != TypeTag::Atom) {
+        return false;
+      }
+      atomId = entry.atom.atomId;
+    }
+    for (const RegisteredStructFields& row : registeredFields_) {
+      if (row.atomId != atomId) {
+        continue;
+      }
+      if (index < row.fields.size()) {
+        const RegisteredStructField& field = row.fields[index];
+        out = {field.name, static_cast<uint32_t>(std::strlen(field.name)), kNoStringIdx,
+               field.fieldId};
+        return true;
+      }
+      index -= static_cast<uint32_t>(row.fields.size());
+    }
+    return false;
+  }
+
   /** Type-table index of `List<elemTypeIdx>`, or {@link kNoTypeIdx} when the program has none. */
   uint32_t findListType(uint32_t elemTypeIdx) const {
     for (uint32_t i = 0; i < program_->types.size(); i++) {
@@ -236,12 +295,16 @@ public:
 
   /**
    * Whether a struct value carrying `typeId` is a managed heap struct: a
-   * program struct type, or a registered atom struct type with storage slots.
-   * A host-built struct whose type the program's table lacks carries the type's
-   * atom id. Native struct values (an injected execution context, a device
-   * receiver) carry type ids outside this set and hold no heap handle.
+   * program struct type, a registered atom struct type with storage slots, or
+   * no type at all ({@link kNoTypeIdx}). A host-built struct whose type the
+   * program's table lacks carries the type's atom id. Native struct values (an
+   * injected execution context, a device receiver) carry type ids outside this
+   * set and hold no heap handle.
    */
   bool isManagedStructType(uint32_t typeId) const {
+    if (typeId == kNoTypeIdx) {
+      return true;
+    }
     uint32_t slotCount = 0;
     if (typeId >= program_->types.size()) {
       return registeredStructSlotCount(typeId, slotCount);
@@ -253,18 +316,15 @@ public:
     return entry.tag == TypeTag::Atom && registeredStructSlotCount(entry.atom.atomId, slotCount);
   }
 
-  /** Whether a struct value carrying `typeId` is of a registered native struct type. */
-  bool isNativeStructType(uint32_t typeId) const { return findNativeStruct(typeId) != nullptr; }
-
-  /** The native field getter for a struct value carrying `typeId`, or null for a managed-slot
-   * struct. */
+  /** The field getter for a struct value carrying `typeId`, or null when its type registers none.
+   */
   NativeStructFieldGetter nativeStructGetter(uint32_t typeId) const {
     const NativeStructTypeBinding* binding = findNativeStruct(typeId);
     return binding != nullptr ? binding->getter : nullptr;
   }
 
-  /** The native field setter for a struct value carrying `typeId`, or null for a managed-slot
-   * struct. */
+  /** The field setter for a struct value carrying `typeId`, or null when its type registers none.
+   */
   NativeStructFieldSetter nativeStructSetter(uint32_t typeId) const {
     const NativeStructTypeBinding* binding = findNativeStruct(typeId);
     return binding != nullptr ? binding->setter : nullptr;
@@ -286,6 +346,10 @@ public:
 
 private:
   const NativeStructTypeBinding* findNativeStruct(uint32_t typeId) const {
+    // A binding keyed kNoTypeIdx is for a type the program lacks; it serves no value.
+    if (typeId == kNoTypeIdx) {
+      return nullptr;
+    }
     for (size_t i = 0; i < nativeStructs_.size(); i++) {
       if (nativeStructs_[i].typeId == typeId) {
         return &nativeStructs_[i];

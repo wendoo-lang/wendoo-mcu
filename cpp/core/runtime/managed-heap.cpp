@@ -166,8 +166,9 @@ bool ManagedHeap::newStruct(uint32_t typeId, uint32_t slotCount, GcRoots* roots,
   }
   obj->slots = slots;
   obj->slotCount = slotCount;
+  obj->added = kNoHeapHandle;
+  obj->copy = kNoHeapHandle;
   obj->mark = false;
-  obj->copying = false;
   out = Value::structValue(typeId, handleOf(obj));
   return true;
 }
@@ -369,9 +370,8 @@ MapObject* ManagedHeap::map(const Value& value) const {
 }
 
 StructObject* ManagedHeap::structOf(const Value& value) const {
-  // A value of a registered native struct type carries an opaque host token,
-  // not a heap handle; there is no StructObject to resolve for it.
-  if (types_ != nullptr && types_->isNativeStructType(value.typeId())) {
+  // A native-backed value carries an opaque host token, not a heap handle.
+  if (types_ != nullptr && !types_->isManagedStructType(value.typeId())) {
     return nullptr;
   }
   return static_cast<StructObject*>(fromHandle(value.structHandle()));
@@ -391,56 +391,120 @@ void ManagedHeap::structSet(StructObject* obj, uint32_t fieldId, const Value& va
   }
 }
 
-bool ManagedHeap::deepCopyInto(const Value& value, DeepCopyRoots& roots, Value& out) {
+const MapObject* ManagedHeap::structAdded(const StructObject* obj) const {
+  return obj->added == kNoHeapHandle ? nullptr : static_cast<MapObject*>(fromHandle(obj->added));
+}
+
+Value ManagedHeap::structGetAdded(const StructObject* obj, const MapKey& name) const {
+  const MapObject* added = structAdded(obj);
+  return added == nullptr ? kNilValue : mapGet(added, name);
+}
+
+MapObject* ManagedHeap::ensureAddedObject(StructObject* obj, GcRoots* roots) {
+  if (obj->added == kNoHeapHandle) {
+    Value added;
+    if (!newMap(kNoTypeIdx, roots, added)) {
+      return nullptr;
+    }
+    obj->added = added.containerHandle();
+  }
+  return static_cast<MapObject*>(fromHandle(obj->added));
+}
+
+bool ManagedHeap::structSetAdded(StructObject* obj, const MapKey& name, const Value& value,
+                                 GcRoots* roots) {
+  MapObject* added = ensureAddedObject(obj, roots);
+  return added != nullptr && mapSet(added, name, value, roots);
+}
+
+bool ManagedHeap::copyReference(const Value& value, GcRoots* roots, Value& out,
+                                StructObject*& entered) {
+  entered = nullptr;
   if (!value.isStruct()) {
-    // Lists, maps, primitives, enums, functions: copied by reference.
     out = value;
     return true;
   }
-  // A native struct value (an injected execution context, a device receiver)
-  // is not a heap object and holds no heap handle; it is copied by reference,
-  // unless its type registers a snapshot, which materializes the handle.
-  if (types_ != nullptr && !types_->isManagedStructType(value.typeId())) {
+  StructObject* source = structOf(value);
+  if (source == nullptr) {
     const NativeStructSnapshot snapshot = types_->nativeStructSnapshot(value.typeId());
     out = snapshot != nullptr ? snapshot(value) : value;
     return true;
   }
-  StructObject* src = structOf(value);
-  if (src->copying) {
-    // A node already in the current copy chain yields the original (cycle guard).
-    out = value;
+  if (source->copy == kNoHeapHandle) {
+    Value copy;
+    if (!newStruct(value.typeId(), source->slotCount, roots, copy)) {
+      return false;
+    }
+    source->copy = copy.structHandle();
+    entered = source;
+  }
+  out = Value::structValue(value.typeId(), source->copy);
+  return true;
+}
+
+bool ManagedHeap::copyContents(StructObject* source, GcRoots* roots) {
+  // Objects never relocate, and each new struct is stored in its holder before
+  // the next allocation, so the pinned outermost copy keeps all of them live.
+  StructObject* copy = static_cast<StructObject*>(fromHandle(source->copy));
+  StructObject* entered = nullptr;
+  for (uint32_t i = 0; i < source->slotCount; i++) {
+    if (!copyReference(source->slots[i], roots, copy->slots[i], entered) ||
+        (entered != nullptr && !copyContents(entered, roots))) {
+      return false;
+    }
+  }
+  const MapObject* sourceAdded = structAdded(source);
+  if (sourceAdded == nullptr) {
     return true;
   }
-  const uint32_t slotCount = src->slotCount;
-  Value copyValue;
-  if (!newStruct(value.typeId(), slotCount, &roots, copyValue)) {
+  MapObject* copyAdded = ensureAddedObject(copy, roots);
+  if (copyAdded == nullptr || !mapEnsureCapacity(copyAdded, sourceAdded->size, roots)) {
     return false;
   }
-  // The pool and slabs never relocate live objects, so these stay valid for the
-  // recursion: `value` is rooted by the caller and `copyValue` is pinned below.
-  StructObject* source = structOf(value);
-  StructObject* dest = structOf(copyValue);
-  source->copying = true;
-  PinNode pin{copyValue, pinHead_};
-  pinHead_ = &pin;
-  bool ok = true;
-  for (uint32_t i = 0; i < slotCount; i++) {
-    Value childOut;
-    if (!deepCopyInto(source->slots[i], roots, childOut)) {
-      ok = false;
-      break;
+  for (uint32_t i = 0; i < sourceAdded->size; i++) {
+    MapEntry& entry = copyAdded->entries[i];
+    entry.key = sourceAdded->entries[i].key;
+    if (!copyReference(sourceAdded->entries[i].value, roots, entry.value, entered)) {
+      return false;
     }
-    dest->slots[i] = childOut;
+    copyAdded->size = i + 1;
+    if (entered != nullptr && !copyContents(entered, roots)) {
+      return false;
+    }
   }
-  pinHead_ = pin.next;
-  source->copying = false;
-  out = copyValue;
-  return ok;
+  return true;
+}
+
+void ManagedHeap::clearCopyHandles(StructObject* source) {
+  source->copy = kNoHeapHandle;
+  const MapObject* added = structAdded(source);
+  const uint32_t addedCount = added == nullptr ? 0 : added->size;
+  for (uint32_t i = 0; i < source->slotCount + addedCount; i++) {
+    const Value& held =
+        i < source->slotCount ? source->slots[i] : added->entries[i - source->slotCount].value;
+    StructObject* reached = held.isStruct() ? structOf(held) : nullptr;
+    if (reached != nullptr && reached->copy != kNoHeapHandle) {
+      clearCopyHandles(reached);
+    }
+  }
 }
 
 bool ManagedHeap::deepCopy(const Value& value, GcRoots* roots, Value& out) {
-  DeepCopyRoots dcRoots(roots);
-  return deepCopyInto(value, dcRoots, out);
+  Value copy;
+  StructObject* entered = nullptr;
+  if (!copyReference(value, roots, copy, entered)) {
+    return false;
+  }
+  if (entered != nullptr) {
+    Pin pinCopy(*this, copy);
+    const bool copied = copyContents(entered, roots);
+    clearCopyHandles(entered);
+    if (!copied) {
+      return false;
+    }
+  }
+  out = copy;
+  return true;
 }
 
 bool ManagedHeap::listEnsureCapacity(ListObject* obj, uint32_t needed, GcRoots* roots) {
@@ -660,17 +724,16 @@ void ManagedHeap::mark(const Value& value) {
       }
     }
   } else if (value.isStruct()) {
-    // A native struct value (an injected execution context, a device receiver)
-    // is not a heap object and holds no heap handle; tracing must not resolve
-    // it.
-    if (types_ != nullptr && !types_->isManagedStructType(value.typeId())) {
-      return;
-    }
+    // A native-backed value (an injected execution context, a device receiver)
+    // has no heap object to trace.
     StructObject* obj = structOf(value);
-    if (!obj->mark) {
+    if (obj != nullptr && !obj->mark) {
       obj->mark = true;
       for (uint32_t i = 0; i < obj->slotCount; i++) {
         mark(obj->slots[i]);
+      }
+      if (obj->added != kNoHeapHandle) {
+        mark(Value::map(kNoTypeIdx, obj->added));
       }
     }
   } else if (value.isFunction()) {

@@ -124,8 +124,8 @@ bool stringValueBytes(const Value& value, const ProgramImage& program, const Man
 
 /**
  * Reads struct field `fieldId` of `source` into `out`: dispatches to the type's
- * native getter when one is registered, else reads the managed slab slot.
- * Returns false when a native getter has no bound context to read. Mirrors
+ * getter when one is registered, else reads the managed slab slot.
+ * Returns false when a getter has no bound context to read. Mirrors
  * `readStructFieldById` in external/wendoo-lang/.../vm.ts. Requires a
  * non-null `surface.heap`.
  */
@@ -147,7 +147,7 @@ bool readStructFieldById(const RuntimeSurface& surface, const Value& source, uin
 
 /**
  * Writes struct field `fieldId` of `source` as a pure store: dispatches to the
- * type's native setter when one is registered (returning its accept/reject),
+ * type's setter when one is registered (returning its accept/reject),
  * else writes the managed slab slot. Mirrors `writeStructFieldById` in
  * external/wendoo-lang/.../vm.ts. Requires a non-null `surface.heap`.
  */
@@ -160,6 +160,139 @@ bool writeStructFieldById(const RuntimeSurface& surface, const Value& source, ui
     }
   }
   surface.heap->structSet(surface.heap->structOf(source), fieldId, value);
+  return true;
+}
+
+/** Whether one of the `keyCount` string values at `keys` has the content `name`. */
+bool isExcludedName(const Value* keys, uint32_t keyCount, const ProgramImage& program,
+                    const ManagedHeap& heap, const char* name, uint32_t nameLength) {
+  for (uint32_t i = 0; i < keyCount; i++) {
+    const char* key = nullptr;
+    uint32_t keyLength = 0;
+    if (stringValueBytes(keys[i], program, heap, key, keyLength) && keyLength == nameLength &&
+        (nameLength == 0 || std::memcmp(key, name, nameLength) == 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Body of `STRUCT_COPY_EXCEPT`: builds in `out` a struct of type `resultTypeIdx`
+ * ({@link kNoTypeIdx} for none) from the fields `source` stores whose names are
+ * not among the `keyCount` strings at `keys`. A field goes into the slot the
+ * result's type gives its name, else becomes an added field of the result. A
+ * result type with no field slots is replaced by the source's own type. Returns
+ * false with `err` set when `resultTypeIdx` is not a struct type, when the source
+ * stores no value for a field both types have, or on heap exhaustion. `source`
+ * and `keys` must be rooted, `out` may be `source`, and `surface.heap` and
+ * `surface.types` must be non-null.
+ * Mirrors `execStructCopyExcept` in
+ * external/wendoo-lang/packages/core/src/runtime/vm.ts.
+ */
+__attribute__((noinline)) bool structCopyExcept(const RuntimeSurface& surface,
+                                                const ProgramImage& program, const Value& source,
+                                                uint32_t resultTypeIdx, const Value* keys,
+                                                uint32_t keyCount, Value& out, ErrorCode& err) {
+  ManagedHeap& heap = *surface.heap;
+  const TypeRegistry& types = *surface.types;
+  err = ErrorCode::ScriptError;
+  StructFieldInfo field;
+  uint32_t resultSlots = 0;
+  if (resultTypeIdx != kNoTypeIdx) {
+    if (resultTypeIdx >= program.types.size()) {
+      return false;
+    }
+    const TypeEntry& entry = program.types[resultTypeIdx];
+    if (entry.tag == TypeTag::Struct) {
+      resultSlots = entry.structOf.slotCount;
+    } else if (entry.tag != TypeTag::Atom ||
+               (!types.registeredStructSlotCount(entry.atom.atomId, resultSlots) &&
+                types.structFieldAt(resultTypeIdx, 0, field))) {
+      return false;
+    }
+  }
+
+  const StructObject* sourceObj = heap.structOf(source);
+  const uint32_t sourceSlots = sourceObj == nullptr ? 0 : sourceObj->slotCount;
+  const uint32_t sourceTypeId = source.typeId();
+  const bool copiesSourceType = resultSlots == 0 && sourceTypeId != kNoTypeIdx;
+  if (copiesSourceType) {
+    resultTypeIdx = sourceTypeId;
+    resultSlots = sourceSlots;
+  }
+  // The result is a heap struct, so a type whose values are native-backed cannot
+  // be its type.
+  const uint32_t valueTypeId =
+      types.isManagedStructType(resultTypeIdx) ? resultTypeIdx : kNoTypeIdx;
+  Value result;
+  if (!heap.newStruct(valueTypeId, resultSlots, surface.roots, result)) {
+    err = ErrorCode::StackOverflow;
+    return false;
+  }
+  ManagedHeap::Pin pinResult(heap, result);
+  StructObject* resultObj = heap.structOf(result);
+  if (copiesSourceType) {
+    for (uint32_t i = 0; i < sourceSlots; i++) {
+      resultObj->slots[i] = sourceObj->slots[i];
+    }
+  }
+
+  uint32_t targetId = 0;
+  for (uint32_t i = 0; types.structFieldAt(sourceTypeId, i, field); i++) {
+    if (isExcludedName(keys, keyCount, program, heap, field.name, field.nameLength)) {
+      if (resultTypeIdx == sourceTypeId) {
+        heap.structSet(resultObj, field.fieldId, kNilValue);
+      }
+      continue;
+    }
+    const bool stored = field.fieldId < sourceSlots;
+    if (types.findStructField(resultTypeIdx, field.name, field.nameLength, targetId)) {
+      if (!stored) {
+        return false;
+      }
+      heap.structSet(resultObj, targetId, sourceObj->slots[field.fieldId]);
+      continue;
+    }
+    if (!stored) {
+      continue;
+    }
+    Value name = Value::borrowedString(field.nameStringIdx);
+    if (field.nameStringIdx == kNoStringIdx &&
+        !heap.newString(field.name, field.nameLength, surface.roots, name)) {
+      err = ErrorCode::StackOverflow;
+      return false;
+    }
+    ManagedHeap::Pin pinName(heap, name);
+    MapKey key;
+    valueToMapKey(name, key);
+    if (!heap.structSetAdded(resultObj, key, sourceObj->slots[field.fieldId], surface.roots)) {
+      err = ErrorCode::StackOverflow;
+      return false;
+    }
+  }
+
+  const MapObject* added = sourceObj == nullptr ? nullptr : heap.structAdded(sourceObj);
+  const uint32_t addedCount = added == nullptr ? 0 : added->size;
+  for (uint32_t i = 0; i < addedCount; i++) {
+    const MapEntry& entry = added->entries[i];
+    const char* name = nullptr;
+    uint32_t nameLength = 0;
+    if (!heap.keyStringContent(entry.key, name, nameLength)) {
+      return false;
+    }
+    if (isExcludedName(keys, keyCount, program, heap, name, nameLength) ||
+        types.findStructField(sourceTypeId, name, nameLength, targetId)) {
+      continue;
+    }
+    if (types.findStructField(resultTypeIdx, name, nameLength, targetId)) {
+      heap.structSet(resultObj, targetId, entry.value);
+    } else if (!heap.structSetAdded(resultObj, entry.key, entry.value, surface.roots)) {
+      err = ErrorCode::StackOverflow;
+      return false;
+    }
+  }
+  out = result;
   return true;
 }
 
@@ -2218,93 +2351,30 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (surface.heap == nullptr) {
         return fault(ErrorCode::HostError);
       }
-      // Object-rest copy: build a struct of the operand type from the source,
-      // dropping the excluded field names and mapping the rest by name. Mirrors
-      // execStructCopyExcept in external/wendoo-lang/.../vm.ts.
+      if (surface.types == nullptr) {
+        return fault(ErrorCode::HostError);
+      }
       const uint32_t numExclude = ins.a;
       if (state.stackDepth < numExclude + 1u) {
         return fault(ErrorCode::StackUnderflow);
       }
       // Stack layout: [source, key0, ..., key(numExclude-1)]; keys and source
-      // stay in place (rooted) across the result allocation below.
+      // stay in place (rooted) until the copy is built.
       const uint32_t keysBase = state.stackDepth - numExclude;
-      const uint32_t sourceIdx = keysBase - 1;
       for (uint32_t i = 0; i < numExclude; i++) {
         if (!state.stack[keysBase + i].isString()) {
           return fault(ErrorCode::ScriptError);
         }
       }
-      const Value source = state.stack[sourceIdx];
-      if (!source.isStruct()) {
+      if (!state.stack[keysBase - 1].isStruct()) {
         return fault(ErrorCode::ScriptError);
       }
-
-      uint32_t resultTypeIdx = ins.b;
-      uint32_t resultSlots = 0;
-      if (resultTypeIdx != kNoTypeIdx) {
-        if (resultTypeIdx >= program.types.size() ||
-            program.types[resultTypeIdx].tag != TypeTag::Struct) {
-          return fault(ErrorCode::ScriptError);
-        }
-        resultSlots = program.types[resultTypeIdx].structOf.slotCount;
+      ErrorCode err = ErrorCode::ScriptError;
+      if (!structCopyExcept(surface, program, state.stack[keysBase - 1], ins.b,
+                            &state.stack[keysBase], numExclude, state.stack[keysBase - 1], err)) {
+        return fault(err);
       }
-      // An unsized result type becomes a copy of the source's own type.
-      bool copyAll = false;
-      if (resultSlots == 0) {
-        resultTypeIdx = source.typeId();
-        resultSlots = surface.heap->structOf(source)->slotCount;
-        copyAll = true;
-      }
-      const bool sameAsSource = resultTypeIdx == source.typeId();
-
-      Value result;
-      if (!surface.heap->newStruct(resultTypeIdx, resultSlots, surface.roots, result)) {
-        return fault(ErrorCode::StackOverflow);
-      }
-      StructObject* srcObj = surface.heap->structOf(source);
-      StructObject* dstObj = surface.heap->structOf(result);
-      if (copyAll) {
-        for (uint32_t i = 0; i < srcObj->slotCount && i < dstObj->slotCount; i++) {
-          dstObj->slots[i] = srcObj->slots[i];
-        }
-      }
-      if (surface.types != nullptr && source.typeId() < program.types.size() &&
-          program.types[source.typeId()].tag == TypeTag::Struct) {
-        const TypeEntry::StructOf& srcStruct = program.types[source.typeId()].structOf;
-        for (uint32_t i = 0; i < srcStruct.fieldsCount; i++) {
-          const StructFieldRef& field = program.structFields[srcStruct.fieldsOffset + i];
-          const StringRef& nameRef = program.strings[field.nameStringIdx];
-          const char* nameBytes =
-              reinterpret_cast<const char*>(program.stringData.data()) + nameRef.offset;
-          const uint32_t nameLen = nameRef.length;
-          bool excluded = false;
-          for (uint32_t k = 0; k < numExclude && !excluded; k++) {
-            const char* keyBytes = nullptr;
-            uint32_t keyLen = 0;
-            if (stringValueBytes(state.stack[keysBase + k], program, *surface.heap, keyBytes,
-                                 keyLen) &&
-                keyLen == nameLen &&
-                (nameLen == 0 || std::memcmp(keyBytes, nameBytes, nameLen) == 0)) {
-              excluded = true;
-            }
-          }
-          if (excluded) {
-            if (sameAsSource && field.fieldId < dstObj->slotCount) {
-              dstObj->slots[field.fieldId] = kNilValue;
-            }
-          } else {
-            uint32_t targetId = 0;
-            if (surface.types->findStructField(resultTypeIdx, nameBytes, nameLen, targetId) &&
-                field.fieldId < srcObj->slotCount && targetId < dstObj->slotCount) {
-              dstObj->slots[targetId] = srcObj->slots[field.fieldId];
-            }
-          }
-        }
-      }
-      state.stackDepth = sourceIdx;
-      if (!pushValue(state, result)) {
-        return fault(ErrorCode::StackOverflow);
-      }
+      state.stackDepth = keysBase;
       frame.pc++;
       break;
     }
@@ -2352,7 +2422,8 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
 
     case Op::GET_FIELD: {
       // Name-keyed read: resolve the field name to its id in the value's own
-      // type and read that field. A non-struct source or an unresolved name yields nil.
+      // type and read that field. A name the type lacks reads the value's added
+      // field of that name; a non-struct source, or a name in neither, yields nil.
       Value fieldName;
       Value source;
       if (!popValue(state, fieldName) || !popValue(state, source)) {
@@ -2371,9 +2442,14 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         uint32_t fieldId = 0;
         if (surface.types != nullptr &&
             stringValueBytes(fieldName, program, *surface.heap, nameBytes, nameLen) &&
-            surface.types->findStructField(source.typeId(), nameBytes, nameLen, fieldId) &&
-            !readStructFieldById(surface, source, fieldId, result)) {
-          return fault(ErrorCode::HostError);
+            surface.types->findStructField(source.typeId(), nameBytes, nameLen, fieldId)) {
+          if (!readStructFieldById(surface, source, fieldId, result)) {
+            return fault(ErrorCode::HostError);
+          }
+        } else if (const StructObject* obj = surface.heap->structOf(source)) {
+          MapKey key;
+          valueToMapKey(fieldName, key);
+          result = surface.heap->structGetAdded(obj, key);
         }
       }
       if (!pushValue(state, result)) {
@@ -2385,23 +2461,20 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
 
     case Op::SET_FIELD: {
       // Name-keyed write: resolve the field name to its id in the value's own
-      // type and store the popped value in that field, uncopied. An unresolved
-      // name leaves the struct unchanged.
+      // type and store the value in that field, uncopied. A name the type lacks
+      // stores the value's added field of that name; a native-backed value holds
+      // none and faults. The operands stay rooted across the store, which can
+      // allocate.
       if (state.stackDepth < 3) {
         return fault(ErrorCode::StackUnderflow);
       }
       if (surface.heap == nullptr) {
         return fault(ErrorCode::HostError);
       }
-      Value value;
-      Value fieldName;
-      popValue(state, value);
-      popValue(state, fieldName);
-      if (!fieldName.isString()) {
-        return fault(ErrorCode::ScriptError);
-      }
-      const Value source = state.stack[state.stackDepth - 1];
-      if (!source.isStruct()) {
+      const Value& source = state.stack[state.stackDepth - 3];
+      const Value& fieldName = state.stack[state.stackDepth - 2];
+      const Value& value = state.stack[state.stackDepth - 1];
+      if (!fieldName.isString() || !source.isStruct()) {
         return fault(ErrorCode::ScriptError);
       }
       const char* nameBytes = nullptr;
@@ -2413,8 +2486,18 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
         if (!writeStructFieldById(surface, source, fieldId, value)) {
           return fault(ErrorCode::ScriptError);
         }
+      } else {
+        StructObject* obj = surface.heap->structOf(source);
+        if (obj == nullptr) {
+          return fault(ErrorCode::ScriptError);
+        }
+        MapKey key;
+        valueToMapKey(fieldName, key);
+        if (!surface.heap->structSetAdded(obj, key, value, surface.roots)) {
+          return fault(ErrorCode::StackOverflow);
+        }
       }
-      // The source struct is already on the stack top as the result.
+      state.stackDepth -= 2; // drop the name and the value, leaving the struct on top
       frame.pc++;
       break;
     }

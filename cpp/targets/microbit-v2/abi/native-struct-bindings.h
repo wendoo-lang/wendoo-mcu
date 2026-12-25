@@ -31,9 +31,25 @@ namespace wendoo
 inline constexpr uint32_t kNativeStructSingleton = 0;
 
 /**
+ * Base of the typeIds the brain, engine and rule context values carry: a value's
+ * typeId is this plus the type's atom id. The range lies above every type-table
+ * index and every target or shared type-atom id, so the values classify as
+ * native.
+ */
+inline constexpr uint32_t kCoreContextValueTypeIdBase = 0xffff0000u;
+
+/** The singleton value of core context struct type `atomId`. */
+inline Value coreContextValue(CoreTypeAtomId atomId)
+{
+    return Value::structValue(kCoreContextValueTypeIdBase + static_cast<uint32_t>(atomId),
+                              kNativeStructSingleton);
+}
+
+/**
  * Field getter of the device-extended `Context` struct. Reads `time`, `dt` and
- * `tick` off `ctx` as numbers and resolves the `microbit` field to the singleton
- * `MicroBit` device struct; any other field reads nil. Mirrors the core field
+ * `tick` off `ctx` as numbers, and resolves `brain`, `engine` and `rule` to their
+ * context structs and `microbit` to the singleton `MicroBit` device struct; any
+ * other field reads nil. Mirrors the core field
  * getter in external/wendoo-lang/packages/core/src/runtime/context-types.ts and
  * the extension the microbit-v2 module installs.
  */
@@ -48,6 +64,12 @@ inline Value microBitContextFieldGetter(const ExecutionContext &ctx, const Value
         return Value::number(ctx.dt);
     case static_cast<uint32_t>(ContextField::Tick):
         return Value::number(static_cast<mc_number_t>(ctx.currentTick));
+    case static_cast<uint32_t>(ContextField::Brain):
+        return coreContextValue(CoreTypeAtomId::BrainContext);
+    case static_cast<uint32_t>(ContextField::Engine):
+        return coreContextValue(CoreTypeAtomId::EngineContext);
+    case static_cast<uint32_t>(ContextField::Rule):
+        return coreContextValue(CoreTypeAtomId::RuleContext);
     case CONTEXT_MICROBIT_FIELD_ID:
         return Value::structValue(static_cast<uint32_t>(MicroBitV2TypeAtomId::MicroBit),
                                   kNativeStructSingleton);

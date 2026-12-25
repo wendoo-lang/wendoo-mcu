@@ -20,7 +20,9 @@ using wendoo::GcMarker;
 using wendoo::GcRoots;
 using wendoo::HostCallEnv;
 using wendoo::isTruthy;
+using wendoo::kNilValue;
 using wendoo::kNoCaptures;
+using wendoo::kNoHeapHandle;
 using wendoo::kStringRefIndexMask;
 using wendoo::ListObject;
 using wendoo::ManagedHeap;
@@ -497,7 +499,7 @@ TEST_CASE("a deep copy materializes a native struct through its type's snapshot 
   CHECK(again.structHandle() == 0x5678u);
 }
 
-TEST_CASE("a deep copy of a self-referential struct terminates") {
+TEST_CASE("a deep copy of a struct that holds itself holds itself") {
   std::vector<uint8_t> storage(8 * 1024);
   RegionArena arena(Span<uint8_t>(storage.data(), storage.size()));
   ManagedHeap heap(arena);
@@ -507,14 +509,160 @@ TEST_CASE("a deep copy of a self-referential struct terminates") {
   REQUIRE(heap.newStruct(1, 1, &roots, cyclic));
   roots.roots.push_back(cyclic);
   heap.structSet(heap.structOf(cyclic), 0, cyclic); // s.field0 = s
+  REQUIRE(heap.structSetAdded(heap.structOf(cyclic), strKey(0), cyclic, &roots));
+
+  // The second copy of the same source runs as the first did.
+  for (int i = 0; i < 2; i++) {
+    Value copy;
+    REQUIRE(heap.deepCopy(cyclic, &roots, copy));
+    for (const Value& earlier : roots.roots) {
+      CHECK(copy.structHandle() != earlier.structHandle());
+    }
+    roots.roots.push_back(copy);
+    const StructObject* obj = heap.structOf(copy);
+    CHECK(heap.structGet(obj, 0).structHandle() == copy.structHandle());
+    CHECK(heap.structGetAdded(obj, strKey(0)).structHandle() == copy.structHandle());
+    CHECK(obj->copy == kNoHeapHandle);
+    CHECK(heap.structOf(cyclic)->copy == kNoHeapHandle);
+  }
+}
+
+TEST_CASE("a deep copy copies a struct held in two slots once") {
+  std::vector<uint8_t> storage(8 * 1024);
+  RegionArena arena(Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena);
+  RootSet roots;
+
+  Value holder;
+  Value shared;
+  REQUIRE(heap.newStruct(1, 2, &roots, holder));
+  roots.roots.push_back(holder);
+  REQUIRE(heap.newStruct(2, 1, &roots, shared));
+  heap.structSet(heap.structOf(holder), 0, shared);
+  heap.structSet(heap.structOf(holder), 1, shared);
 
   Value copy;
-  REQUIRE(heap.deepCopy(cyclic, &roots, copy));
+  REQUIRE(heap.deepCopy(holder, &roots, copy));
+  const Value first = heap.structGet(heap.structOf(copy), 0);
+  const Value second = heap.structGet(heap.structOf(copy), 1);
+  CHECK(first.structHandle() != shared.structHandle());
+  heap.structSet(heap.structOf(first), 0, Value::number(3.0f));
+  CHECK(heap.structGet(heap.structOf(second), 0).asNumber() == 3.0f);
+  CHECK(heap.structGet(heap.structOf(shared), 0).isNil());
+}
+
+TEST_CASE("a deep copy copies added fields in order, independent of the source") {
+  std::vector<uint8_t> storage(8 * 1024);
+  RegionArena arena(Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena);
+  RootSet roots;
+
+  Value source;
+  Value held;
+  REQUIRE(heap.newStruct(1, 0, &roots, source));
+  roots.roots.push_back(source);
+  REQUIRE(heap.newStruct(2, 1, &roots, held));
+  StructObject* obj = heap.structOf(source);
+  REQUIRE(heap.structSetAdded(obj, strKey(7), Value::number(1.0f), &roots));
+  REQUIRE(heap.structSetAdded(obj, strKey(3), held, &roots));
+  REQUIRE(heap.structSetAdded(obj, strKey(5), kNilValue, &roots));
+
+  Value copy;
+  REQUIRE(heap.deepCopy(source, &roots, copy));
   roots.roots.push_back(copy);
-  CHECK(copy.structHandle() != cyclic.structHandle());
-  // The cycle node yields the original, so the copy's self-field points back at
-  // the source struct.
-  CHECK(heap.structGet(heap.structOf(copy), 0).structHandle() == cyclic.structHandle());
+  REQUIRE(heap.structSetAdded(obj, strKey(7), Value::number(2.0f), &roots));
+  REQUIRE(heap.structSetAdded(obj, strKey(9), Value::number(4.0f), &roots));
+  heap.structSet(heap.structOf(held), 0, Value::number(8.0f));
+
+  const MapObject* added = heap.structAdded(heap.structOf(copy));
+  REQUIRE(added != nullptr);
+  REQUIRE(added->size == 3u);
+  CHECK(added->entries[0].key.stringRef == 7u);
+  CHECK(added->entries[0].value.asNumber() == 1.0f);
+  CHECK(added->entries[1].key.stringRef == 3u);
+  REQUIRE(added->entries[1].value.isStruct());
+  CHECK(heap.structGet(heap.structOf(added->entries[1].value), 0).isNil());
+  CHECK(added->entries[2].key.stringRef == 5u);
+  CHECK(added->entries[2].value.isNil());
+}
+
+TEST_CASE("a deep copy that runs out of heap midway fails and can be retried") {
+  std::vector<uint8_t> storage(4 * 1024);
+  RegionArena arena(Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena);
+  RootSet roots;
+
+  // A source holding six structs, then fillers of the same two shapes until the
+  // region is spent.
+  constexpr uint32_t kChildren = 6;
+  Value source;
+  REQUIRE(heap.newStruct(1, kChildren, &roots, source));
+  roots.roots.push_back(source);
+  for (uint32_t i = 0; i < kChildren; i++) {
+    Value child;
+    REQUIRE(heap.newStruct(2, 2, &roots, child));
+    heap.structSet(heap.structOf(source), i, child);
+  }
+  Value filler;
+  REQUIRE(heap.newStruct(1, kChildren, &roots, filler));
+  roots.roots.push_back(filler);
+  while (heap.newStruct(2, 2, &roots, filler)) {
+    roots.roots.push_back(filler);
+  }
+
+  // Room for the outer struct's copy and two of its six children.
+  REQUIRE(roots.roots.size() > 2 + kChildren);
+  roots.roots.erase(roots.roots.begin() + 1, roots.roots.begin() + 4);
+  heap.collect(roots);
+  const uint32_t liveBefore = heap.liveStructCount();
+  Value copy = Value::number(1.0f);
+  CHECK_FALSE(heap.deepCopy(source, &roots, copy));
+  CHECK(copy.isNumber());
+  CHECK(heap.structOf(source)->copy == kNoHeapHandle);
+  for (uint32_t i = 0; i < kChildren; i++) {
+    CHECK(heap.structOf(heap.structGet(heap.structOf(source), i))->copy == kNoHeapHandle);
+  }
+  CHECK(heap.liveStructCount() == liveBefore + 3); // the partial copy, not yet collected
+  heap.collect(roots);
+  CHECK(heap.liveStructCount() == liveBefore);
+
+  roots.roots.resize(1);
+  REQUIRE(heap.deepCopy(source, &roots, copy));
+  for (uint32_t i = 0; i < kChildren; i++) {
+    CHECK(heap.structGet(heap.structOf(copy), i).structHandle() !=
+          heap.structGet(heap.structOf(source), i).structHandle());
+  }
+}
+
+TEST_CASE("added fields and what only they reach survive a collection") {
+  std::vector<uint8_t> storage(8 * 1024);
+  RegionArena arena(Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena);
+  RootSet roots;
+
+  Value outer;
+  Value held;
+  Value name;
+  REQUIRE(heap.newStruct(1, 0, &roots, outer));
+  REQUIRE(heap.newStruct(2, 1, nullptr, held));
+  REQUIRE(heap.newString("held", 4, nullptr, name));
+  heap.structSet(heap.structOf(held), 0, Value::number(6.0f));
+  const MapKey key{false, true, 0.0f, name.managedStringHandle()};
+  REQUIRE(heap.structSetAdded(heap.structOf(outer), key, held, nullptr));
+
+  roots.roots.push_back(outer);
+  heap.collect(roots);
+  CHECK(heap.liveStructCount() == 2u);
+  CHECK(heap.liveStringCount() == 1u);
+  const Value kept = heap.structGetAdded(heap.structOf(outer), key);
+  REQUIRE(kept.isStruct());
+  CHECK(heap.structGet(heap.structOf(kept), 0).asNumber() == 6.0f);
+
+  roots.roots.clear();
+  heap.collect(roots);
+  CHECK(heap.liveStructCount() == 0u);
+  CHECK(heap.liveMapCount() == 0u);
+  CHECK(heap.liveStringCount() == 0u);
 }
 
 TEST_CASE("the collector traces and reclaims structs and closure captures") {

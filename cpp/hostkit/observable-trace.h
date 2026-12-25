@@ -29,7 +29,10 @@ inline constexpr uint32_t kObservableTraceFormatVersion = 3;
  * double-quoted with non-printable bytes escaped. A value kind the format
  * does not render, or one whose contents are unreachable, renders `opaque`.
  * Within one argument or result, a managed struct or list prints once; meeting
- * it again renders `ref <index>`, its position in first-print order from 0.
+ * it again renders `ref <index>`, its position in first-print order from 0. A
+ * native-backed struct renders `opaque` and takes a position each time it
+ * prints, so it never renders a `ref`. A managed struct with added fields
+ * renders their count before its slots and their names and values after.
  *
  * The program supplies the header's profile id and the string table that
  * resolves string-valued tokens; it must outlive the writer.

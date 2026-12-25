@@ -13,12 +13,15 @@
 #include "core/runtime/value.h"
 #include "core/runtime/vm.h"
 #include "core/runtime/when-result.h"
+#include "hostkit/observable-trace.h"
+#include "string-sink.h"
 #include "vm-harness.h"
 
 #include <array>
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 using wendoo::CoreTypeAtomId;
@@ -1575,7 +1578,7 @@ TEST_CASE("STRUCT_NEW with a non-zero reserved operand faults ScriptError") {
   CHECK(result.site.pc == 0);
 }
 
-TEST_CASE("GET_FIELD and SET_FIELD degrade to nil and a no-op on the binary path") {
+TEST_CASE("SET_FIELD of a name the type lacks leaves its declared fields as they are") {
   ProgramBuilder b;
   b.poolString("Pair");
   b.poolString("x");
@@ -1583,7 +1586,7 @@ TEST_CASE("GET_FIELD and SET_FIELD degrade to nil and a no-op on the binary path
   b.structType(0, 1, {{2, 0}});
   b.number(5.0f).number(8.0f);
   // The type declares "y" as field 0 and no "x": s.0 = 5; SET_FIELD "x" = 8
-  // is dropped; GET_FIELD "y" still reads 5.
+  // adds a field; GET_FIELD "y" still reads 5.
   b.beginFunction(0, 1)
       .instr(Op::STRUCT_NEW, 0, 0)
       .instr(Op::STORE_LOCAL, 0)
@@ -1609,7 +1612,7 @@ TEST_CASE("GET_FIELD and SET_FIELD degrade to nil and a no-op on the binary path
   Machine machine;
   const RunResult result = runProgram(machine, image, {}, 1000, h.surface);
   REQUIRE(result.status == RunStatus::Done);
-  CHECK(result.result.asNumber() == 5.0f); // SET_FIELD never wrote
+  CHECK(result.result.asNumber() == 5.0f);
 }
 
 TEST_CASE("GET_FIELD reads nil for an absent name-keyed field") {
@@ -1785,7 +1788,7 @@ TEST_CASE("SET_FIELD resolves a name on a native-backed host struct through its 
   CHECK(gHostObject[1] == 9.0f);
 }
 
-TEST_CASE("an unknown name on a host-registered type reads nil and stores nothing") {
+TEST_CASE("an unknown name on a host-registered type reads nil until an added field holds it") {
   ProgramBuilder reader;
   readFieldProgram(reader, 2);
   std::vector<uint8_t> readerStorage(16 * 1024);
@@ -1806,6 +1809,284 @@ TEST_CASE("an unknown name on a host-registered type reads nil and stores nothin
   REQUIRE(written.status == RunStatus::Done);
   CHECK(h.heap.structGet(h.heap.structOf(source), 0).asNumber() == 5.0f);
   CHECK(h.heap.structGet(h.heap.structOf(source), 1).asNumber() == 6.0f);
+  Machine rereadMachine;
+  const RunResult reread = runProgram(rereadMachine, readerImage, {&source, 1}, 100, h.surface);
+  REQUIRE(reread.status == RunStatus::Done);
+  CHECK(reread.result.asNumber() == 9.0f);
+}
+
+namespace {
+
+/** String-table indices of {@link AddedFieldHarness}'s names. */
+enum AddedName : uint32_t { kNameA, kNameB, kNameTag, kNameNote, kNameX, kNameY };
+
+/** Function ids of {@link AddedFieldHarness}'s program; each applies one opcode to its arguments.
+ */
+enum AddedOp : uint32_t {
+  /** (struct, name, value) -> struct */
+  kOpSetField,
+  /** (struct, name) -> value */
+  kOpGetField,
+  /** (struct, value) -> struct, storing to field id 0 */
+  kOpStructSetField,
+  /** (value) -> whether it is a `Pair` */
+  kOpIsPair,
+  /** (value) -> value, stored to and read back from variable 0 */
+  kOpStoreVariable,
+  /** (struct, name) -> the struct but that field, of the struct's own type */
+  kOpCopyExcept,
+  /** (struct, name) -> the struct but that field, as a `Tagged` */
+  kOpCopyExceptAsTagged,
+  /** (struct, name, name) -> the struct but those fields, of the struct's own type */
+  kOpCopyExceptTwo,
+  /** () -> a struct of no type */
+  kOpNewUntyped,
+};
+
+/** Type-table index of the program's `Pair` struct type, with fields `a` and `b`. */
+constexpr uint32_t kPairTypeIdx = 0;
+
+/** Type-table index of the program's `Tagged` struct type, with the field `tag`. */
+constexpr uint32_t kTaggedTypeIdx = 1;
+
+/** Type-table index of the managed host-registered type, with fields `x` and `y`. */
+constexpr uint32_t kHostManagedTypeIdx = 2;
+
+/** A field as {@link AddedFieldHarness::addedOf} lists it. */
+using NamedNumber = std::pair<std::string, float>;
+
+/** Runs single opcodes over struct values of program-local and host-registered types. */
+struct AddedFieldHarness {
+  AddedFieldHarness() : image(buildImage()), h(image) { REQUIRE(h.ctx.bindSlots(h.arena, 1, 0)); }
+
+  const ProgramImage& buildImage() {
+    const int32_t noType = static_cast<int32_t>(kNoTypeIdx);
+    b.poolString("a").poolString("b").poolString("tag").poolString("note");
+    b.poolString("x").poolString("y").poolString("Pair").poolString("Tagged");
+    b.structType(6, 2, {{kNameA, 0}, {kNameB, 1}});
+    b.structType(7, 1, {{kNameTag, 0}});
+    b.atomType(static_cast<CoreTypeAtomId>(kHostManagedAtomId));
+    b.brainVariable(0);
+    begin(3).instr(Op::SET_FIELD).instr(Op::RET);
+    begin(2).instr(Op::GET_FIELD).instr(Op::RET);
+    begin(2).instr(Op::STRUCT_SET_FIELD, 0).instr(Op::RET);
+    begin(1).instr(Op::INSTANCE_OF, kPairTypeIdx).instr(Op::RET);
+    begin(1).instr(Op::STORE_VAR_SLOT, 0).instr(Op::LOAD_VAR_SLOT, 0).instr(Op::RET);
+    begin(2).instr(Op::STRUCT_COPY_EXCEPT, 1, noType).instr(Op::RET);
+    begin(2).instr(Op::STRUCT_COPY_EXCEPT, 1, kTaggedTypeIdx).instr(Op::RET);
+    begin(3).instr(Op::STRUCT_COPY_EXCEPT, 2, noType).instr(Op::RET);
+    begin(0).instr(Op::STRUCT_NEW, 0, noType).instr(Op::RET);
+    built = b.build(imageStorage);
+    return built;
+  }
+
+  /** Opens a function that pushes its `params` arguments in order. */
+  ProgramBuilder& begin(uint32_t params) {
+    b.beginFunction(params);
+    for (uint32_t i = 0; i < params; i++) {
+      b.instr(Op::LOAD_LOCAL, static_cast<int32_t>(i));
+    }
+    return b;
+  }
+
+  RunResult run(AddedOp op, const std::vector<Value>& args) {
+    Machine machine;
+    REQUIRE(startExecution(machine.state, image, op, {args.data(), args.size()}).isOk());
+    machine.state.budget = 100;
+    return runExecution(machine.state, image, h.surface);
+  }
+
+  Value eval(AddedOp op, const std::vector<Value>& args) {
+    const RunResult result = run(op, args);
+    REQUIRE(result.status == RunStatus::Done);
+    return result.result;
+  }
+
+  static Value name(AddedName index) { return Value::borrowedString(index); }
+
+  void set(const Value& target, AddedName field, const Value& value) {
+    const Value result = eval(kOpSetField, {target, name(field), value});
+    CHECK(result.structHandle() == target.structHandle());
+  }
+
+  Value get(const Value& source, AddedName field) {
+    return eval(kOpGetField, {source, name(field)});
+  }
+
+  /** A managed struct of two slots, holding 5 and 6. */
+  Value newPair(uint32_t typeId = kPairTypeIdx) { return newHostStruct(h, typeId); }
+
+  Value slot(const Value& value, uint32_t fieldId) const {
+    return h.heap.structGet(h.heap.structOf(value), fieldId);
+  }
+
+  /** The added fields of `value`, each of which must hold a number, in order. */
+  std::vector<NamedNumber> addedOf(const Value& value) const {
+    std::vector<NamedNumber> fields;
+    const wendoo::MapObject* added = h.heap.structAdded(h.heap.structOf(value));
+    for (uint32_t i = 0; added != nullptr && i < added->size; i++) {
+      const char* bytes = nullptr;
+      uint32_t length = 0;
+      REQUIRE(h.heap.keyStringContent(added->entries[i].key, bytes, length));
+      REQUIRE(added->entries[i].value.isNumber());
+      fields.emplace_back(std::string(bytes, length), added->entries[i].value.asNumber());
+    }
+    return fields;
+  }
+
+  ProgramBuilder b;
+  std::vector<uint8_t> imageStorage = std::vector<uint8_t>(16 * 1024);
+  ProgramImage built;
+  const ProgramImage& image;
+  HostTypeHarness h;
+};
+
+/** Roots holding one value. */
+struct SingleRoot : wendoo::GcRoots {
+  Value value;
+
+  void enumerateRoots(wendoo::GcMarker& marker) override { marker.mark(value); }
+};
+
+} // namespace
+
+TEST_CASE("SET_FIELD of a name the type lacks adds a field, replaced in place by a later store") {
+  AddedFieldHarness f;
+  const Value pair = f.newPair();
+  CHECK(f.get(pair, kNameTag).isNil());
+  f.set(pair, kNameTag, Value::number(1.0f));
+  f.set(pair, kNameNote, Value::number(2.0f));
+  f.set(pair, kNameTag, Value::number(3.0f));
+  CHECK(f.get(pair, kNameTag).asNumber() == 3.0f);
+  CHECK(f.addedOf(pair) == std::vector<NamedNumber>{{"tag", 3.0f}, {"note", 2.0f}});
+  CHECK(f.slot(pair, 0).asNumber() == 5.0f);
+
+  // A stored nil keeps the field, which reads nil and still counts.
+  f.set(pair, kNameTag, kNilValue);
+  CHECK(f.get(pair, kNameTag).isNil());
+  StringTextSink sink;
+  wendoo::ObservableTraceWriter writer(sink, f.image);
+  writer.setHeap(&f.h.heap);
+  writer.hostActionCall(1, 0, {}, pair);
+  CHECK(sink.text() == "mctrace 3\nprofile 0\nprecision f32\n"
+                       "action 1 site 0 args 0 result struct 2 added 2 number 40a00000"
+                       " number 40c00000 \"tag\" nil \"note\" number 40000000\n");
+}
+
+TEST_CASE("a declared field takes precedence over an added field of its name") {
+  AddedFieldHarness f;
+  const Value pair = f.newPair();
+  const wendoo::MapKey nameA{false, false, 0.0f, kNameA};
+  REQUIRE(f.h.heap.structSetAdded(f.h.heap.structOf(pair), nameA, Value::number(99.0f), nullptr));
+  CHECK(f.get(pair, kNameA).asNumber() == 5.0f);
+  f.set(pair, kNameA, Value::number(7.0f));
+  CHECK(f.slot(pair, 0).asNumber() == 7.0f);
+  CHECK(f.addedOf(pair) == std::vector<NamedNumber>{{"a", 99.0f}});
+
+  const Value copy = f.eval(kOpCopyExcept, {pair, f.name(kNameB)});
+  CHECK(f.slot(copy, 0).asNumber() == 7.0f);
+  CHECK(f.addedOf(copy).empty());
+}
+
+TEST_CASE("a native-backed value takes no added field") {
+  AddedFieldHarness f;
+  const RunResult stored =
+      f.run(kOpSetField, {kHostNativeValue, f.name(kNameTag), Value::number(1.0f)});
+  REQUIRE(stored.status == RunStatus::Fault);
+  CHECK(stored.error == ErrorCode::ScriptError);
+  CHECK(gHostObject == std::array<float, 2>{3.0f, 4.0f});
+  CHECK(f.get(kHostNativeValue, kNameTag).isNil());
+}
+
+TEST_CASE("added fields are outside STRUCT_SET_FIELD, truthiness and INSTANCE_OF") {
+  AddedFieldHarness f;
+  const Value pair = f.newPair();
+  f.set(pair, kNameTag, Value::number(1.0f));
+  f.eval(kOpStructSetField, {pair, Value::number(8.0f)});
+  CHECK(f.slot(pair, 0).asNumber() == 8.0f);
+  CHECK(f.addedOf(pair) == std::vector<NamedNumber>{{"tag", 1.0f}});
+  CHECK(isTruthy(pair, f.image, &f.h.heap, &f.h.types));
+  CHECK(pair.typeId() == kPairTypeIdx);
+  CHECK(f.eval(kOpIsPair, {pair}).asBoolean());
+}
+
+TEST_CASE("STORE_VAR_SLOT carries added fields into the variable's copy") {
+  AddedFieldHarness f;
+  const Value pair = f.newPair();
+  f.set(pair, kNameTag, Value::number(1.0f));
+  const Value kept = f.eval(kOpStoreVariable, {pair});
+  CHECK(kept.structHandle() != pair.structHandle());
+  f.set(pair, kNameTag, Value::number(2.0f));
+  CHECK(f.addedOf(kept) == std::vector<NamedNumber>{{"tag", 1.0f}});
+}
+
+TEST_CASE("STRUCT_COPY_EXCEPT copies a program struct's declared and added fields by name") {
+  AddedFieldHarness f;
+  const Value pair = f.newPair();
+  f.set(pair, kNameNote, Value::number(1.0f));
+  f.set(pair, kNameTag, Value::number(2.0f));
+
+  const Value tagged = f.eval(kOpCopyExceptAsTagged, {pair, f.name(kNameX)});
+  CHECK(tagged.typeId() == kTaggedTypeIdx);
+  CHECK(f.slot(tagged, 0).asNumber() == 2.0f);
+  CHECK(f.addedOf(tagged) == std::vector<NamedNumber>{{"a", 5.0f}, {"b", 6.0f}, {"note", 1.0f}});
+
+  const Value untagged = f.eval(kOpCopyExceptAsTagged, {pair, f.name(kNameTag)});
+  CHECK(f.slot(untagged, 0).isNil());
+
+  const Value own = f.eval(kOpCopyExceptTwo, {pair, f.name(kNameA), f.name(kNameNote)});
+  CHECK(own.typeId() == kPairTypeIdx);
+  CHECK(f.slot(own, 0).isNil());
+  CHECK(f.slot(own, 1).asNumber() == 6.0f);
+  CHECK(f.addedOf(own) == std::vector<NamedNumber>{{"tag", 2.0f}});
+}
+
+TEST_CASE("STRUCT_COPY_EXCEPT copies a host-registered managed struct's fields by name") {
+  AddedFieldHarness f;
+  const Value source = f.newPair(kHostManagedTypeIdx);
+  f.set(source, kNameNote, Value::number(1.0f));
+
+  const Value tagged = f.eval(kOpCopyExceptAsTagged, {source, f.name(kNameX)});
+  CHECK(tagged.typeId() == kTaggedTypeIdx);
+  CHECK(f.slot(tagged, 0).isNil());
+  CHECK(f.addedOf(tagged) == std::vector<NamedNumber>{{"y", 6.0f}, {"note", 1.0f}});
+
+  const Value own = f.eval(kOpCopyExcept, {source, f.name(kNameX)});
+  CHECK(own.typeId() == kHostManagedTypeIdx);
+  CHECK(f.slot(own, 0).isNil());
+  CHECK(f.slot(own, 1).asNumber() == 6.0f);
+  CHECK(f.addedOf(own) == std::vector<NamedNumber>{{"note", 1.0f}});
+}
+
+TEST_CASE("STRUCT_COPY_EXCEPT of a native-backed source copies no field") {
+  AddedFieldHarness f;
+  const Value tagged = f.eval(kOpCopyExceptAsTagged, {kHostNativeValue, f.name(kNameX)});
+  CHECK(tagged.typeId() == kTaggedTypeIdx);
+  CHECK(f.slot(tagged, 0).isNil());
+  CHECK(f.addedOf(tagged).empty());
+
+  // With no result type the copy takes the source's own fields, and faults on
+  // the first one that is not excluded.
+  const Value own = f.eval(kOpCopyExceptTwo, {kHostNativeValue, f.name(kNameX), f.name(kNameY)});
+  CHECK(f.get(own, kNameX).isNil());
+  CHECK(f.addedOf(own).empty());
+  const RunResult unexcluded = f.run(kOpCopyExcept, {kHostNativeValue, f.name(kNameX)});
+  REQUIRE(unexcluded.status == RunStatus::Fault);
+  CHECK(unexcluded.error == ErrorCode::ScriptError);
+}
+
+TEST_CASE("STRUCT_NEW with no type builds a traced struct that holds added fields") {
+  AddedFieldHarness f;
+  SingleRoot root;
+  root.value = f.eval(kOpNewUntyped, {});
+  REQUIRE(root.value.isStruct());
+  const Value held = f.newPair();
+  f.set(root.value, kNameTag, held);
+  CHECK_FALSE(f.eval(kOpIsPair, {root.value}).asBoolean());
+
+  f.h.heap.collect(root);
+  CHECK(f.h.heap.liveStructCount() == 2u);
+  CHECK(f.get(root.value, kNameTag).structHandle() == held.structHandle());
 }
 
 TEST_CASE("SET_FIELD stores a struct value itself, not a copy") {

@@ -13,10 +13,14 @@
 #include "targets/microbit-v2/abi/host-func-id.h"
 #include "targets/microbit-v2/abi/host-functions/host-func-bindings.h"
 #include "targets/microbit-v2/abi/microbit-field.h"
+#include "targets/microbit-v2/abi/native-struct-bindings.h"
+#include "targets/microbit-v2/abi/registered-struct-fields.h"
 #include "targets/microbit-v2/abi/registered-structs.h"
 #include "targets/microbit-v2/abi/sound-emoji.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
+#include "vm-harness.h"
 
+#include <array>
 #include <cstdint>
 #include <iterator>
 #include <limits>
@@ -707,4 +711,61 @@ TEST_CASE("a SoundEmoji struct held across a collection keeps its name") {
   uint32_t length = 0;
   REQUIRE(heap.stringContent(kept, bytes, length));
   CHECK(std::string(bytes, length) == "giggle");
+}
+
+TEST_CASE("the brain, engine and rule fields of the context are truthy native values") {
+  constexpr std::array<const char*, 3> kFieldNames{"brain", "engine", "rule"};
+  ProgramBuilder b;
+  for (const char* name : kFieldNames) {
+    b.poolString(name);
+  }
+  b.poolString("Local").poolString("time");
+  // Struct types filling the table indices the core context types' atom ids name.
+  b.atomType(wendoo::CoreTypeAtomId::Context);
+  for (uint32_t i = 0; i < wendoo::kCoreTypeAtomIdCount; i++) {
+    b.structType(3, 1, {{4, 0}});
+  }
+  b.beginFunction(2)
+      .instr(wendoo::Op::LOAD_LOCAL, 0)
+      .instr(wendoo::Op::LOAD_LOCAL, 1)
+      .instr(wendoo::Op::GET_FIELD)
+      .instr(wendoo::Op::RET);
+  std::vector<uint8_t> imageStorage(16 * 1024);
+  const wendoo::ProgramImage image = b.build(imageStorage);
+
+  wendoo::TypeRegistry types(image);
+  const auto nativeStructs = wendoo::makeMicroBitV2NativeStructBindings(types);
+  types.setNativeStructBindings({nativeStructs.data(), nativeStructs.size()});
+  types.setRegisteredStructFields({wendoo::kMicroBitV2RegisteredStructFields.data(),
+                                   wendoo::kMicroBitV2RegisteredStructFields.size()});
+  const auto registeredStructs = wendoo::makeMicroBitV2RegisteredStructSlotCounts();
+  types.setRegisteredStructSlotCounts({registeredStructs.data(), registeredStructs.size()});
+  std::vector<uint8_t> storage(4 * 1024);
+  RegionArena arena(wendoo::Span<uint8_t>(storage.data(), storage.size()));
+  ManagedHeap heap(arena, &image);
+  heap.setTypes(&types);
+  wendoo::ExecutionContext ctx;
+  wendoo::RuntimeSurface surface{&ctx, {}, nullptr, &heap};
+  surface.types = &types;
+
+  const Value context = Value::structValue(0, wendoo::kNativeStructSingleton);
+  for (uint32_t i = 0; i < kFieldNames.size(); i++) {
+    CAPTURE(kFieldNames[i]);
+    const std::array<Value, 2> args{context, Value::borrowedString(i)};
+    Machine machine;
+    const wendoo::RunResult read =
+        runProgram(machine, image, {args.data(), args.size()}, 100, surface);
+    REQUIRE(read.status == wendoo::RunStatus::Done);
+    REQUIRE(read.result.isStruct());
+    CHECK(wendoo::isTruthy(read.result, image, &heap, &types));
+    CHECK(heap.structOf(read.result) == nullptr);
+
+    // The value's own type has no field of any name.
+    const std::array<Value, 2> timeArgs{read.result, Value::borrowedString(4)};
+    Machine timeMachine;
+    const wendoo::RunResult time =
+        runProgram(timeMachine, image, {timeArgs.data(), timeArgs.size()}, 100, surface);
+    REQUIRE(time.status == wendoo::RunStatus::Done);
+    CHECK(time.result.isNil());
+  }
 }

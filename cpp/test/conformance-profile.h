@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <limits>
+#include <map>
 #include <vector>
 
 #include "core/codec/program-reader.h"
@@ -114,6 +116,8 @@ inline constexpr HostActionIds ReadWhen{TARGET_ACTION_ID_BASE + 27, TARGET_FUNC_
 inline constexpr HostActionIds HookClock{TARGET_ACTION_ID_BASE + 28, TARGET_FUNC_ID_BASE + 31};
 /** Asynchronous actuator whose body fails with `ScriptError` on every dispatch. */
 inline constexpr HostActionIds AsyncFault{TARGET_ACTION_ID_BASE + 29, TARGET_FUNC_ID_BASE + 33};
+/** Synchronous inline sensor returning a fresh `Ring` value that holds itself. */
+inline constexpr HostActionIds Ring{TARGET_ACTION_ID_BASE + 30, TARGET_FUNC_ID_BASE + 35};
 } // namespace ConformanceHostActions
 
 /**
@@ -220,6 +224,58 @@ inline constexpr uint32_t kConformanceTargetAtomId = TARGET_TYPE_ATOM_BASE + 2;
  */
 inline constexpr uint32_t kConformanceMarkerAtomId = TARGET_TYPE_ATOM_BASE + 3;
 
+/**
+ * Stable type-atom id of the conformance `Gauge` struct type, whose managed
+ * values route `level` through a field getter and setter. Mirrors
+ * `ConformanceTypeAtomIds.Gauge`; wire-stable, so never renumber or reuse it.
+ */
+inline constexpr uint32_t kConformanceGaugeAtomId = TARGET_TYPE_ATOM_BASE + 4;
+
+/**
+ * Stable type-atom id of the conformance `Ring` struct type, whose managed
+ * values can hold themselves. Mirrors `ConformanceTypeAtomIds.Ring`;
+ * wire-stable, so never renumber or reuse it.
+ */
+inline constexpr uint32_t kConformanceRingAtomId = TARGET_TYPE_ATOM_BASE + 5;
+
+/** Field storage slot of the `Gauge` struct's `index` field. Mirrors `ConformanceGaugeField.Index`.
+ */
+inline constexpr uint32_t kConformanceGaugeFieldIndex = 0;
+
+/** Field id of the `Gauge` struct's `level` field. Mirrors `ConformanceGaugeField.Level`. */
+inline constexpr uint32_t kConformanceGaugeFieldLevel = 1;
+
+/** Field storage slot count of the `Gauge` struct (its highest field id + 1). */
+inline constexpr uint32_t kConformanceGaugeSlotCount = 2;
+
+/**
+ * Level every gauge holds until a write sets it. Mirrors
+ * `CONFORMANCE_GAUGE_START_LEVEL`.
+ */
+inline constexpr mc_number_t kConformanceGaugeStartLevel = 0;
+
+/** Field storage slot of the `Ring` struct's `x` field. Mirrors `ConformanceRingField.X`. */
+inline constexpr uint32_t kConformanceRingFieldX = 0;
+
+/** Field storage slot of the `Ring` struct's `next` field. Mirrors `ConformanceRingField.Next`. */
+inline constexpr uint32_t kConformanceRingFieldNext = 1;
+
+/** Field storage slot count of the `Ring` struct (its highest field id + 1). */
+inline constexpr uint32_t kConformanceRingSlotCount = 2;
+
+/** `x` of the value a `ring` reading is. Mirrors `CONFORMANCE_RING_READING.outer`. */
+inline constexpr mc_number_t kConformanceRingOuterX = 1.5;
+
+/** `x` of the value a `ring` reading's added fields hold. Mirrors `CONFORMANCE_RING_READING.held`.
+ */
+inline constexpr mc_number_t kConformanceRingHeldX = 2.25;
+
+/**
+ * Names of the two added fields of every `ring` reading, in their order.
+ * Mirrors `ConformanceRingAddedName`.
+ */
+inline constexpr std::array<const char*, 2> kConformanceRingAddedNames{"held", "again"};
+
 /** Field id of the `Anchor` type's `x` field. Mirrors `ConformanceAnchorField.X`. */
 inline constexpr uint32_t kConformanceAnchorFieldX = 0;
 
@@ -294,10 +350,10 @@ inline constexpr uint32_t kConformanceTargetLaterToken = 2;
 struct ConformancePointEnv;
 
 /**
- * Mutable host state behind the profile's native struct types: the anchor
+ * Mutable host state behind the profile's struct types with hooks: the anchor
  * object's fields and liveness, which `Anchor` and `Marker` values share, the
- * target resolution counter, and the construction env the `Anchor` type's
- * `at` hooks build and read `Point` values through. The corpus harness
+ * target resolution counter, the gauge levels, and the construction env the
+ * hooks that touch managed values work through. The corpus harness
  * installs a fresh instance per replay through
  * {@link gConformanceNativeEnv}, so two runs of one program observe the same
  * state.
@@ -312,7 +368,9 @@ struct ConformanceNativeEnv {
   bool anchorDestroyed = false;
   /** How many target resolutions have run; the first returns the first object. */
   uint32_t targetResolutions = 0;
-  /** Heap, type registry, and roots the `at` field hooks build and read `Point` values through. */
+  /** Levels written to the world's gauges, by gauge index. */
+  std::map<mc_number_t, mc_number_t> gaugeLevels;
+  /** Heap, type registry, and roots the field hooks build and read managed values through. */
   const ConformancePointEnv* pointEnv = nullptr;
 };
 
@@ -365,7 +423,7 @@ inline constexpr mc_number_t kConformancePointSealedX = 6.25;
 inline constexpr mc_number_t kConformancePointSealedY = 0.75;
 
 /** Number of conformance host-action bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostActionBindingCount = 30;
+inline constexpr uint32_t kConformanceHostActionBindingCount = 31;
 
 /** Number of conformance host-function bindings the profile registers. */
 inline constexpr uint32_t kConformanceHostFuncBindingCount = 5;
@@ -711,11 +769,11 @@ inline Value anchorFieldGetter(const ExecutionContext&, const Value& /*source*/,
 }
 
 /**
- * Reads the number in field slot `fieldId` of a managed `Point` value through
+ * Reads the number in field slot `fieldId` of a managed struct value through
  * `env`'s heap into `out`. Returns false when the env is incomplete or the
  * value carries no such number.
  */
-inline bool managedPointNumber(const ConformancePointEnv& env, const Value& value, uint32_t fieldId,
+inline bool managedFieldNumber(const ConformancePointEnv& env, const Value& value, uint32_t fieldId,
                                mc_number_t& out) {
   if (env.heap == nullptr || env.types == nullptr || !value.isStruct() ||
       !env.types->isManagedStructType(value.typeId())) {
@@ -743,8 +801,8 @@ inline bool anchorFieldSetter(const Value& /*source*/, uint32_t fieldId, const V
     mc_number_t x = 0;
     mc_number_t y = 0;
     if (env->pointEnv == nullptr ||
-        !managedPointNumber(*env->pointEnv, value, kConformancePointFieldX, x) ||
-        !managedPointNumber(*env->pointEnv, value, kConformancePointFieldY, y)) {
+        !managedFieldNumber(*env->pointEnv, value, kConformancePointFieldX, x) ||
+        !managedFieldNumber(*env->pointEnv, value, kConformancePointFieldY, y)) {
       return false;
     }
     env->anchorX = x;
@@ -848,6 +906,50 @@ inline Value markerFieldGetter(const ExecutionContext&, const Value& /*source*/,
 
 /** Existence hook of the `Marker` type: whether the world's anchor host object is live. */
 inline bool markerExists(const Value& /*source*/) { return resolveAnchorEnv() != nullptr; }
+
+/**
+ * Reads the index the managed `Gauge` value `source` names into `out`. Returns
+ * false without a replay env or when its `index` slot holds no number.
+ */
+inline bool gaugeIndexOf(const Value& source, mc_number_t& out) {
+  const ConformanceNativeEnv* env = gConformanceNativeEnv;
+  return env != nullptr && env->pointEnv != nullptr &&
+         managedFieldNumber(*env->pointEnv, source, kConformanceGaugeFieldIndex, out);
+}
+
+/**
+ * Reads a `Gauge` field: `index` off the value's own slot, `level` off the
+ * world's gauge the value names; nil for a value naming no gauge or a field the
+ * type does not declare.
+ */
+inline Value gaugeFieldGetter(const ExecutionContext&, const Value& source, uint32_t fieldId) {
+  const ConformanceNativeEnv* env = gConformanceNativeEnv;
+  if (fieldId == kConformanceGaugeFieldIndex && env != nullptr && env->pointEnv != nullptr) {
+    const ManagedHeap& heap = *env->pointEnv->heap;
+    return heap.structGet(heap.structOf(source), kConformanceGaugeFieldIndex);
+  }
+  mc_number_t index = 0;
+  if (fieldId != kConformanceGaugeFieldLevel || !gaugeIndexOf(source, index)) {
+    return kNilValue;
+  }
+  const auto level = env->gaugeLevels.find(index);
+  return Value::number(level == env->gaugeLevels.end() ? kConformanceGaugeStartLevel
+                                                       : level->second);
+}
+
+/**
+ * Writes a number to `level` of the world's gauge the value names, leaving the
+ * value's own slots untouched; rejects every other field, a value that is not a
+ * number, and a value naming no gauge.
+ */
+inline bool gaugeFieldSetter(const Value& source, uint32_t fieldId, const Value& value) {
+  mc_number_t index = 0;
+  if (fieldId != kConformanceGaugeFieldLevel || !value.isNumber() || !gaugeIndexOf(source, index)) {
+    return false;
+  }
+  gConformanceNativeEnv->gaugeLevels[index] = value.asNumber();
+  return true;
+}
 
 /** Returns a fresh `Marker` value over the world's one anchor host object. */
 inline Value execMarker(void*, ExecutionContext&, Span<const Value>) {
@@ -1125,6 +1227,54 @@ inline Value execHookClock(void* hostData, ExecutionContext& ctx, Span<const Val
   return readings;
 }
 
+/** A `Ring` struct carrying `x` and `next` in `out`; false when the heap cannot back it. */
+inline bool newRing(const ConformancePointEnv& env, mc_number_t x, const Value& next, Value& out) {
+  const uint32_t typeIdx = env.types->findAtomType(kConformanceRingAtomId);
+  if (!env.heap->newStruct(typeIdx == kNoTypeIdx ? kConformanceRingAtomId : typeIdx,
+                           kConformanceRingSlotCount, env.roots, out)) {
+    return false;
+  }
+  StructObject* obj = env.heap->structOf(out);
+  env.heap->structSet(obj, kConformanceRingFieldX, Value::number(x));
+  env.heap->structSet(obj, kConformanceRingFieldNext, next);
+  return true;
+}
+
+/**
+ * A fresh `Ring` value whose `next` is itself, with the added fields `held` and
+ * `again` both holding one second `Ring` value whose `next` is the first; nil
+ * when the env is incomplete or the heap cannot back it.
+ */
+inline Value execRing(void* hostData, ExecutionContext&, Span<const Value>) {
+  const ConformancePointEnv* env = static_cast<const ConformancePointEnv*>(hostData);
+  Value ring;
+  if (env == nullptr || env->heap == nullptr || env->types == nullptr ||
+      !newRing(*env, kConformanceRingOuterX, kNilValue, ring)) {
+    return kNilValue;
+  }
+  ManagedHeap& heap = *env->heap;
+  ManagedHeap::Pin pinRing(heap, ring);
+  heap.structSet(heap.structOf(ring), kConformanceRingFieldNext, ring);
+  Value held;
+  if (!newRing(*env, kConformanceRingHeldX, ring, held)) {
+    return kNilValue;
+  }
+  ManagedHeap::Pin pinHeld(heap, held);
+  for (const char* addedName : kConformanceRingAddedNames) {
+    Value name;
+    if (!heap.newString(addedName, static_cast<uint32_t>(std::strlen(addedName)), env->roots,
+                        name)) {
+      return kNilValue;
+    }
+    ManagedHeap::Pin pinName(heap, name);
+    const MapKey key{false, true, 0, name.managedStringHandle()};
+    if (!heap.structSetAdded(heap.structOf(ring), key, held, env->roots)) {
+      return kNilValue;
+    }
+  }
+  return ring;
+}
+
 /** Fails every dispatch before its body returns, so the VM frees the handle. */
 inline Status execAsyncFault(void*, ExecutionContext&, Span<const Value>, AsyncHandle) {
   return Status::fail(ErrorCode::ScriptError);
@@ -1165,7 +1315,7 @@ inline Status execDeferDouble(void* hostData, ExecutionContext& ctx, Span<const 
  * point, defer anchor, defer target, emit all, destroy anchor, not a number, point
  * outputs, marker, any zero, any not a number, any false, any empty text, empty
  * list, emit when, defer invert, defer double, read when, hook clock, async
- * fault. `world` and `pointEnv` must outlive every dispatch through the
+ * fault, ring. `world` and `pointEnv` must outlive every dispatch through the
  * table, and the caller fills `pointEnv`'s fields before the runtime starts.
  *
  * @param world - Deterministic world the deferred actions park their handles in.
@@ -1229,23 +1379,26 @@ makeConformanceHostActionBindings(ConformanceWorld& world, ConformancePointEnv& 
        &conformance_detail::hookClockPageExited},
       {ConformanceHostActions::AsyncFault.actionId, nullptr, nullptr, &world,
        &conformance_detail::execAsyncFault},
+      {ConformanceHostActions::Ring.actionId, &conformance_detail::execRing, nullptr, &pointEnv},
   }};
 }
 
 /** Number of conformance native-struct bindings. */
-inline constexpr uint32_t kConformanceNativeStructBindingCount = 3;
+inline constexpr uint32_t kConformanceNativeStructBindingCount = 4;
 
 /**
  * Builds the conformance native-struct binding table: the `Anchor` type's
  * field getter and setter, the `Target` type's field getter and deep-copy
- * snapshot, and the `Marker` type's field getter and existence hook. The
- * bindings key on the stable type-atom ids the profile's native values carry
- * as their typeId. The returned array must outlive any registry it is
+ * snapshot, the `Marker` type's field getter and existence hook, and the
+ * `Gauge` type's field getter and setter. The bindings of the native types key
+ * on the stable type-atom ids their values carry as their typeId; the `Gauge`
+ * binding keys on the type's table index in `registry`'s program, which a
+ * `Gauge` constant carries. The returned array must outlive any registry it is
  * installed into, and the hooks read the replay's
  * {@link gConformanceNativeEnv}.
  */
 inline std::array<NativeStructTypeBinding, kConformanceNativeStructBindingCount>
-makeConformanceNativeStructBindings() {
+makeConformanceNativeStructBindings(const TypeRegistry& registry) {
   return {{
       {kConformanceAnchorAtomId, &conformance_detail::anchorFieldGetter,
        &conformance_detail::anchorFieldSetter, nullptr},
@@ -1253,23 +1406,27 @@ makeConformanceNativeStructBindings() {
        &conformance_detail::targetSnapshot},
       {kConformanceMarkerAtomId, &conformance_detail::markerFieldGetter, nullptr, nullptr,
        &conformance_detail::markerExists},
+      {registry.findAtomType(kConformanceGaugeAtomId), &conformance_detail::gaugeFieldGetter,
+       &conformance_detail::gaugeFieldSetter},
   }};
 }
 
 /** Number of conformance registered (atom) struct slot-count entries. */
-inline constexpr uint32_t kConformanceRegisteredStructCount = 1;
+inline constexpr uint32_t kConformanceRegisteredStructCount = 3;
 
 /**
  * Builds the conformance registered (atom) struct slot-count table: the
- * `Point` struct is the profile's one atom struct type. Installed on a
- * {@link TypeRegistry} so struct allocation can size a `Point` and GC tracing
- * classifies `Point` values as managed. The returned array must outlive any
+ * profile's atom struct types whose values are managed. Installed on a
+ * {@link TypeRegistry} so struct allocation can size a value of one and GC
+ * tracing classifies it as managed. The returned array must outlive any
  * registry it is installed into.
  */
 inline std::array<RegisteredStructSlotCount, kConformanceRegisteredStructCount>
 makeConformanceRegisteredStructSlotCounts() {
   return {{
       {kConformancePointAtomId, kConformancePointSlotCount},
+      {kConformanceGaugeAtomId, kConformanceGaugeSlotCount},
+      {kConformanceRingAtomId, kConformanceRingSlotCount},
   }};
 }
 
@@ -1296,15 +1453,29 @@ inline constexpr std::array<RegisteredStructField, 1> kConformanceMarkerFields{{
     {"x", kConformanceMarkerFieldX},
 }};
 
+/** Fields of the `Gauge` struct type. Mirrors `ConformanceGaugeField`. */
+inline constexpr std::array<RegisteredStructField, 2> kConformanceGaugeFields{{
+    {"index", kConformanceGaugeFieldIndex},
+    {"level", kConformanceGaugeFieldLevel},
+}};
+
+/** Fields of the `Ring` struct type. Mirrors `ConformanceRingField`. */
+inline constexpr std::array<RegisteredStructField, 2> kConformanceRingFields{{
+    {"x", kConformanceRingFieldX},
+    {"next", kConformanceRingFieldNext},
+}};
+
 /**
  * Fields of the registered (atom) struct types this mirror implements, installed
  * on a {@link TypeRegistry} so `GET_FIELD` and `SET_FIELD` resolve their names.
  */
-inline constexpr std::array<RegisteredStructFields, 4> kConformanceRegisteredStructFields{{
+inline constexpr std::array<RegisteredStructFields, 6> kConformanceRegisteredStructFields{{
     {kConformancePointAtomId, {kConformancePointFields.data(), kConformancePointFields.size()}},
     {kConformanceAnchorAtomId, {kConformanceAnchorFields.data(), kConformanceAnchorFields.size()}},
     {kConformanceTargetAtomId, {kConformanceTargetFields.data(), kConformanceTargetFields.size()}},
     {kConformanceMarkerAtomId, {kConformanceMarkerFields.data(), kConformanceMarkerFields.size()}},
+    {kConformanceGaugeAtomId, {kConformanceGaugeFields.data(), kConformanceGaugeFields.size()}},
+    {kConformanceRingAtomId, {kConformanceRingFields.data(), kConformanceRingFields.size()}},
 }};
 
 /**
