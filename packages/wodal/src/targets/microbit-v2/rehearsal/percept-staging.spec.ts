@@ -9,6 +9,9 @@ import { DEFAULT_TEMPERATURE } from "../../../core/thermometer";
 import { MicroBitV2HostActions, WodalMicroBitV2ParameterId } from "../wendoo/tile-ids";
 import { createTargetAdapter } from "./adapter";
 
+/** The adapter every rehearsal in this file runs on. */
+const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** The one role a scenario may put under study. */
 const SUBJECT = "device";
 
@@ -25,7 +28,7 @@ function number(value: number): Placement {
  * this target.
  */
 function workspaceWithRule(when: readonly Placement[], does: readonly Placement[]): AuthoringWorkspace {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "percept brain");
+  const workspace = createAuthoringWorkspace(adapter, "percept brain");
   const ruleId = ruleIdAt(workspace.brainDef, "0/0");
   for (const [side, tileIds] of [
     ["when", when],
@@ -44,7 +47,7 @@ function rehearse(
   inputs: readonly ScenarioInput[],
   thinks: number
 ): Promise<SimulationRun> {
-  return workspace.adapter.run({
+  return adapter.run({
     brainDef: workspace.brainDef,
     scenario: { seed: 20260810, subject: SUBJECT, inputs },
     thinks,

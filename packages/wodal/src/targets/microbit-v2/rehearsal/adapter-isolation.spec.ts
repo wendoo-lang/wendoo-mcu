@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
-import type { AuthoringWorkspace, ScenarioInput, SimulationRun } from "@wendoo/assistant-bridge";
+import type { AuthoringWorkspace, ScenarioInput, SimulationRun, TargetAdapter } from "@wendoo/assistant-bridge";
 import { createAuthoringWorkspace, proposeEdit } from "@wendoo/assistant-bridge";
 import { FAKE_TARGET_IDENTITY, ruleIdAt } from "@wendoo/assistant-bridge/testing";
 import { mkActuatorTileId, mkParameterTileId, mkSensorTileId } from "@wendoo/core/app";
@@ -20,16 +20,22 @@ const PERCEPT_SCHEDULE: readonly ScenarioInput[] = [
   { kind: "button-b", at: 40, value: false },
 ];
 
+/** The adapter the brain watching button A is authored and rehearsed on. */
+const adapterA = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
+/** The adapter the brain watching button B is authored and rehearsed on. */
+const adapterB = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** Scenario every rehearsal in this file stages. */
 const SCENARIO = {
   seed: 20260808,
-  subject: createTargetAdapter(FAKE_TARGET_IDENTITY).subjects()[0]!,
+  subject: adapterA.subjects()[0]!,
   inputs: PERCEPT_SCHEDULE,
 };
 
-/** A workspace carrying one rule: while `button` is held, light the pixel at (`x`, `y`). */
-function authoredWorkspace(button: string, x: number, y: number): AuthoringWorkspace {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "isolation brain");
+/** A workspace on `adapter` carrying one rule: while `button` is held, light the pixel at (`x`, `y`). */
+function authoredWorkspace(adapter: TargetAdapter, button: string, x: number, y: number): AuthoringWorkspace {
+  const workspace = createAuthoringWorkspace(adapter, "isolation brain");
   const when = proposeEdit(workspace, {
     op: "placeTiles",
     ruleId: ruleIdAt(workspace.brainDef, "0/0"),
@@ -55,12 +61,12 @@ function authoredWorkspace(button: string, x: number, y: number): AuthoringWorks
 
 /** A workspace watching the A button. */
 function watchingButtonA(): AuthoringWorkspace {
-  return authoredWorkspace(MicroBitV2HostActions.ButtonA.key, 2, 3);
+  return authoredWorkspace(adapterA, MicroBitV2HostActions.ButtonA.key, 2, 3);
 }
 
 /** A workspace watching the B button. */
 function watchingButtonB(): AuthoringWorkspace {
-  return authoredWorkspace(MicroBitV2HostActions.ButtonB.key, 1, 4);
+  return authoredWorkspace(adapterB, MicroBitV2HostActions.ButtonB.key, 1, 4);
 }
 
 /**
@@ -89,29 +95,29 @@ function digestRun(run: SimulationRun): string {
     .digest("hex");
 }
 
-/** Rehearse `workspace` against {@link SCENARIO}. */
-function rehearse(workspace: AuthoringWorkspace): Promise<SimulationRun> {
-  return workspace.adapter.run({ brainDef: workspace.brainDef, scenario: SCENARIO, thinks: RUN_THINKS });
+/** Rehearse `workspace` on `adapter` against {@link SCENARIO}. */
+function rehearse(adapter: TargetAdapter, workspace: AuthoringWorkspace): Promise<SimulationRun> {
+  return adapter.run({ brainDef: workspace.brainDef, scenario: SCENARIO, thinks: RUN_THINKS });
 }
 
 describe("two device adapters in one process", () => {
   test("each rehearses what it rehearses alone", async () => {
-    const soloA = digestRun(await rehearse(watchingButtonA()));
-    const soloB = digestRun(await rehearse(watchingButtonB()));
+    const soloA = digestRun(await rehearse(adapterA, watchingButtonA()));
+    const soloB = digestRun(await rehearse(adapterB, watchingButtonB()));
     assert.notEqual(soloA, soloB, "the two brains rehearse differently");
 
     const a = watchingButtonA();
     const b = watchingButtonB();
-    assert.equal(digestRun(await rehearse(a)), soloA);
-    assert.equal(digestRun(await rehearse(b)), soloB);
+    assert.equal(digestRun(await rehearse(adapterA, a)), soloA);
+    assert.equal(digestRun(await rehearse(adapterB, b)), soloB);
   });
 
   test("each rehearses what it rehearses alone when both runs are in flight at once", async () => {
-    const soloA = digestRun(await rehearse(watchingButtonA()));
-    const soloB = digestRun(await rehearse(watchingButtonB()));
+    const soloA = digestRun(await rehearse(adapterA, watchingButtonA()));
+    const soloB = digestRun(await rehearse(adapterB, watchingButtonB()));
     assert.notEqual(soloA, soloB, "the two brains rehearse differently");
 
-    const [a, b] = await Promise.all([rehearse(watchingButtonA()), rehearse(watchingButtonB())]);
+    const [a, b] = await Promise.all([rehearse(adapterA, watchingButtonA()), rehearse(adapterB, watchingButtonB())]);
     assert.equal(digestRun(a), soloA);
     assert.equal(digestRun(b), soloB);
   });

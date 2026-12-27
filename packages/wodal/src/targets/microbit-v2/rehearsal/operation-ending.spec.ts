@@ -15,6 +15,9 @@ import { SCROLL_DEFAULT_DELAY_MS, scrollDurationMs } from "../wendoo/display-scr
 import { MicroBitV2HostActions, WodalMicroBitV2ModifierId } from "../wendoo/tile-ids";
 import { createTargetAdapter } from "./adapter";
 
+/** The adapter every rehearsal in this file runs on. */
+const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** The one role a scenario may put under study. */
 const SUBJECT = "device";
 
@@ -53,7 +56,7 @@ function withRule(workspace: AuthoringWorkspace, rulePath: string, sensorKey: st
 
 /** A fresh workspace on this target, with room for `extraRules` rules beyond the first. */
 function workspaceOf(extraRules: number): AuthoringWorkspace {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "display lease brain");
+  const workspace = createAuthoringWorkspace(adapter, "display lease brain");
   for (let index = 0; index < extraRules; index++) {
     const added = proposeEdit(workspace, { op: "addRule", pageIndex: 0 });
     assert.equal(added.ok, true, JSON.stringify(added));
@@ -67,7 +70,7 @@ function rehearse(
   inputs: readonly ScenarioInput[],
   thinks: number
 ): Promise<SimulationRun> {
-  return workspace.adapter.run({
+  return adapter.run({
     brainDef: workspace.brainDef,
     scenario: { seed: 20260810, subject: SUBJECT, inputs },
     thinks,

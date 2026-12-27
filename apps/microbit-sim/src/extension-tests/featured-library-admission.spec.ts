@@ -199,7 +199,7 @@ describe("the catalog line the app serves for a library tile over the bundle it 
     const adapter = createTargetAdapter(MICROBIT_V2_TARGET_COORDINATE);
     const workspaces = createEditedBrainWorkspaces({
       environment: harness.env,
-      adapter,
+      tileDocs: adapter.tileDocs(),
       featuring: () => standing,
     });
     const brainDef = BrainDef.emptyBrainDef(harness.env.brainServices, "admission brain");

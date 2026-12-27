@@ -16,6 +16,7 @@ import {
   type ProjectCollection,
   type ProjectFileSystem,
   type ProjectManager,
+  type ProjectTransitionHandler,
 } from "@wendoo/app-host";
 import type { AppEnvironmentHostOptions } from "@wendoo/bridge-app";
 import { AppEnvironmentHost } from "@wendoo/bridge-app";
@@ -81,12 +82,7 @@ function installEmptyLocalStorage(): () => void {
 }
 
 function stubProjectManager(filesystem: ProjectFileSystem): ProjectManager {
-  const collection: ProjectCollection = {
-    projectCollectionId: "collection-1",
-    name: "Collection",
-    createdAt: 1,
-    updatedAt: 1,
-  };
+  const collection: ProjectCollection = { projectCollectionId: "collection-1", createdAt: 1 };
   const appData = new Map<string, string>();
   const activeProject: ActiveProject = {
     manifest: {
@@ -106,11 +102,12 @@ function stubProjectManager(filesystem: ProjectFileSystem): ProjectManager {
       return activeProject;
     },
     activeProjectCollection: collection,
-    async init(): Promise<void> {},
-    async getProjectCollectionState(): Promise<{ access: "ready" }> {
-      return { access: "ready" };
+    async init(_name: string, handler: ProjectTransitionHandler): Promise<void> {
+      await handler.load("started");
     },
-    async ensureDefaultProject(): Promise<void> {},
+    async whileOpen<T>(_projectId: string, work: () => Promise<T>): Promise<T> {
+      return work();
+    },
     async updateActive(): Promise<void> {},
     async saveAppData(key: string, value: string): Promise<void> {
       appData.set(key, value);

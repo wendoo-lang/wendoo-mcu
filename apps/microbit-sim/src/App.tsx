@@ -35,6 +35,7 @@ export function App() {
   }, [store, vfsRevision]);
   return (
     <AssistantProvider
+      adapter={store.assistant.adapter}
       connect={store.assistant.connect}
       manifest={store.assistant.manifest}
       clientBuild={store.assistant.clientBuild}

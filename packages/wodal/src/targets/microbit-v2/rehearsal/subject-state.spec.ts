@@ -9,6 +9,9 @@ import { builtInSoundTileId, findBuiltInSound } from "../wendoo/built-in-sounds"
 import { MicroBitV2HostActions, WodalMicroBitV2ParameterId } from "../wendoo/tile-ids";
 import { createTargetAdapter } from "./adapter";
 
+/** The adapter every rehearsal in this file runs on. */
+const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** The one role a scenario may put under study. */
 const SUBJECT = "device";
 
@@ -25,7 +28,7 @@ function number(value: number): Placement {
 
 /** A brain of one unconditional rule that does `does`, over a fresh workspace on this target. */
 function workspaceDoing(does: readonly Placement[]): AuthoringWorkspace {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "state brain");
+  const workspace = createAuthoringWorkspace(adapter, "state brain");
   const ruleId = ruleIdAt(workspace.brainDef, "0/0");
   const result = proposeEdit(workspace, { op: "placeTiles", ruleId, side: "do", tileIds: [...does] });
   assert.equal(result.ok, true, JSON.stringify(result));
@@ -34,7 +37,7 @@ function workspaceDoing(does: readonly Placement[]): AuthoringWorkspace {
 
 /** Rehearse `workspace` for `thinks` thinks over a scenario scripting nothing. */
 function rehearse(workspace: AuthoringWorkspace, thinks: number): Promise<SimulationRun> {
-  return workspace.adapter.run({
+  return adapter.run({
     brainDef: workspace.brainDef,
     scenario: { seed: 20260812, subject: SUBJECT },
     thinks,
@@ -108,7 +111,7 @@ describe("what a rehearsal records of the screen", () => {
   });
 
   test("keeps a screen no rule writes at its blank baseline", async () => {
-    const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "idle state brain");
+    const workspace = createAuthoringWorkspace(adapter, "idle state brain");
 
     const run = await rehearse(workspace, 6);
 

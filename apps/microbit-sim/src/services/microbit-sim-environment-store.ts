@@ -10,6 +10,7 @@ import {
   type ProjectManifest,
   WENDOO_JSON_PATH,
 } from "@wendoo/app-host";
+import type { TargetAdapter } from "@wendoo/assistant-bridge";
 import { assistantToolManifest } from "@wendoo/assistant-bridge/relay";
 import type { AssistantConnect, EditedBrainWorkspaces, PersonActivity } from "@wendoo/assistant-panel";
 import {
@@ -184,6 +185,8 @@ function persistUiPreferences(projectId: string, prefs: UiPreferences): void {
 
 /** What this app stands an assistant over: what it declares, what a turn edits, and how a session opens. */
 export interface AssistantComposition {
+  /** The target adapter whose rehearsals answer a turn's `simulate` calls. */
+  readonly adapter: TargetAdapter;
   /** What the handshake declares this app serves. */
   readonly manifest: RelayToolManifest;
   /** The build the handshake declares this app runs. */
@@ -248,7 +251,6 @@ export class MicrobitSimEnvironmentStore {
 
   private _vfsRevisionWiringInitialized = false;
   private readonly _vfsAssetUrlProvider: VfsAssetUrlProvider;
-  private _isSwitchingProject = false;
   private readonly _folderSession: FolderHostSession | undefined;
   private readonly _chrome: AppChrome;
   private readonly _printTransport: PrintTransport | undefined;
@@ -280,12 +282,13 @@ export class MicrobitSimEnvironmentStore {
     const adapter = createTargetAdapter(MICROBIT_V2_TARGET_COORDINATE);
     const activity = createPersonActivity();
     this.assistant = {
+      adapter,
       manifest: assistantToolManifest(adapter),
       clientBuild,
       activity,
       workspaces: createEditedBrainWorkspaces({
         environment: host.env,
-        adapter,
+        tileDocs: adapter.tileDocs(),
         activity,
         featuring: () => ({
           featured: microbitFeaturedNamespaces,
@@ -302,7 +305,7 @@ export class MicrobitSimEnvironmentStore {
             microbitLibraryOfferToasts
           ),
       }),
-      connect: () => createWebSocketConnect(assistantSessionUrl(this._appSettings.assistantServiceUrl))(),
+      connect: (brainId) => createWebSocketConnect(assistantSessionUrl(this._appSettings.assistantServiceUrl))(brainId),
     };
     this.simulator = new MicrobitSimulator(host.env);
     this._userCodeReflasher = new UserCodeReflasher({
@@ -333,9 +336,9 @@ export class MicrobitSimEnvironmentStore {
     });
     this.host.onProjectLoaded(() => {
       const prefs = loadUiPreferences(this.host.projectManager.activeProject!.manifest.id);
-      // Switching to a different project must not silently auto-connect its bridge; a fresh load
-      // keeps the saved toggle so a reloaded session reconnects.
-      this._uiPreferences = this._isSwitchingProject ? { ...prefs, bridgeEnabled: false } : prefs;
+      // A project opened in place of another never connects its bridge by itself. The project the
+      // page starts with is read in `initialize`, which keeps the saved toggle.
+      this._uiPreferences = { ...prefs, bridgeEnabled: false };
       void this.reloadProjectState();
     });
     if (folderSession) {
@@ -483,22 +486,12 @@ export class MicrobitSimEnvironmentStore {
 
   /** Creates a durable project and makes it active. */
   async createProject(name: string): Promise<void> {
-    this._isSwitchingProject = true;
-    try {
-      await this.host.createProject(name);
-    } finally {
-      this._isSwitchingProject = false;
-    }
+    await this.host.createProject(name);
   }
 
   /** Switches the active project within the current collection. */
   async switchProject(id: string): Promise<void> {
-    this._isSwitchingProject = true;
-    try {
-      await this.host.switchProject(id);
-    } finally {
-      this._isSwitchingProject = false;
-    }
+    await this.host.switchProject(id);
   }
 
   /** Renames the active project. */

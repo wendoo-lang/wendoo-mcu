@@ -21,6 +21,7 @@ import {
   createInMemoryProjectFileSystem,
   type ProjectFileSystem,
   type ProjectManager,
+  type ProjectTransitionHandler,
 } from "@wendoo/app-host";
 import { AppEnvironmentHost, type EmbeddedExtension } from "@wendoo/bridge-app";
 import { buildEmbeddedExtensionFromDir } from "@wendoo/bridge-app/node";
@@ -92,12 +93,13 @@ function seededProjectManager(filesystem: ProjectFileSystem): ProjectManager {
     get activeProject(): ActiveProject {
       return activeProject;
     },
-    activeProjectCollection: { projectCollectionId: "c1", name: "c", createdAt: 1, updatedAt: 1 },
-    async init(): Promise<void> {},
-    async getProjectCollectionState(): Promise<{ access: "ready" }> {
-      return { access: "ready" };
+    activeProjectCollection: { projectCollectionId: "c1", createdAt: 1 },
+    async init(_name: string, handler: ProjectTransitionHandler): Promise<void> {
+      await handler.load("started");
     },
-    async ensureDefaultProject(): Promise<void> {},
+    async whileOpen<T>(_projectId: string, work: () => Promise<T>): Promise<T> {
+      return work();
+    },
     async updateActive(updates: { extensions?: Record<string, string> }): Promise<void> {
       activeProject = { manifest: { ...activeProject.manifest, ...updates }, filesystem } as ActiveProject;
     },

@@ -29,6 +29,9 @@ import { MicroBitV2HostActions } from "@wendoo/wodal/targets/microbit-v2";
 import { createTargetAdapter } from "@wendoo/wodal/targets/microbit-v2/rehearsal";
 import { imageLiteralType, kImagePixelsFieldKey } from "../brain/image-literal-type";
 
+/** The adapter every rehearsal in this file runs on. */
+const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** The one role this target puts under study. */
 const SUBJECT = "device";
 
@@ -77,7 +80,7 @@ function imageFactory(workspace: AuthoringWorkspace): BrainTileFactoryDef {
  * the image factory into the document's own catalog.
  */
 function drawnImageSession(): { workspace: AuthoringWorkspace; literal: BrainTileLiteralDef; ruleId: string } {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "drawn image brain");
+  const workspace = createAuthoringWorkspace(adapter, "drawn image brain");
   const literal = manufactureLiteralTile(
     imageFactory(workspace),
     workspace.brainDef.catalog(),
@@ -103,7 +106,7 @@ function projectDoTiles(workspace: AuthoringWorkspace, ruleId: string): readonly
 
 /** Rehearse `workspace` with button A pressed on think 2 and released on think 3. */
 function rehearse(workspace: AuthoringWorkspace): Promise<SimulationRun> {
-  return workspace.adapter.run({
+  return adapter.run({
     brainDef: workspace.brainDef,
     scenario: {
       seed: 20260905,

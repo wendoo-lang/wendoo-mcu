@@ -15,8 +15,11 @@ import { PERCEPT_KINDS } from "./world";
 /** Fixed-step thinks each conformance run covers. */
 const RUN_THINKS = 60;
 
+/** The adapter every rehearsal in this file runs on. */
+const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
+
 /** The one role this target puts under study, taken from the adapter itself. */
-const SUBJECT = createTargetAdapter(FAKE_TARGET_IDENTITY).subjects()[0]!;
+const SUBJECT = adapter.subjects()[0]!;
 
 /**
  * A scripted press of button A: down before think 10, up before think 20, with
@@ -36,7 +39,7 @@ const SCENARIO = { seed: 20260806, subject: SUBJECT, inputs: PERCEPT_SCHEDULE };
  * column 2, row 3.
  */
 function authoredWorkspace(): AuthoringWorkspace {
-  const workspace = createAuthoringWorkspace(createTargetAdapter(FAKE_TARGET_IDENTITY), "conformance brain");
+  const workspace = createAuthoringWorkspace(adapter, "conformance brain");
   const when = proposeEdit(workspace, {
     op: "placeTiles",
     ruleId: ruleIdAt(workspace.brainDef, "0/0"),
@@ -68,7 +71,7 @@ function recorded(run: SimulationRun): Omit<SimulationRun, "runId"> {
 
 /** Run the authored brain against `SCENARIO`. */
 async function rehearse(workspace: AuthoringWorkspace): Promise<SimulationRun> {
-  return workspace.adapter.run({ brainDef: workspace.brainDef, scenario: SCENARIO, thinks: RUN_THINKS });
+  return adapter.run({ brainDef: workspace.brainDef, scenario: SCENARIO, thinks: RUN_THINKS });
 }
 
 describe("the device adapter against the bridge's conformance suite", () => {
@@ -76,7 +79,7 @@ describe("the device adapter against the bridge's conformance suite", () => {
     const workspace = authoredWorkspace();
 
     const report = await checkAdapterConformance({
-      adapter: workspace.adapter,
+      adapter,
       brainDef: workspace.brainDef,
       scenario: SCENARIO,
       thinks: RUN_THINKS,
@@ -99,8 +102,6 @@ describe("the device adapter against the bridge's conformance suite", () => {
   });
 
   test("registers the percept kinds its world applies, and one device role", () => {
-    const adapter = createTargetAdapter(FAKE_TARGET_IDENTITY);
-
     assert.deepEqual(adapter.inputKinds(), PERCEPT_KINDS);
     assert.equal(adapter.subjects().length, 1);
     for (const kind of PERCEPT_KINDS) assert.ok(kind.description.length > 0, kind.name);
@@ -110,7 +111,7 @@ describe("the device adapter against the bridge's conformance suite", () => {
     const workspace = authoredWorkspace();
 
     await assert.rejects(
-      workspace.adapter.run({
+      adapter.run({
         brainDef: workspace.brainDef,
         scenario: { seed: 1, subject: SUBJECT, inputs: [{ kind: "sonar-distance", at: 0, value: 4 }] },
         thinks: 4,
@@ -124,7 +125,7 @@ describe("the device adapter against the bridge's conformance suite", () => {
   });
 
   test("ships a documentation page for every tile its manifest names, and names every page it ships", () => {
-    const docs = createTargetAdapter(FAKE_TARGET_IDENTITY).tileDocs();
+    const docs = adapter.tileDocs();
 
     assert.equal(docs.size, MICROBIT_V2_TILE_DOCS.length);
   });

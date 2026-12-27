@@ -90,7 +90,7 @@ function appStand(script: (ruleId: string) => ScriptedService): Stand {
   const environment = createMicroBitV2Environment();
   const adapter = createTargetAdapter(MICROBIT_V2_TARGET_COORDINATE);
   const activity = createPersonActivity();
-  const workspaces = createEditedBrainWorkspaces({ environment, adapter, activity });
+  const workspaces = createEditedBrainWorkspaces({ environment, tileDocs: adapter.tileDocs(), activity });
   const services: Promise<void>[] = [];
   let connects = 0;
 
@@ -109,6 +109,7 @@ function appStand(script: (ruleId: string) => ScriptedService): Stand {
   };
 
   const machine = new AssistantMachine({
+    adapter,
     connect,
     manifest: assistantToolManifest(adapter),
     clientBuild: __test__clientBuild,
