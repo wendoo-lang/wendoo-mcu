@@ -50,6 +50,11 @@
       "browser": "./dist/targets/microbit-v2/index.js",
       "import": "./dist/targets/microbit-v2/index.js"
     },
+    "./targets/microbit-v2/target-facts": {
+      "types": "./dist/targets/microbit-v2/target-facts.d.ts",
+      "browser": "./dist/targets/microbit-v2/target-facts.js",
+      "import": "./dist/targets/microbit-v2/target-facts.js"
+    },
     "./targets/microbit-v2/rehearsal": {
       "types": "./dist/targets/microbit-v2/rehearsal/adapter.d.ts",
       "import": "./dist/targets/microbit-v2/rehearsal/adapter.js"
