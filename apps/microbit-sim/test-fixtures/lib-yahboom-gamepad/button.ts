@@ -21,14 +21,34 @@ export default Sensor({
     optional(modifier("modifier.color.blue", { label: "blue" })),
     optional(modifier("modifier.color.yellow", { label: "yellow" })),
   ],
-  onExecute(ctx: Context, args: { red: boolean; green: boolean; blue: boolean; yellow: boolean }): boolean {
+  onExecute(
+    ctx: Context,
+    args: {
+      red: number | undefined;
+      green: number | undefined;
+      blue: number | undefined;
+      yellow: number | undefined;
+    }
+  ): boolean {
     const redHeld = readButtonPressed(ctx, BUTTON_RED_PIN);
     const greenHeld = readButtonPressed(ctx, BUTTON_GREEN_PIN);
     const blueHeld = readButtonPressed(ctx, BUTTON_BLUE_PIN);
     const yellowHeld = readButtonPressed(ctx, BUTTON_YELLOW_PIN);
-    if (!args.red && !args.green && !args.blue && !args.yellow) {
+    if (args.red === undefined && args.green === undefined && args.blue === undefined && args.yellow === undefined) {
       return redHeld || greenHeld || blueHeld || yellowHeld;
     }
-    return (args.red && redHeld) || (args.green && greenHeld) || (args.blue && blueHeld) || (args.yellow && yellowHeld);
+    if (args.red && redHeld) {
+      return true;
+    }
+    if (args.green && greenHeld) {
+      return true;
+    }
+    if (args.blue && blueHeld) {
+      return true;
+    }
+    if (args.yellow && yellowHeld) {
+      return true;
+    }
+    return false;
   },
 });

@@ -68,7 +68,7 @@ export default Actuator({
   name: "cutebot drive",
   args: [param("speed", { type: "number", default: 50 })],
   exec(ctx, args) {
-    Movement.drive(args.speed); // one influence into the one shared System
+    Movement.drive(args.speed!); // one influence into the one shared System
   },
 });
 // Rules keep the robot moving by firing; when no rule commands movement,

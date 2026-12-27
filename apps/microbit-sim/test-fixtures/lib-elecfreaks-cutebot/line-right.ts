@@ -24,7 +24,14 @@ export default Sensor({
       )
     ),
   ],
-  onExecute(ctx: Context, args: { found: boolean; lost: boolean; on: boolean }): boolean {
+  onExecute(
+    ctx: Context,
+    args: {
+      found: number | undefined;
+      lost: number | undefined;
+      on: number | undefined;
+    }
+  ): boolean {
     if (args.found) {
       return CutebotLine.rightFound();
     }

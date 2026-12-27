@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <utility>
@@ -2143,6 +2144,48 @@ TEST_CASE("INSTANCE_OF matches a struct of the operand type and rejects others")
   CHECK_FALSE(missed.result.asBoolean());
 }
 
+TEST_CASE("INSTANCE_OF matches a host-built struct by the type atom its value carries") {
+  const uint32_t kDeviceAtom = wendoo::TARGET_TYPE_ATOM_BASE;
+  const uint32_t kContextAtom = static_cast<uint32_t>(CoreTypeAtomId::BrainContext);
+  ProgramBuilder b;
+  b.poolString("Pair");
+  b.structType(0, 1);
+  b.atomType(static_cast<CoreTypeAtomId>(kDeviceAtom));
+  b.atomType(static_cast<CoreTypeAtomId>(kDeviceAtom + 1));
+  b.atomType(CoreTypeAtomId::BrainContext);
+  for (int32_t typeIdx = 0; typeIdx < 4; typeIdx++) {
+    b.beginFunction(1).instr(Op::LOAD_LOCAL, 0).instr(Op::INSTANCE_OF, typeIdx).instr(Op::RET);
+  }
+  std::vector<uint8_t> storage(16 * 1024);
+  const ProgramImage image = b.build(storage);
+
+  struct Row {
+    uint32_t valueTypeId;
+    uint32_t matchingTypeIdx;
+  };
+  // The last value's type is in no entry of the table, so it matches none.
+  const Row rows[] = {{0, 0},
+                      {1, 1},
+                      {kDeviceAtom, 1},
+                      {kDeviceAtom + 1, 2},
+                      {wendoo::kCoreContextValueTypeIdBase + kContextAtom, 3},
+                      {kNoTypeIdx, kNoTypeIdx}};
+  for (const Row& row : rows) {
+    const Value operand = Value::structValue(row.valueTypeId, 0);
+    for (uint32_t typeIdx = 0; typeIdx < 4; typeIdx++) {
+      CAPTURE(row.valueTypeId);
+      CAPTURE(typeIdx);
+      HeapHarness h;
+      Machine machine;
+      REQUIRE(startExecution(machine.state, image, typeIdx, Span<const Value>(&operand, 1)).isOk());
+      machine.state.budget = 100;
+      const RunResult result = runExecution(machine.state, image, h.surface);
+      REQUIRE(result.status == RunStatus::Done);
+      CHECK(result.result.asBoolean() == (typeIdx == row.matchingTypeIdx));
+    }
+  }
+}
+
 TEST_CASE("INSTANCE_OF with an out-of-range type index faults ScriptError") {
   ProgramBuilder b;
   b.valueNil();
@@ -2483,8 +2526,9 @@ TEST_CASE("HOST_CALL produces a managed string from a core string body") {
 namespace {
 
 /**
- * A program that applies `$$conv_enum_to_value` to its one argument. Its type
- * table holds a number-valued enum and a string-valued one.
+ * A program that applies one core function, `$$conv_enum_to_value` unless given
+ * another, to its arguments. Its type table holds a number-valued enum and a
+ * string-valued one.
  */
 struct EnumToValueHarness {
   /** Type-table index of the enum whose symbols are valued 0, 0.1 and 2. */
@@ -2494,23 +2538,28 @@ struct EnumToValueHarness {
   /** Number of symbols each enum declares. */
   static constexpr uint32_t kSymbolCount = 3;
 
-  EnumToValueHarness() {
+  explicit EnumToValueHarness(wendoo::CoreFuncId func = wendoo::CoreFuncId::ConvEnumToValue,
+                              uint32_t argc = 1) {
     builder.poolString("Mode").poolString("A").poolString("B").poolString("C");
     builder.poolString("Label").poolString("").poolString("0").poolString("ready");
     builder.numericEnumType(0, {{1, 0.0f}, {2, 0.1f}, {3, 2.0f}});
     builder.enumType(4, {{1, 5}, {2, 6}, {3, 7}});
-    builder.beginFunction(1)
-        .instr(Op::LOAD_LOCAL, 0)
-        .instr(Op::HOST_CALL, static_cast<int32_t>(wendoo::CoreFuncId::ConvEnumToValue), 1, 0)
-        .instr(Op::RET);
+    builder.beginFunction(argc);
+    for (uint32_t i = 0; i < argc; i++) {
+      builder.instr(Op::LOAD_LOCAL, i);
+    }
+    builder.instr(Op::HOST_CALL, static_cast<int32_t>(func), argc, 0).instr(Op::RET);
     image = builder.build(imageStorage);
   }
 
-  /** Runs the program on `operand`. */
-  RunResult run(const Value& operand) {
+  /** Runs the program on `operands`. */
+  RunResult run(Span<const Value> operands) {
     Machine machine;
-    return runProgram(machine, image, Span<const Value>(&operand, 1), 1000, surface);
+    return runProgram(machine, image, operands, 1000, surface);
   }
+
+  /** Runs the program on `operand`. */
+  RunResult run(const Value& operand) { return run(Span<const Value>(&operand, 1)); }
 
   /** Runs the program on `operand` and requires a string result, returning its content. */
   std::string runString(const Value& operand) {
@@ -2569,13 +2618,79 @@ TEST_CASE("ConvEnumToValue resolves members through the loaded program's type ta
   CHECK(h.runString(Value::enumSymbol(EnumToValueHarness::kStringType, 2)) == "ready");
 }
 
-TEST_CASE("ConvEnumToValue of an operand that is no enum value faults ScriptError") {
-  EnumToValueHarness h;
-  for (const Value& operand : {Value::number(0.0f), Value::borrowedString(1), kNilValue}) {
+TEST_CASE("the enum conversions pass a number or a string through") {
+  EnumToValueHarness toValue;
+  CHECK(toValue.runNumber(Value::number(-2.5f)) == -2.5f);
+  CHECK(toValue.runString(Value::borrowedString(1)) == "A");
+  EnumToValueHarness toNumber(wendoo::CoreFuncId::ConvEnumToNumber);
+  CHECK(toNumber.runNumber(Value::number(-2.5f)) == -2.5f);
+  EnumToValueHarness toString(wendoo::CoreFuncId::ConvEnumToString);
+  CHECK(toString.runString(Value::number(-2.5f)) == "-2.5");
+  CHECK(toString.runString(Value::borrowedString(1)) == "A");
+}
+
+TEST_CASE("the enum conversions fault ScriptError on an operand of any other kind") {
+  for (const wendoo::CoreFuncId func :
+       {wendoo::CoreFuncId::ConvEnumToString, wendoo::CoreFuncId::ConvEnumToNumber,
+        wendoo::CoreFuncId::ConvEnumToValue}) {
+    EnumToValueHarness h(func);
+    for (const Value& operand : {kNilValue, kTrueValue}) {
+      CAPTURE(static_cast<int>(func));
+      CAPTURE(static_cast<int>(operand.tag()));
+      const RunResult result = h.run(operand);
+      REQUIRE(result.status == RunStatus::Fault);
+      CHECK(result.error == ErrorCode::ScriptError);
+    }
+  }
+}
+
+TEST_CASE("ConvEnumToNumber faults ScriptError on a string and on a string-valued member") {
+  EnumToValueHarness h(wendoo::CoreFuncId::ConvEnumToNumber);
+  for (const Value& operand :
+       {Value::borrowedString(6), Value::enumSymbol(EnumToValueHarness::kStringType, 1)}) {
     CAPTURE(static_cast<int>(operand.tag()));
     const RunResult result = h.run(operand);
     REQUIRE(result.status == RunStatus::Fault);
     CHECK(result.error == ErrorCode::ScriptError);
+  }
+}
+
+TEST_CASE("the enum comparisons take a number or a string for the member it is the value of") {
+  const Value tenth = Value::enumSymbol(EnumToValueHarness::kNumericType, 1);
+  const Value digit = Value::enumSymbol(EnumToValueHarness::kStringType, 1);
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  struct Row {
+    Value a;
+    Value b;
+    bool equal;
+    bool notEqual;
+  };
+  const Row rows[] = {
+      {tenth, Value::number(0.1f), true, false},
+      {Value::number(2.0f), tenth, false, true},
+      {digit, Value::borrowedString(6), true, false},
+      {Value::borrowedString(7), digit, false, true},
+      // A number and a string are never equal, the digits of one included.
+      {digit, Value::number(0.0f), false, true},
+      // Members of two types are no operands of one comparison, whatever their values.
+      {tenth, digit, false, false},
+      {tenth, Value::number(nan), false, false},
+      {Value::number(nan), Value::number(nan), false, false},
+      {tenth, kNilValue, false, false},
+      {kTrueValue, tenth, false, false},
+      {tenth, Value::enumSymbol(EnumToValueHarness::kNumericType, 2), false, true},
+  };
+  EnumToValueHarness equal(wendoo::CoreFuncId::OpEqualToEnum, 2);
+  EnumToValueHarness notEqual(wendoo::CoreFuncId::OpNotEqualToEnum, 2);
+  for (size_t i = 0; i < std::size(rows); i++) {
+    CAPTURE(i);
+    const Value operands[] = {rows[i].a, rows[i].b};
+    const RunResult eq = equal.run(Span<const Value>(operands, 2));
+    REQUIRE(eq.status == RunStatus::Done);
+    CHECK(eq.result.asBoolean() == rows[i].equal);
+    const RunResult ne = notEqual.run(Span<const Value>(operands, 2));
+    REQUIRE(ne.status == RunStatus::Done);
+    CHECK(ne.result.asBoolean() == rows[i].notEqual);
   }
 }
 

@@ -30,14 +30,6 @@ namespace wendoo
  */
 inline constexpr uint32_t kNativeStructSingleton = 0;
 
-/**
- * Base of the typeIds the brain, engine and rule context values carry: a value's
- * typeId is this plus the type's atom id. The range lies above every type-table
- * index and every target or shared type-atom id, so the values classify as
- * native.
- */
-inline constexpr uint32_t kCoreContextValueTypeIdBase = 0xffff0000u;
-
 /** The singleton value of core context struct type `atomId`. */
 inline Value coreContextValue(CoreTypeAtomId atomId)
 {

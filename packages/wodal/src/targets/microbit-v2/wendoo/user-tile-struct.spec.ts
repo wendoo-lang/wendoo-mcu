@@ -91,8 +91,8 @@ import { Position } from "./position";
 export default Actuator({
   name: "user-position-write",
   args: [param("pos", { type: Position, anonymous: true })],
-  onExecute(ctx: Context, args: { pos: Position }): void {
-    ctx.microbit.gpio.digitalWrite(${PACKED_PIN}, args.pos.x * 100 + args.pos.y);
+  onExecute(ctx: Context, args: { pos: Position | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${PACKED_PIN}, args.pos!.x * 100 + args.pos!.y);
   },
 });
 `;
@@ -103,8 +103,8 @@ const NUMBER_WRITE_SOURCE = `import { Actuator, param, type Context } from "wend
 export default Actuator({
   name: "user-number-write",
   args: [param("value", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.gpio.digitalWrite(${ACCESSOR_PIN}, args.value);
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${ACCESSOR_PIN}, args.value!);
   },
 });
 `;

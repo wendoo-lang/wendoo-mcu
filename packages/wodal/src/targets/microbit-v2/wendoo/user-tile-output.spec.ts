@@ -62,8 +62,8 @@ const ACTUATOR_SOURCE = `import { Actuator, param, type Context } from "wendoo";
 export default Actuator({
   name: "user-emit",
   args: [param("v", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { v: number }): void {
-    ctx.microbit.i2c.writeBuffer(0x10, Buffer.from([args.v]));
+  onExecute(ctx: Context, args: { v: number | undefined }): void {
+    ctx.microbit.i2c.writeBuffer(0x10, Buffer.from([args.v!]));
   },
 });
 `;

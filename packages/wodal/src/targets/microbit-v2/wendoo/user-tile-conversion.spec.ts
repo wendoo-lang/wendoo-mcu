@@ -77,8 +77,8 @@ const ACTUATOR_SOURCE = `import { Actuator, param, type Context } from "wendoo";
 export default Actuator({
   name: "user-packet-write",
   args: [param("packet", { type: "buffer", anonymous: true })],
-  onExecute(ctx: Context, args: { packet: Buffer }): void {
-    const b = args.packet;
+  onExecute(ctx: Context, args: { packet: Buffer | undefined }): void {
+    const b = args.packet!;
     ctx.microbit.gpio.digitalWrite(8, b.get(0) * 10000 + b.get(1) * 100 + b.get(2));
   },
 });

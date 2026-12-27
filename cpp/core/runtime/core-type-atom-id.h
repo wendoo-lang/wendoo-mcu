@@ -52,4 +52,12 @@ enum class CoreTypeAtomId : uint32_t {
 /** Number of declared {@link CoreTypeAtomId} members; ids are dense from 0. */
 inline constexpr uint32_t kCoreTypeAtomIdCount = 13;
 
+/**
+ * Base of the typeIds the brain, engine and rule context values carry: a value's
+ * typeId is this plus the type's atom id. The range lies above every type-table
+ * index and every target or shared type-atom id, so the values classify as
+ * native.
+ */
+inline constexpr uint32_t kCoreContextValueTypeIdBase = 0xffff0000u;
+
 } // namespace wendoo

@@ -104,8 +104,8 @@ const NESTED_WRITE_SOURCE = `import { Actuator, param, type Context } from "wend
 export default Actuator({
   name: "user-nested-write",
   args: [param("value", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.gpio.digitalWrite(${NESTED_PIN}, args.value);
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${NESTED_PIN}, args.value!);
   },
 });
 `;
@@ -116,8 +116,8 @@ const HP_WRITE_SOURCE = `import { Actuator, param, type Context } from "wendoo";
 export default Actuator({
   name: "user-hp-write",
   args: [param("value", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.gpio.digitalWrite(${HP_PIN}, args.value);
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${HP_PIN}, args.value!);
   },
 });
 `;

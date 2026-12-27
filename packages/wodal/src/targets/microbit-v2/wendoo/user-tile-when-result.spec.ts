@@ -87,8 +87,8 @@ export default Actuator({
   name: "when-driver",
   consumesWhenResult: ${decl.value},
   args: [param("value", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.gpio.digitalWrite(${SENSOR_PIN}, args.value);
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${SENSOR_PIN}, args.value!);
     const result = ctx.getWhenResult();
     if (Buffer.isBuffer(result)) {
       ctx.microbit.gpio.digitalWrite(${ACTUATOR_PIN}, result.get(0));

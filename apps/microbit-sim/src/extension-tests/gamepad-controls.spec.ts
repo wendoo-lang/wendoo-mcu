@@ -110,8 +110,8 @@ function numberObserverSource(name: string, address: number): string {
 export default Actuator({
   name: ${JSON.stringify(name)},
   args: [param("value", { type: NumberType, anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.i2c.writeBuffer(${address}, Buffer.from([args.value + ${OBSERVER_BIAS}]));
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.i2c.writeBuffer(${address}, Buffer.from([args.value! + ${OBSERVER_BIAS}]));
   },
 });
 `;

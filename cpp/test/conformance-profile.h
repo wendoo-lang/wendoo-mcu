@@ -36,11 +36,11 @@ inline constexpr uint32_t kConformanceProfileId = 1000;
 
 /**
  * Number of type atoms the conformance profile declares, dense from
- * {@link TARGET_TYPE_ATOM_BASE}: `Point`, `Anchor`, `Target`, `Marker`, `Gauge`
- * and `Ring`. Mirrors `ConformanceTypeAtomIds` in
+ * {@link TARGET_TYPE_ATOM_BASE}: `Point`, `Anchor`, `Target`, `Marker`, `Gauge`,
+ * `Ring` and `Mount`. Mirrors `ConformanceTypeAtomIds` in
  * external/wendoo-lang/packages/conformance/src/profile.ts.
  */
-inline constexpr uint32_t kConformanceTypeAtomCount = 6;
+inline constexpr uint32_t kConformanceTypeAtomCount = 7;
 
 /**
  * Reader options every corpus binary decodes under: the profile's type atoms
@@ -118,6 +118,8 @@ inline constexpr HostActionIds HookClock{TARGET_ACTION_ID_BASE + 28, TARGET_FUNC
 inline constexpr HostActionIds AsyncFault{TARGET_ACTION_ID_BASE + 29, TARGET_FUNC_ID_BASE + 33};
 /** Synchronous inline sensor returning a fresh `Ring` value that holds itself. */
 inline constexpr HostActionIds Ring{TARGET_ACTION_ID_BASE + 30, TARGET_FUNC_ID_BASE + 35};
+/** Synchronous inline sensor returning a `Mount` value, declared to read another struct type. */
+inline constexpr HostActionIds MountedRig{TARGET_ACTION_ID_BASE + 31, TARGET_FUNC_ID_BASE + 36};
 } // namespace ConformanceHostActions
 
 /**
@@ -238,6 +240,20 @@ inline constexpr uint32_t kConformanceGaugeAtomId = TARGET_TYPE_ATOM_BASE + 4;
  */
 inline constexpr uint32_t kConformanceRingAtomId = TARGET_TYPE_ATOM_BASE + 5;
 
+/**
+ * Stable type-atom id of the conformance `Mount` native struct type, whose
+ * setter counts and rejects every store. Mirrors `ConformanceTypeAtomIds.Mount`;
+ * wire-stable, so never renumber or reuse it. Carried as the `Value::typeId` of
+ * the type's values, like {@link kConformanceAnchorAtomId}.
+ */
+inline constexpr uint32_t kConformanceMountAtomId = TARGET_TYPE_ATOM_BASE + 6;
+
+/** Field id of the `Mount` type's `anchor` field. Mirrors `ConformanceMountField.Anchor`. */
+inline constexpr uint32_t kConformanceMountFieldAnchor = 0;
+
+/** Field id of the `Mount` type's `stores` field. Mirrors `ConformanceMountField.Stores`. */
+inline constexpr uint32_t kConformanceMountFieldStores = 1;
+
 /** Field storage slot of the `Gauge` struct's `index` field. Mirrors `ConformanceGaugeField.Index`.
  */
 inline constexpr uint32_t kConformanceGaugeFieldIndex = 0;
@@ -352,9 +368,9 @@ struct ConformancePointEnv;
 /**
  * Mutable host state behind the profile's struct types with hooks: the anchor
  * object's fields and liveness, which `Anchor` and `Marker` values share, the
- * target resolution counter, the gauge levels, and the construction env the
- * hooks that touch managed values work through. The corpus harness
- * installs a fresh instance per replay through
+ * target resolution counter, the gauge levels, the count of stores asked of a
+ * `Mount`, and the construction env the hooks that touch managed values work through. The corpus
+ * harness installs a fresh instance per replay through
  * {@link gConformanceNativeEnv}, so two runs of one program observe the same
  * state.
  */
@@ -370,6 +386,8 @@ struct ConformanceNativeEnv {
   uint32_t targetResolutions = 0;
   /** Levels written to the world's gauges, by gauge index. */
   std::map<mc_number_t, mc_number_t> gaugeLevels;
+  /** How many stores the field setter of the `Mount` type has been asked for. */
+  uint32_t mountStores = 0;
   /** Heap, type registry, and roots the field hooks build and read managed values through. */
   const ConformancePointEnv* pointEnv = nullptr;
 };
@@ -423,7 +441,7 @@ inline constexpr mc_number_t kConformancePointSealedX = 6.25;
 inline constexpr mc_number_t kConformancePointSealedY = 0.75;
 
 /** Number of conformance host-action bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostActionBindingCount = 31;
+inline constexpr uint32_t kConformanceHostActionBindingCount = 32;
 
 /** Number of conformance host-function bindings the profile registers. */
 inline constexpr uint32_t kConformanceHostFuncBindingCount = 5;
@@ -951,6 +969,38 @@ inline bool gaugeFieldSetter(const Value& source, uint32_t fieldId, const Value&
   return true;
 }
 
+/**
+ * Reads a `Mount` field: `anchor` as an `Anchor` value over the world's anchor
+ * host object, and `stores` as the count of calls of the type's field setter;
+ * nil without a replay env or a declared field.
+ */
+inline Value mountFieldGetter(const ExecutionContext&, const Value& /*source*/, uint32_t fieldId) {
+  const ConformanceNativeEnv* env = gConformanceNativeEnv;
+  if (env == nullptr) {
+    return kNilValue;
+  }
+  if (fieldId == kConformanceMountFieldAnchor) {
+    return Value::structValue(kConformanceAnchorAtomId, kConformanceAnchorToken);
+  }
+  return fieldId == kConformanceMountFieldStores
+             ? Value::number(static_cast<mc_number_t>(env->mountStores))
+             : kNilValue;
+}
+
+/** Field setter of the `Mount` type: counts the call and rejects the store. */
+inline bool mountFieldSetter(const Value& /*source*/, uint32_t /*fieldId*/,
+                             const Value& /*value*/) {
+  if (gConformanceNativeEnv != nullptr) {
+    gConformanceNativeEnv->mountStores += 1;
+  }
+  return false;
+}
+
+/** Returns a fresh `Mount` value. */
+inline Value execMountedRig(void*, ExecutionContext&, Span<const Value>) {
+  return Value::structValue(kConformanceMountAtomId, kConformanceAnchorToken);
+}
+
 /** Returns a fresh `Marker` value over the world's one anchor host object. */
 inline Value execMarker(void*, ExecutionContext&, Span<const Value>) {
   return Value::structValue(kConformanceMarkerAtomId, kConformanceAnchorToken);
@@ -1315,7 +1365,7 @@ inline Status execDeferDouble(void* hostData, ExecutionContext& ctx, Span<const 
  * point, defer anchor, defer target, emit all, destroy anchor, not a number, point
  * outputs, marker, any zero, any not a number, any false, any empty text, empty
  * list, emit when, defer invert, defer double, read when, hook clock, async
- * fault, ring. `world` and `pointEnv` must outlive every dispatch through the
+ * fault, ring, mounted rig. `world` and `pointEnv` must outlive every dispatch through the
  * table, and the caller fills `pointEnv`'s fields before the runtime starts.
  *
  * @param world - Deterministic world the deferred actions park their handles in.
@@ -1380,17 +1430,19 @@ makeConformanceHostActionBindings(ConformanceWorld& world, ConformancePointEnv& 
       {ConformanceHostActions::AsyncFault.actionId, nullptr, nullptr, &world,
        &conformance_detail::execAsyncFault},
       {ConformanceHostActions::Ring.actionId, &conformance_detail::execRing, nullptr, &pointEnv},
+      {ConformanceHostActions::MountedRig.actionId, &conformance_detail::execMountedRig, nullptr,
+       &world},
   }};
 }
 
 /** Number of conformance native-struct bindings. */
-inline constexpr uint32_t kConformanceNativeStructBindingCount = 4;
+inline constexpr uint32_t kConformanceNativeStructBindingCount = 5;
 
 /**
  * Builds the conformance native-struct binding table: the `Anchor` type's
  * field getter and setter, the `Target` type's field getter and deep-copy
- * snapshot, the `Marker` type's field getter and existence hook, and the
- * `Gauge` type's field getter and setter. The bindings of the native types key
+ * snapshot, the `Marker` type's field getter and existence hook, and the field
+ * getters and setters of the `Gauge` and `Mount` types. The bindings of the native types key
  * on the stable type-atom ids their values carry as their typeId; the `Gauge`
  * binding keys on the type's table index in `registry`'s program, which a
  * `Gauge` constant carries. The returned array must outlive any registry it is
@@ -1408,6 +1460,8 @@ makeConformanceNativeStructBindings(const TypeRegistry& registry) {
        &conformance_detail::markerExists},
       {registry.findAtomType(kConformanceGaugeAtomId), &conformance_detail::gaugeFieldGetter,
        &conformance_detail::gaugeFieldSetter},
+      {kConformanceMountAtomId, &conformance_detail::mountFieldGetter,
+       &conformance_detail::mountFieldSetter},
   }};
 }
 
@@ -1465,17 +1519,24 @@ inline constexpr std::array<RegisteredStructField, 2> kConformanceRingFields{{
     {"next", kConformanceRingFieldNext},
 }};
 
+/** Fields of the `Mount` native struct type. Mirrors `ConformanceMountField`. */
+inline constexpr std::array<RegisteredStructField, 2> kConformanceMountFields{{
+    {"anchor", kConformanceMountFieldAnchor},
+    {"stores", kConformanceMountFieldStores},
+}};
+
 /**
  * Fields of the registered (atom) struct types this mirror implements, installed
  * on a {@link TypeRegistry} so `GET_FIELD` and `SET_FIELD` resolve their names.
  */
-inline constexpr std::array<RegisteredStructFields, 6> kConformanceRegisteredStructFields{{
+inline constexpr std::array<RegisteredStructFields, 7> kConformanceRegisteredStructFields{{
     {kConformancePointAtomId, {kConformancePointFields.data(), kConformancePointFields.size()}},
     {kConformanceAnchorAtomId, {kConformanceAnchorFields.data(), kConformanceAnchorFields.size()}},
     {kConformanceTargetAtomId, {kConformanceTargetFields.data(), kConformanceTargetFields.size()}},
     {kConformanceMarkerAtomId, {kConformanceMarkerFields.data(), kConformanceMarkerFields.size()}},
     {kConformanceGaugeAtomId, {kConformanceGaugeFields.data(), kConformanceGaugeFields.size()}},
     {kConformanceRingAtomId, {kConformanceRingFields.data(), kConformanceRingFields.size()}},
+    {kConformanceMountAtomId, {kConformanceMountFields.data(), kConformanceMountFields.size()}},
 }};
 
 /**

@@ -6,6 +6,7 @@
 #include "core/runtime/child-rule-spawner.h"
 #include "core/runtime/core-func-id.h"
 #include "core/runtime/core-host-functions.h"
+#include "core/runtime/core-type-atom-id.h"
 #include "core/runtime/handle-table.h"
 #include "core/runtime/managed-heap.h"
 #include "core/runtime/rule-structure.h"
@@ -120,6 +121,21 @@ bool stringValueBytes(const Value& value, const ProgramImage& program, const Man
   bytes = reinterpret_cast<const char*>(program.stringData.data()) + ref.offset;
   length = ref.length;
   return true;
+}
+
+/**
+ * Whether a struct value carrying `typeId` is of the type at `typeIdx` of
+ * `program`'s type table. The value carries that index, or, when the host built
+ * it, the type-atom id the entry names, a core context value's offset by
+ * {@link kCoreContextValueTypeIdBase}. Requires `typeIdx` to be in range.
+ */
+bool isTypeAt(const ProgramImage& program, uint32_t typeId, uint32_t typeIdx) {
+  if (typeId < program.types.size()) {
+    return typeId == typeIdx;
+  }
+  const TypeEntry& entry = program.types[typeIdx];
+  return entry.tag == TypeTag::Atom &&
+         (typeId == entry.atom.atomId || typeId == kCoreContextValueTypeIdBase + entry.atom.atomId);
 }
 
 /**
@@ -2099,7 +2115,7 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (ins.a >= program.types.size()) {
         return fault(ErrorCode::ScriptError);
       }
-      const bool result = value.isStruct() && value.typeId() == ins.a;
+      const bool result = value.isStruct() && isTypeAt(program, value.typeId(), ins.a);
       if (!pushValue(state, Value::boolean(result))) {
         return fault(ErrorCode::StackOverflow);
       }

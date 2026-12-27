@@ -29,7 +29,15 @@ export default Actuator({
       )
     ),
   ],
-  onExecute(ctx: Context, args: { slowly: number; quickly: number; left: boolean; right: boolean }): void {
+  onExecute(
+    ctx: Context,
+    args: {
+      slowly: number | undefined;
+      quickly: number | undefined;
+      left: number | undefined;
+      right: number | undefined;
+    }
+  ): void {
     const slowly = args.slowly ? args.slowly : 0;
     const quickly = args.quickly ? args.quickly : 0;
     const rate = rateFromWords(slowly, quickly);

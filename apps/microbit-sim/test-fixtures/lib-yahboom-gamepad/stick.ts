@@ -22,9 +22,17 @@ export default Sensor({
     optional(modifier("modifier.direction.left", { label: "left" })),
     optional(modifier("modifier.direction.right", { label: "right" })),
   ],
-  onExecute(ctx: Context, args: { up: boolean; down: boolean; left: boolean; right: boolean }): boolean {
+  onExecute(
+    ctx: Context,
+    args: {
+      up: number | undefined;
+      down: number | undefined;
+      left: number | undefined;
+      right: number | undefined;
+    }
+  ): boolean {
     const direction = readStickDirection(ctx);
-    if (!args.up && !args.down && !args.left && !args.right) {
+    if (args.up === undefined && args.down === undefined && args.left === undefined && args.right === undefined) {
       return direction !== "none";
     }
     if (args.up && direction === DIRECTION_UP) {

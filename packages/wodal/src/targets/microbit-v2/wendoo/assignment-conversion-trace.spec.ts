@@ -101,8 +101,8 @@ function reporterSource(name: string, pin: number): string {
 export default Actuator({
   name: "${name}",
   args: [param("value", { type: "number", anonymous: true })],
-  onExecute(ctx: Context, args: { value: number }): void {
-    ctx.microbit.gpio.digitalWrite(${pin}, args.value);
+  onExecute(ctx: Context, args: { value: number | undefined }): void {
+    ctx.microbit.gpio.digitalWrite(${pin}, args.value!);
   },
 });
 `;

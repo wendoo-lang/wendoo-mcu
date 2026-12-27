@@ -1,8 +1,8 @@
 {
   "name": "Position",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "identity": "wendoo-lang/lib-codal-position",
-  "description": "A two-axis position value type (x, y in -100..100 game convention) for WODAL-based targets.",
+  "description": "A two-axis position value type for CODAL-based targets.",
   "files": [
     "index.ts"
   ],
@@ -12,6 +12,14 @@
     }
   },
   "app": {
-    "entry": "index.ts"
+    "@wendoo/microbit-sim": {
+      "brainOrder": [],
+      "simulator": {
+        "order": [
+          "52e0bade-e3d5-4c95-ba28-21df5c6ce9c4"
+        ],
+        "flash": {}
+      }
+    }
   }
 }

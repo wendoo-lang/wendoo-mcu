@@ -1,6 +1,5 @@
-import { Position } from "@lib/wendoo-lang/lib-codal-position";
+import { decodePosition, Position } from "@lib/wendoo-lang/lib-codal-position";
 import { BufferType, type Context, Sensor } from "wendoo";
-import { PACKET_MAGIC } from "./protocol";
 
 /**
  * Decodes the received gamepad state packet - the enclosing WHEN's captured
@@ -21,9 +20,7 @@ export default Sensor({
   consumesWhenResult: BufferType,
   onExecute(ctx: Context): Position {
     const packet = ctx.getWhenResult();
-    if (Buffer.isBuffer(packet) && packet.length() >= 3 && packet.get(0) === PACKET_MAGIC) {
-      return Position({ x: packet.get(1) - 100, y: packet.get(2) - 100 });
-    }
-    return Position({ x: 0, y: 0 });
+    const decoded = Buffer.isBuffer(packet) ? decodePosition(packet) : undefined;
+    return decoded ?? Position({ x: 0, y: 0 });
   },
 });

@@ -237,36 +237,42 @@ bool stringArg(const HostCallEnv& env, Span<const Value> args, uint32_t i, const
 }
 
 /**
- * Resolves an enum operand's type-table entry and its symbol-value slot in
- * `typeRefs`. True when `args[0]` is an enum value of a program-local enum
- * type with an in-range ordinal; writes the entry and the value slot index.
+ * Resolves the primitive value the enum operand at `args[i]` stands for into
+ * `out`: a number or string operand itself, or the value an enum operand's
+ * symbol declares, a string value borrowed from the program's string table.
+ * False when the operand is missing, of any other kind, or a symbol its
+ * type-table entry lacks.
  */
-bool enumSymbolValueSlot(const HostCallEnv& env, Span<const Value> args,
-                         const TypeEntry::EnumOf*& enumOf, uint32_t& slot) {
-  if (env.types == nullptr || args.size() < 1 || args[0].tag() != ValueTag::Enum) {
+bool enumPrimitive(const HostCallEnv& env, Span<const Value> args, uint32_t i, Value& out) {
+  if (i >= args.size()) {
+    return false;
+  }
+  if (args[i].isNumber() || args[i].isString()) {
+    out = args[i];
+    return true;
+  }
+  if (env.types == nullptr || args[i].tag() != ValueTag::Enum) {
     return false;
   }
   const ProgramImage& program = env.types->program();
-  const uint32_t typeIdx = args[0].typeId();
+  const uint32_t typeIdx = args[i].typeId();
   if (typeIdx >= program.types.size() || program.types[typeIdx].tag != TypeTag::Enum) {
     return false;
   }
   const TypeEntry::EnumOf& entry = program.types[typeIdx].enumOf;
-  const uint32_t ordinal = args[0].enumOrdinal();
+  const uint32_t ordinal = args[i].enumOrdinal();
   if (ordinal >= entry.symbolsCount) {
     return false;
   }
-  enumOf = &entry;
-  slot = entry.valuesOffset + ordinal;
+  const uint32_t declared = program.typeRefs[entry.valuesOffset + ordinal];
+  if (entry.stringValued) {
+    out = Value::borrowedString(declared);
+    return true;
+  }
+  float number = 0.0f;
+  memcpy(&number, &declared, sizeof(number));
+  out = Value::number(number);
   return true;
-}
-
-/** The number a number-valued enum symbol declares; `slot` is its value slot. */
-float enumSymbolNumber(const HostCallEnv& env, uint32_t slot) {
-  const uint32_t bits = env.types->program().typeRefs[slot];
-  float value = 0.0f;
-  memcpy(&value, &bits, sizeof(value));
-  return value;
 }
 
 // --- Byte-oriented string semantics (exact for the ASCII subset) -----------
@@ -410,12 +416,46 @@ Status okString(const HostCallEnv& env, const char* bytes, uint32_t length, Valu
   return Status::ok();
 }
 
-/** Writes the string value a string-valued enum symbol declares; `slot` is its value slot. */
-Status okEnumSymbolString(const HostCallEnv& env, uint32_t slot, Value& out) {
-  const ProgramImage& program = env.types->program();
-  const StringRef& ref = program.strings[program.typeRefs[slot]];
-  return okString(env, reinterpret_cast<const char*>(program.stringData.data()) + ref.offset,
-                  ref.length, out);
+/** Writes `v` as the string a number converts to. */
+Status okNumberString(const HostCallEnv& env, float v, Value& out) {
+  char buffer[32];
+  return okString(env, buffer, binary32::formatNumber(v, buffer), out);
+}
+
+/**
+ * Compares the enum operands in slots 0 and 1, writing whether their being
+ * equal is `expected`. Two enum values of one type compare by symbol; where
+ * either operand is a number or a string, the two compare by primitive value.
+ * Writes false on enum values of two types, on not-a-number, and on an operand
+ * that stands for no primitive value.
+ */
+Status okEnumCompare(const HostCallEnv& env, Span<const Value> args, bool expected, Value& out) {
+  if (args.size() > 1 && args[0].tag() == ValueTag::Enum && args[1].tag() == ValueTag::Enum) {
+    return okBool(args[0].typeId() == args[1].typeId() &&
+                      (args[0].enumOrdinal() == args[1].enumOrdinal()) == expected,
+                  out);
+  }
+  Value primitives[2];
+  if (!enumPrimitive(env, args, 0, primitives[0]) || !enumPrimitive(env, args, 1, primitives[1])) {
+    return okBool(false, out);
+  }
+  const Span<const Value> operands(primitives, 2);
+  float a = 0;
+  float b = 0;
+  const char* sa = nullptr;
+  const char* sb = nullptr;
+  uint32_t la = 0;
+  uint32_t lb = 0;
+  const bool numberA = validNumber(operands, 0, a);
+  const bool numberB = validNumber(operands, 1, b);
+  if ((!numberA && !stringArg(env, operands, 0, sa, la)) ||
+      (!numberB && !stringArg(env, operands, 1, sb, lb))) {
+    return okBool(false, out);
+  }
+  const bool equal = numberA && numberB
+                         ? a == b
+                         : numberA == numberB && la == lb && (la == 0 || memcmp(sa, sb, la) == 0);
+  return okBool(equal == expected, out);
 }
 
 /** Reconstructs a `String` value from a map key's string reference. */
@@ -887,17 +927,11 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
   case CoreFuncId::OpNotEqualToNilString:
     return okBool(!(args.size() > 1 && args[1].isNil()), out);
 
-  // --- Enum comparisons (symbol identity; false on bad operands) ---
-  case CoreFuncId::OpEqualToEnum: {
-    const bool comparable = args.size() > 1 && args[0].tag() == ValueTag::Enum &&
-                            args[1].tag() == ValueTag::Enum && args[0].typeId() == args[1].typeId();
-    return okBool(comparable && args[0].enumOrdinal() == args[1].enumOrdinal(), out);
-  }
-  case CoreFuncId::OpNotEqualToEnum: {
-    const bool comparable = args.size() > 1 && args[0].tag() == ValueTag::Enum &&
-                            args[1].tag() == ValueTag::Enum && args[0].typeId() == args[1].typeId();
-    return okBool(comparable && args[0].enumOrdinal() != args[1].enumOrdinal(), out);
-  }
+  // --- Enum comparisons (false on bad operands) ---
+  case CoreFuncId::OpEqualToEnum:
+    return okEnumCompare(env, args, true, out);
+  case CoreFuncId::OpNotEqualToEnum:
+    return okEnumCompare(env, args, false, out);
 
   // --- Conversions ---
   case CoreFuncId::ConvNumberToBoolean:
@@ -1187,12 +1221,7 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
     if (!rawNumber(args, 0, a)) {
       return unsupported();
     }
-    if (env.heap == nullptr) {
-      return capabilityAbsent();
-    }
-    char buffer[32];
-    const uint32_t length = binary32::formatNumber(a, buffer);
-    return okString(env, buffer, length, out);
+    return okNumberString(env, a, out);
   }
   case CoreFuncId::ConvStringToNumber: {
     if (!stringArg(env, args, 0, sa, la)) {
@@ -1202,39 +1231,27 @@ Status callCoreHostFunction(CoreFuncId id, Span<const Value> args, const HostCal
     return okNumber(isNan(v) ? 0.0f : v, out);
   }
 
-  // --- Enum conversions (symbol values from the program type table) ---------
+  // --- Enum conversions (of the primitive value the operand stands for) ---
   case CoreFuncId::ConvEnumToString: {
-    const TypeEntry::EnumOf* enumOf = nullptr;
-    uint32_t slot = 0;
-    if (!enumSymbolValueSlot(env, args, enumOf, slot)) {
+    Value primitive;
+    if (!enumPrimitive(env, args, 0, primitive)) {
       return unsupported();
     }
-    if (enumOf->stringValued) {
-      return okEnumSymbolString(env, slot, out);
+    if (primitive.isNumber()) {
+      return okNumberString(env, primitive.asNumber(), out);
     }
-    if (env.heap == nullptr) {
-      return capabilityAbsent();
-    }
-    char buffer[32];
-    const uint32_t length = binary32::formatNumber(enumSymbolNumber(env, slot), buffer);
-    return okString(env, buffer, length, out);
+    out = primitive;
+    return Status::ok();
   }
-  case CoreFuncId::ConvEnumToNumber: {
-    const TypeEntry::EnumOf* enumOf = nullptr;
-    uint32_t slot = 0;
-    if (!enumSymbolValueSlot(env, args, enumOf, slot) || enumOf->stringValued) {
-      return unsupported();
-    }
-    return okNumber(enumSymbolNumber(env, slot), out);
-  }
+  case CoreFuncId::ConvEnumToNumber:
   case CoreFuncId::ConvEnumToValue: {
-    const TypeEntry::EnumOf* enumOf = nullptr;
-    uint32_t slot = 0;
-    if (!enumSymbolValueSlot(env, args, enumOf, slot)) {
+    Value primitive;
+    if (!enumPrimitive(env, args, 0, primitive) ||
+        (id == CoreFuncId::ConvEnumToNumber && !primitive.isNumber())) {
       return unsupported();
     }
-    return enumOf->stringValued ? okEnumSymbolString(env, slot, out)
-                                : okNumber(enumSymbolNumber(env, slot), out);
+    out = primitive;
+    return Status::ok();
   }
 
   // --- Transcendental math builtins (f32; NaN result passes through) ---

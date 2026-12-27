@@ -98,9 +98,9 @@ const OBSERVE_PAIR_SOURCE = `import { Actuator, type Context, NumberType, param 
 export default Actuator({
   name: "observe pair",
   args: [param("x", { type: NumberType, anonymous: true }), param("y", { type: NumberType, anonymous: true })],
-  onExecute(ctx: Context, args: { x: number; y: number }): void {
-    ctx.microbit.i2c.writeBuffer(${OBS_X_ADDRESS}, Buffer.from([args.x + ${OBSERVER_BIAS}]));
-    ctx.microbit.i2c.writeBuffer(${OBS_Y_ADDRESS}, Buffer.from([args.y + ${OBSERVER_BIAS}]));
+  onExecute(ctx: Context, args: { x: number | undefined; y: number | undefined }): void {
+    ctx.microbit.i2c.writeBuffer(${OBS_X_ADDRESS}, Buffer.from([args.x! + ${OBSERVER_BIAS}]));
+    ctx.microbit.i2c.writeBuffer(${OBS_Y_ADDRESS}, Buffer.from([args.y! + ${OBSERVER_BIAS}]));
   },
 });
 `;
@@ -111,8 +111,8 @@ const FOLD_SOURCE = `import { Actuator, BufferType, type Context, param } from "
 export default Actuator({
   name: "buffer fold",
   args: [param("packet", { type: BufferType, anonymous: true })],
-  onExecute(ctx: Context, args: { packet: Buffer }): void {
-    const bytes = args.packet;
+  onExecute(ctx: Context, args: { packet: Buffer | undefined }): void {
+    const bytes = args.packet!;
     ctx.microbit.i2c.writeBuffer(${FOLD_ADDRESS}, Buffer.from([bytes.get(0), bytes.get(1), bytes.get(2)]));
   },
 });
@@ -329,6 +329,91 @@ describe("cutebot steer bridge", () => {
       // steer reads the whole decoded position on tick 2.
       const result = run(env, steerBrain(env), [{}, { inject: [bufferPacket(packetBytes(PACKET_MAGIC, x, y))] }]);
       assert.deepEqual(wheelsAt(result, 2), wheels, `steer(${x}, ${y}) writes (${wheels[0]}, ${wheels[1]})`);
+    }
+  });
+
+  /** Runs a brain with one rule per `[when, do]` pair of user tile names, three thinks with the stick held off-center. */
+  function runRules(name: string, rules: readonly (readonly [string, readonly string[]])[]): RunResult {
+    const env = environment.current!;
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, name);
+    const page = brainDef.pages().get(0)!;
+    for (const [index, [when, does]] of rules.entries()) {
+      const rule = index === 0 ? page.children().get(0) : page.appendNewRule();
+      assert.ok(rule, `expected a rule at index ${index}`);
+      __test__appendTile(rule.when(), userTile(when));
+      for (const tile of does) {
+        __test__appendTile(rule.do(), userTile(tile));
+      }
+    }
+    return run(env, brainDef, [{ analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: HORIZONTAL_REST } }, {}, {}]);
+  }
+
+  test("an empty slot steers by a position the WHEN gives, as the filled slot does", () => {
+    const filled = runRules("steer filled slot", [["always", ["cutebot steer", "stick position"]]]);
+    const empty = runRules("steer empty slot", [["stick position", ["cutebot steer"]]]);
+    for (const tick of [1, 2, 3]) {
+      assert.notDeepEqual(wheelsAt(filled, tick), [0, 0], `the held stick moves the wheels on tick ${tick}`);
+      assert.deepEqual(wheelsAt(empty, tick), wheelsAt(filled, tick), `same wheels on tick ${tick}`);
+    }
+  });
+
+  test("a position in the slot wins over the WHEN result", () => {
+    const env = environment.current!;
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer slot over when");
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    __test__appendTile(rule.when(), userTile("stick position"));
+    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), positionVariable(env, brainDef, "unset"));
+    const result = run(env, brainDef, [{ analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: HORIZONTAL_REST } }]);
+    // A position variable starts centered, so the slot commands a stop while the stick is held.
+    assert.deepEqual(wheelsAt(result, 1), [0, 0]);
+  });
+
+  test("an empty slot with no position from the WHEN leaves other movement tiles alone", () => {
+    const alone = runRules("drive alone", [["always", ["cutebot drive"]]]);
+    const beside = runRules("drive beside empty steer", [
+      ["always", ["cutebot drive"]],
+      ["always", ["cutebot steer"]],
+    ]);
+    for (const tick of [1, 2, 3]) {
+      assert.notDeepEqual(wheelsAt(alone, tick), [0, 0], `drive moves the wheels on tick ${tick}`);
+      assert.deepEqual(wheelsAt(beside, tick), wheelsAt(alone, tick), `same wheels on tick ${tick}`);
+    }
+  });
+
+  /** WHEN [radio receive buffer] DO [cutebot steer], its slot empty. */
+  function steerByWhenBrain(env: WendooEnvironment): BrainDef {
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer by when packet");
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    __test__appendTile(rule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
+    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    return brainDef;
+  }
+
+  test("an empty slot decodes a received packet, giving the wheels the decoder tile gives", () => {
+    const env = environment.current!;
+    for (const [x, y] of [
+      [0, 100],
+      [100, 100],
+      [-100, 0],
+      [0, 0],
+    ] as const) {
+      const schedule: Step[] = [{}, { inject: [bufferPacket(packetBytes(PACKET_MAGIC, x, y))] }];
+      const byWhen = wheelsAt(run(env, steerByWhenBrain(env), schedule), 2);
+      assert.deepEqual(byWhen, wheelsAt(run(env, steerBrain(env), schedule), 2), `steer(${x}, ${y})`);
+    }
+  });
+
+  test("an empty slot adds no movement for a packet that is no position, so the held target stays", () => {
+    const env = environment.current!;
+    for (const bytes of [packetBytes(0x00, 0, -100), [PACKET_MAGIC, 0], []]) {
+      const result = run(env, steerByWhenBrain(env), [
+        {},
+        { inject: [bufferPacket(packetBytes(PACKET_MAGIC, 0, 100))] },
+        { inject: [bufferPacket(bytes)] },
+      ]);
+      assert.deepEqual(wheelsAt(result, 2), [100, 100]);
+      assert.deepEqual(wheelsAt(result, 3), [100, 100], `packet [${bytes.join(", ")}]`);
     }
   });
 

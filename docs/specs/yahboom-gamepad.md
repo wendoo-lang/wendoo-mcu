@@ -173,9 +173,8 @@ export default Sensor({
 });
 
 // position-to-buffer.ts -- the wire encode as an implicit conversion
-import { Conversion } from "wendoo";
-import { Position } from "@lib/wendoo-lang/lib-codal-position";
-import { PACKET_MAGIC } from "./protocol"; // 0x47 ('G'), shared with the decoder
+import { BufferType, Conversion } from "wendoo";
+import { encodePosition, Position } from "@lib/wendoo-lang/lib-codal-position";
 
 export default Conversion({
   id: "3xK9qA",   // stable opaque id, auto-minted + written back on first compile
@@ -183,14 +182,13 @@ export default Conversion({
   to: BufferType, // ambient core-type token
   cost: 2,
   convert(pos: Position): Buffer {
-    return Buffer.from([PACKET_MAGIC, pos.x + 100, pos.y + 100]);
+    return encodePosition(pos);
   },
 });
 
 // decoded-stick-position.ts -- inline decoder: reads the received packet from the WHEN result
-import { Sensor, type Context } from "wendoo";
-import { Position } from "@lib/wendoo-lang/lib-codal-position";
-import { PACKET_MAGIC } from "./protocol";
+import { BufferType, Sensor, type Context } from "wendoo";
+import { decodePosition, Position } from "@lib/wendoo-lang/lib-codal-position";
 
 export default Sensor({
   name: "decoded stick position",
@@ -198,18 +196,17 @@ export default Sensor({
   consumesWhenResult: BufferType,  // reads the WHEN result as a Buffer; the editor offers + validates it accordingly
   onExecute(ctx: Context): Position {
     const wr = ctx.getWhenResult();                       // WendooValue
-    if (Buffer.isBuffer(wr) && wr.length() >= 3 && wr.get(0) === PACKET_MAGIC) {
-      return Position({ x: wr.get(1) - 100, y: wr.get(2) - 100 });
-    }
-    return Position({ x: 0, y: 0 });                      // centered: no valid packet
+    const decoded = Buffer.isBuffer(wr) ? decodePosition(wr) : undefined;
+    return decoded ?? Position({ x: 0, y: 0 });           // centered: no valid packet
   },
 });
 ```
 
 - The declared binding is a **callable factory** (`Position({x, y})` constructs an instance) and the
   TS type derives from the fields config (`StructOf`) - one source of truth for the shape.
-- `PACKET_MAGIC` is an ordinary shared module constant imported by encoder and decoder - the
-  module-scope model at work.
+- The packet format lives in `lib-codal-position` beside the type: `encodePosition` and
+  `decodePosition` are ordinary exported functions, imported by the gamepad's encoder and decoder
+  and by the chassis's `cutebot steer`.
 - The decoder is **inline and total**: it always returns a valid Position, centered `(0,0)` when
   there is no valid packet. It declares no args: it reads its buffer from the enclosing WHEN's
   captured value via `ctx.getWhenResult()`, narrowed with `Buffer.isBuffer` (both built platform
@@ -232,13 +229,14 @@ export default Sensor({
 
   ```
   gamepad brain:  WHEN [always]                DO [radio send [stick position]]
-  chassis brain:  WHEN [radio receive buffer]  DO [cutebot steer [decoded stick position]]
+  chassis brain:  WHEN [radio receive buffer]  DO [cutebot steer]
   ```
 
   - The gamepad encodes via a registered **implicit conversion** (position -> Buffer, below) and
     decodes with `decoded stick position` (an inline sensor - see below), which reads the received
     packet from the enclosing WHEN's result (`ctx.getWhenResult()`); the packet format is
-    gamepad-owned. The decoder is inline in the `cutebot steer` slot, so no child WHEN is needed.
+    owned by the shared `lib-codal-position`. The decoder is inline in the `cutebot steer` slot, so
+    no child WHEN is needed.
   - Radio transports opaque bytes via its Buffer tile forms (`docs/specs/radio.md`).
   - `cutebot steer` is the chassis-side continuous-steering bridge: a Cutebot tile taking one whole
     `position` argument (the shared type, wired directly from `[decoded stick position]`) and
@@ -246,6 +244,9 @@ export default Sensor({
     tiles take no numeric params, so continuous steering needs this one Position tile. Passing the
     whole position (not its `[x]`/`[y]` accessors into two number slots) is the canonical form: one
     shared type flows producer-to-consumer intact.
+    With its slot empty the tile reads the WHEN result instead: a buffer is decoded as a state
+    packet, and any value with a numeric `x` and `y` is the position; with neither it adds no
+    movement.
   - Packet loss or clock-skew gaps read as silent thinks on the chassis and are bridged by the
     Movement arbitrator's hold window; sustained silence decays to a stop.
 
@@ -354,7 +355,7 @@ digital pin values:
   above; per-unit variance means recalibration stays a named-consts edit). The vendor's 200..730
   state deadzone is far too wide for continuous steering.
 - ~~**Stage-2 wire form.**~~ RESOLVED: a single state-packet Buffer (`0x47, x+100, y+100`) over the
-  radio Buffer tile forms, gamepad-owned encode/decode, layers decoupled (see the pairing section).
+  radio Buffer tile forms, encode/decode owned by `lib-codal-position`, layers decoupled (see the pairing section).
   The magic-byte + length-tolerant read is the growth path for button state; no version machinery.
 - **Decoder tile name** - `[decoded stick position]` is provisional; it avoids introducing "gamepad"
   or "state" into the tile vocabulary (both read as unclear new concepts), but the final name is
