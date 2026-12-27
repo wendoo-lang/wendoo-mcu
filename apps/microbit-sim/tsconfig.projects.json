@@ -27,6 +27,10 @@
     {
       "project": "test-fixtures/tsconfig.json",
       "include": ["test-fixtures/**/*.ts"]
+    },
+    {
+      "project": "scripts/tsconfig.json",
+      "include": ["scripts/assistant-runs/**/*.ts", "src/vite-env.d.ts"]
     }
   ]
 }
