@@ -27,5 +27,27 @@
   },
   "files": {
     "includes": ["**", "!ambient/", "!src/docs/_generated/**"]
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/**", "!src/**/*.spec.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/rehearsal", "**/rehearsal/**"],
+                    "message": "The page does not load the rehearsal world."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

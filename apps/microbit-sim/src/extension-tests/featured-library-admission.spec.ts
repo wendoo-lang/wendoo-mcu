@@ -13,12 +13,11 @@ import { createEditedBrainWorkspaces } from "@wendoo/assistant-panel";
 import type { CompiledActionBundle } from "@wendoo/core";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { BrainCommandHistory, BrainDef } from "@wendoo/core/brain/model";
-import { createTargetAdapter } from "@wendoo/wodal/targets/microbit-v2/rehearsal";
+import { microBitV2TargetFacts } from "@wendoo/wodal/targets/microbit-v2/target-facts";
 import { microbitFeaturedNamespaces } from "../services/microbit-extension-browser.js";
 import {
   CODAL_POSITION_EXT_COORDINATE,
   CUTEBOT_EXT_COORDINATE,
-  MICROBIT_V2_TARGET_COORDINATE,
   YAHBOOM_GAMEPAD_EXT_COORDINATE,
 } from "../services/microbit-extension-coordinates.js";
 import type { ExtensionFileOverlay, ExtensionTestHarness } from "./extension-test-harness.js";
@@ -196,10 +195,9 @@ describe("the catalog line the app serves for a library tile over the bundle it 
 
   /** The line `read_catalog` serves for the taught Cutebot tile, through the app's own workspace seam. */
   function servedTaughtTile(): CatalogTile {
-    const adapter = createTargetAdapter(MICROBIT_V2_TARGET_COORDINATE);
     const workspaces = createEditedBrainWorkspaces({
       environment: harness.env,
-      tileDocs: adapter.tileDocs(),
+      tileDocs: microBitV2TargetFacts.tileDocs(),
       featuring: () => standing,
     });
     const brainDef = BrainDef.emptyBrainDef(harness.env.brainServices, "admission brain");

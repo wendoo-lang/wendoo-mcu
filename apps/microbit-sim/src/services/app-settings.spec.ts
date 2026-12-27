@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { assistantSessionUrl } from "@wendoo/assistant-panel";
 import { name as appName } from "../../package.json";
 import { DEFAULT_APP_SETTINGS, loadAppSettings, normalizeAppSettings, persistAppSettings } from "./app-settings";
 
@@ -47,54 +46,33 @@ describe("app settings", () => {
 
   it("loads the defaults when nothing is stored", () => {
     assert.deepEqual(loadAppSettings(), DEFAULT_APP_SETTINGS);
-    assert.equal(DEFAULT_APP_SETTINGS.assistantServiceUrl, "wendoo-assistant.playwendoo.com");
-  });
-
-  it("gives a stored blob written without the assistant field its default", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ vscodeBridgeUrl: "bridge.example.net" }));
-    const loaded = loadAppSettings();
-    assert.equal(loaded.assistantServiceUrl, DEFAULT_APP_SETTINGS.assistantServiceUrl);
-    assert.equal(loaded.vscodeBridgeUrl, "bridge.example.net");
   });
 
   it("migrates stored legacy default addresses to the current defaults", () => {
     for (const legacyBridge of ["vscode-bridge.wendoo-lang.org", "vscode-bridge.mindcraft-lang.org"]) {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ vscodeBridgeUrl: legacyBridge, assistantServiceUrl: "wendoo-assistant.sklanch.net" })
-      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ vscodeBridgeUrl: legacyBridge }));
       const loaded = loadAppSettings();
       assert.equal(loaded.vscodeBridgeUrl, DEFAULT_APP_SETTINGS.vscodeBridgeUrl, legacyBridge);
-      assert.equal(loaded.assistantServiceUrl, DEFAULT_APP_SETTINGS.assistantServiceUrl, legacyBridge);
     }
   });
 
-  it("round-trips a persisted assistant address", () => {
-    persistAppSettings({ ...DEFAULT_APP_SETTINGS, assistantServiceUrl: "localhost:8787" });
-    assert.equal(loadAppSettings().assistantServiceUrl, "localhost:8787");
+  it("round-trips a persisted address", () => {
+    persistAppSettings({ ...DEFAULT_APP_SETTINGS, vscodeBridgeUrl: "localhost:8787" });
+    assert.equal(loadAppSettings().vscodeBridgeUrl, "localhost:8787");
   });
 
   it("falls back to the defaults for empty and whitespace addresses", () => {
     for (const blank of ["", "   "]) {
       const normalized = normalizeAppSettings({
         ...DEFAULT_APP_SETTINGS,
-        assistantServiceUrl: blank,
         vscodeBridgeUrl: blank,
       });
-      assert.equal(normalized.assistantServiceUrl, DEFAULT_APP_SETTINGS.assistantServiceUrl, blank);
       assert.equal(normalized.vscodeBridgeUrl, DEFAULT_APP_SETTINGS.vscodeBridgeUrl, blank);
     }
   });
 
   it("keeps a non-empty address as given", () => {
-    const normalized = normalizeAppSettings({ ...DEFAULT_APP_SETTINGS, assistantServiceUrl: "localhost:8787" });
-    assert.equal(normalized.assistantServiceUrl, "localhost:8787");
-  });
-
-  it("derives a secure session address from the shipped assistant default", () => {
-    assert.equal(
-      assistantSessionUrl(DEFAULT_APP_SETTINGS.assistantServiceUrl),
-      `wss://${DEFAULT_APP_SETTINGS.assistantServiceUrl}/api/assistant/session`
-    );
+    const normalized = normalizeAppSettings({ ...DEFAULT_APP_SETTINGS, vscodeBridgeUrl: "localhost:8787" });
+    assert.equal(normalized.vscodeBridgeUrl, "localhost:8787");
   });
 });

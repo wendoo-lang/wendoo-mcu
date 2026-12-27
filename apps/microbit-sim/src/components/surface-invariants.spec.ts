@@ -113,35 +113,35 @@ describe("the header menu exposes a Learn more submenu with external links", () 
   });
 });
 
-describe("only the person's own open of the assistant region takes the keyboard", () => {
-  test("BrainEditor.tsx raises the count of the person's own opens nowhere but in the region's toggle", () => {
-    const source = componentSource("BrainEditor.tsx");
-    const [raise, ...furtherRaises] = indexesOf(source, /setAssistantOpensByPerson\(\(opens\)/);
-    const toggle = source.indexOf("const toggleAssistant = useCallback(");
-    const afterToggle = source.indexOf("}, [brainId, store]);", toggle);
+/**
+ * `panel/panel-standing.spec.ts` of `@wendoo/assistant-panel` pins what each change does to the panel and
+ * to the count of the person's own opens. These pin where BrainEditor.tsx makes each change, which decides
+ * whose doing it is.
+ */
+describe("the assistant region opens and takes the keyboard only when it should", () => {
+  const source = componentSource("BrainEditor.tsx");
+  const body = source.slice(source.indexOf("export function BrainEditor("));
 
-    assert.ok(toggle >= 0, "the editor stands a toggle for the region");
-    assert.ok(raise !== undefined, "the toggle raises the count");
-    assert.deepEqual(furtherRaises, [], "nothing else raises it");
-    assert.ok(raise > toggle && raise < afterToggle, "the raise stands in the toggle");
+  /** Asserts that the editor's body names `change` once, between `start` and the next `end`. */
+  function assertOnlyWithin(change: string, start: string, end: string): void {
+    const uses = indexesOf(body, new RegExp(`\\b${change}\\b`));
+    const from = body.indexOf(start);
+    const to = body.indexOf(end, from);
+    assert.ok(from >= 0 && to >= 0, `BrainEditor.tsx holds ${start}`);
+    assert.equal(uses.length, 1, `${change} is used in one place`);
+    assert.ok(uses[0]! > from && uses[0]! < to, `${change} stands within ${start}`);
+  }
+
+  test("only the region's toggle counts as the person's doing", () => {
+    assertOnlyWithin("panelToggledByPerson", "const toggleAssistant = useCallback(", "[brainKey]");
   });
 
-  test("BrainEditor.tsx starts the count over where it restores the region, so a restored open takes no keyboard", () => {
-    const source = componentSource("BrainEditor.tsx");
-    const restore = source.indexOf("setIsAssistantOpen(store.isAssistantPanelOpen(brainId))");
-    const [drop, ...furtherDrops] = indexesOf(source, /setAssistantOpensByPerson\(undefined\)/);
-
-    assert.ok(restore >= 0, "the editor restores where the region stood for the brain it opens on");
-    assert.ok(drop !== undefined, "the count is started over");
-    assert.deepEqual(furtherDrops, [], "in one place");
-    assert.match(source.slice(restore), /^setIsAssistantOpen\([^\n]*\n\s*setAssistantOpensByPerson\(undefined\);/);
+  test("whether a provider is in use is read as the editor opens, and not again", () => {
+    assertOnlyWithin("panelAtEditorOpening", "useState(() =>", ");\n  const isAssistantOpen");
   });
 
-  test("BrainEditor.tsx hands the count to the region's tenant", () => {
-    assert.match(componentSource("BrainEditor.tsx"), /opensByPerson=\{assistantOpensByPerson\}/);
-  });
-
-  test("AssistantSidePanel.tsx hands the count on to the conversation surface", () => {
+  test("the count of the person's opens reaches the assistant's panel", () => {
+    assert.match(body, /opensByPerson=\{assistantOpensByPerson\}/);
     assert.match(componentSource("AssistantSidePanel.tsx"), /opensByPerson=\{opensByPerson\}/);
   });
 });
@@ -164,7 +164,7 @@ describe("the brain the assistant panel draws and navigates against", () => {
     assert.match(panelSource, /brainPlacesOf\(edited, workspaces\)/);
   });
 
-  test("AssistantSidePanel.tsx hands those places to the conversation surface", () => {
+  test("AssistantSidePanel.tsx hands those places to the assistant's panel", () => {
     assert.match(panelSource, /brainPlaces=\{brainPlaces\}/);
   });
 });

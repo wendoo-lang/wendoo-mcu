@@ -82,9 +82,15 @@ function memoryStorage(): Storage {
     },
   } as Storage;
 }
-const globalShim = globalThis as unknown as { localStorage?: Storage; sessionStorage?: Storage };
+const globalShim = globalThis as unknown as {
+  localStorage?: Storage;
+  sessionStorage?: Storage;
+  window?: Pick<Window, "addEventListener" | "removeEventListener">;
+};
 globalShim.localStorage ??= memoryStorage();
 globalShim.sessionStorage ??= memoryStorage();
+// The store's assistant listens on `window` for what other tabs did; there are none here.
+globalShim.window ??= new EventTarget();
 
 function extensionDir(relativePath: string): string {
   return fileURLToPath(new URL(relativePath, import.meta.url));

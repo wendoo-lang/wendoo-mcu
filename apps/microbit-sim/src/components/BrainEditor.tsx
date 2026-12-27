@@ -1,8 +1,14 @@
-import { useAssistant } from "@wendoo/assistant-panel";
+import {
+  brainKeyOf,
+  isPanelOpen,
+  panelAtBrainChange,
+  panelAtEditorOpening,
+  panelToggledByPerson,
+} from "@wendoo/assistant-panel";
 import type { BrainDef } from "@wendoo/core/app";
 import { useDocsSidebar } from "@wendoo/docs";
 import { BrainEditorDialog, BrainEditorProvider } from "@wendoo/ui";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { buildMicrobitBrainEditorConfig } from "@/brain/editor-config";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import { AssistantSidePanel } from "./AssistantSidePanel";
@@ -18,7 +24,7 @@ const kUnopenedBrainName = "Brain";
 /** Loads a brain and edits it in the Brain Editor, saving the result on submit. */
 export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
-  const { stopAll } = useAssistant();
+  const { assistant, assistantWorkspaces } = store;
   // Rebuild the editor config when user tiles install so the palette picks up newly compiled tiles,
   // and when the VFS revision advances so tile icons re-resolve against the new asset generation.
   const docRevision = useSyncExternalStore(store.subscribeToDocRevision, store.getDocRevisionSnapshot);
@@ -39,29 +45,28 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   } = useDocsSidebar();
   const [srcBrainDef, setSrcBrainDef] = useState<BrainDef | undefined>(undefined);
   const [isOpen, setIsOpen] = useState(false);
-  // Whether the assistant panel stands open for the brain being edited. The
-  // store holds the answer per brain for as long as the app runs.
-  const [isAssistantOpen, setIsAssistantOpen] = useState(() => store.isAssistantPanelOpen(brainId));
-  const isAssistantOpenRef = useRef(isAssistantOpen);
-  isAssistantOpenRef.current = isAssistantOpen;
-  // How many times the person themselves opened the panel, scoped to the brain
-  // the editor stands. An open restored from what the store remembers raises
-  // nothing, so it takes no keyboard.
-  const [assistantOpensByPerson, setAssistantOpensByPerson] = useState<number | undefined>(undefined);
+  const projectId = store.activeProjectManifest?.id;
+  const brainKey = projectId && brainKeyOf(projectId, brainId);
+  const [panelStanding, setPanelStanding] = useState(() =>
+    panelAtEditorOpening(store.assistantPanelStanding, assistant.providers.getState().inUse !== undefined)
+  );
+  const isAssistantOpen = isPanelOpen(panelStanding, brainKey);
+  const assistantOpensByPerson = panelStanding.opensByPerson;
 
   useEffect(() => {
-    setIsAssistantOpen(store.isAssistantPanelOpen(brainId));
-    setAssistantOpensByPerson(undefined);
-  }, [brainId, store]);
+    store.assistantPanelStanding = panelStanding;
+  }, [panelStanding, store]);
 
-  const toggleAssistant = useCallback(() => {
-    const next = !isAssistantOpenRef.current;
-    setIsAssistantOpen(next);
-    store.setAssistantPanelOpen(brainId, next);
-    if (next) setAssistantOpensByPerson((opens) => (opens ?? 0) + 1);
-  }, [brainId, store]);
+  useEffect(() => {
+    void brainKey;
+    setPanelStanding(panelAtBrainChange);
+  }, [brainKey]);
+
+  const toggleAssistant = useCallback(
+    () => setPanelStanding((standing) => panelToggledByPerson(standing, brainKey)),
+    [brainKey]
+  );
   const entityName = srcBrainDef?.name() ?? kUnopenedBrainName;
-  const workspaces = store.assistant.workspaces;
   const config = useMemo(() => {
     void docRevision;
     void vfsRevision;
@@ -78,9 +83,9 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
         label: entityName,
         content: (
           <AssistantSidePanel
-            isOpen={isAssistantOpen}
             fallbackName={entityName}
-            workspaces={workspaces}
+            workspaces={assistantWorkspaces}
+            assistant={assistant}
             opensByPerson={assistantOpensByPerson}
           />
         ),
@@ -103,7 +108,8 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     toggleAssistant,
     assistantOpensByPerson,
     entityName,
-    workspaces,
+    assistant,
+    assistantWorkspaces,
   ]);
 
   useEffect(() => {
@@ -119,6 +125,12 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     };
   }, [store, brainId]);
 
+  // Closing the editor, however it is closed, ends whatever the assistant is still doing.
+  useEffect(() => {
+    if (!isOpen) return;
+    return () => assistant.stopAll();
+  }, [isOpen, assistant]);
+
   return (
     <BrainEditorProvider config={config}>
       <BrainEditorDialog
@@ -126,13 +138,12 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
         onOpenChange={(open) => {
           setIsOpen(open);
           if (!open) {
-            stopAll();
             onClose();
           }
         }}
         srcBrainDef={srcBrainDef}
         onSubmit={(newBrainDef) => {
-          stopAll();
+          assistant.stopAll();
           void store.saveBrain(brainId, newBrainDef);
           onClose();
         }}

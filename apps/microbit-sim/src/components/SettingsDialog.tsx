@@ -1,3 +1,5 @@
+import { AssistantSettings } from "@wendoo/assistant-panel";
+import { DocMarkdown } from "@wendoo/docs";
 import { Button, Input } from "@wendoo/ui";
 import { useState } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
@@ -8,7 +10,10 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
-/** Edits the global app settings: the VS Code Bridge relay URL and the assistant service address. */
+/**
+ * Edits the global app settings. Save and Cancel govern the VS Code Bridge relay URL; what is done in
+ * the providers dialog, which the Assistant row opens over them, takes effect at once.
+ */
 export function SettingsDialog({ onClose }: SettingsDialogProps) {
   const store = useMicrobitSimEnvironment();
   const [draft, setDraft] = useState<AppSettings>(() => store.getAppSettings());
@@ -21,7 +26,11 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
   return (
     <Modal title="Settings" onClose={onClose}>
       <div className="space-y-4">
-        <div className="space-y-1.5">
+        <AssistantSettings
+          assistant={store.assistant}
+          renderGuide={(markdown) => <DocMarkdown>{markdown}</DocMarkdown>}
+        />
+        <div className="space-y-1.5 border-t border-border pt-4">
           <label htmlFor="vscode-bridge-url" className="text-sm font-medium">
             VS Code Bridge URL
           </label>
@@ -30,17 +39,6 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
             value={draft.vscodeBridgeUrl}
             onChange={(e) => setDraft((prev) => ({ ...prev, vscodeBridgeUrl: e.target.value }))}
             placeholder={DEFAULT_APP_SETTINGS.vscodeBridgeUrl}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor="assistant-service-url" className="text-sm font-medium">
-            Assistant Service URL
-          </label>
-          <Input
-            id="assistant-service-url"
-            value={draft.assistantServiceUrl}
-            onChange={(e) => setDraft((prev) => ({ ...prev, assistantServiceUrl: e.target.value }))}
-            placeholder={DEFAULT_APP_SETTINGS.assistantServiceUrl}
           />
         </div>
       </div>

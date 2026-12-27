@@ -10,16 +10,14 @@ import {
   type ProjectManifest,
   WENDOO_JSON_PATH,
 } from "@wendoo/app-host";
-import type { TargetAdapter } from "@wendoo/assistant-bridge";
-import { assistantToolManifest } from "@wendoo/assistant-bridge/relay";
-import type { AssistantConnect, EditedBrainWorkspaces, PersonActivity } from "@wendoo/assistant-panel";
+import type { Assistant, AssistantPanelStanding, EditedBrainWorkspaces } from "@wendoo/assistant-panel";
 import {
-  assistantSessionUrl,
+  createAssistant,
+  createBrowserProviderStorage,
   createEditedBrainWorkspaces,
   createPersonActivity,
-  createWebSocketConnect,
+  initialPanelStanding,
 } from "@wendoo/assistant-panel";
-import type { RelayToolManifest } from "@wendoo/assistant-relay";
 import {
   type AppBridgeState,
   AppEnvironmentHost,
@@ -35,7 +33,6 @@ import {
   type VfsAssetUrlProvider,
   type WorkspaceCompileDiagnostic,
 } from "@wendoo/bridge-app";
-import type { ClientBuild } from "@wendoo/core";
 import {
   BrainDef,
   coreModule,
@@ -55,12 +52,12 @@ import {
   type WodalDeviceProfile,
   WodalDeviceProfileId,
 } from "@wendoo/wodal";
-import { createTargetAdapter } from "@wendoo/wodal/targets/microbit-v2/rehearsal";
+import { microBitV2TargetFacts } from "@wendoo/wodal/targets/microbit-v2/target-facts";
 import { name as appName } from "../../package.json";
 import { type AppSettings, loadAppSettings, normalizeAppSettings, persistAppSettings } from "./app-settings";
+import { assistantProviders } from "./assistant-providers";
 import { loadBindingToken, saveBindingToken } from "./binding-token-persistence";
 import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
-import { clientBuild } from "./client-build";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
 import { microbitLibraryOfferToasts } from "./library-offer-toasts";
 import { microbitDefaultExtensions, microbitEmbeddedExtensions } from "./microbit-embedded-extensions";
@@ -71,7 +68,6 @@ import {
   microbitFeaturedNamespaces,
   microbitLibraryCatalogMoves,
 } from "./microbit-extension-browser";
-import { MICROBIT_V2_TARGET_COORDINATE } from "./microbit-extension-coordinates";
 import {
   BRAINS_INDEX_KEY,
   buildMicrobitSimExportDocument,
@@ -181,24 +177,6 @@ function persistUiPreferences(projectId: string, prefs: UiPreferences): void {
   }
 }
 
-// -- Assistant composition --
-
-/** What this app stands an assistant over: what it declares, what a turn edits, and how a session opens. */
-export interface AssistantComposition {
-  /** The target adapter whose rehearsals answer a turn's `simulate` calls. */
-  readonly adapter: TargetAdapter;
-  /** What the handshake declares this app serves. */
-  readonly manifest: RelayToolManifest;
-  /** The build the handshake declares this app runs. */
-  readonly clientBuild: ClientBuild;
-  /** The workspaces a turn's tool calls run against, following the editor's working copy. */
-  readonly workspaces: EditedBrainWorkspaces;
-  /** Where the person's own acting on the edited brain is recorded, read by the panel and the workspaces alike. */
-  readonly activity: PersonActivity;
-  /** Opens one relay session against the service address the settings hold at the time of the call. */
-  readonly connect: AssistantConnect;
-}
-
 /**
  * Owns the long-lived microbit-sim app state: the caller-owned Wendoo
  * environment, the durable project lifecycle, and the user-managed brain list.
@@ -241,11 +219,10 @@ export class MicrobitSimEnvironmentStore {
   private readonly _appSettingsListeners = new Set<AppSettingsListener>();
 
   /**
-   * Whether the brain editor's assistant panel stands open, keyed by brain
-   * document id. Held for as long as this store runs and stored nowhere, so a
-   * reload starts every brain closed.
+   * Where the assistant's panel stands in the brain editor. Held for as long as
+   * this store runs and stored nowhere, so a reload forgets it.
    */
-  private readonly _assistantPanelOpenByBrain = new Map<string, boolean>();
+  assistantPanelStanding: AssistantPanelStanding = initialPanelStanding;
 
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
 
@@ -255,8 +232,11 @@ export class MicrobitSimEnvironmentStore {
   private readonly _chrome: AppChrome;
   private readonly _printTransport: PrintTransport | undefined;
 
-  /** What an assistant provider over this app is built from, standing for the life of the store. */
-  readonly assistant: AssistantComposition;
+  /** The app's assistant: the person's providers, and a conversation for each brain of each project. */
+  readonly assistant: Assistant;
+
+  /** The workspaces a turn's tool calls run against, following the editor's working copy. */
+  readonly assistantWorkspaces: EditedBrainWorkspaces;
 
   private constructor(
     host: AppEnvironmentHost,
@@ -279,34 +259,33 @@ export class MicrobitSimEnvironmentStore {
       getProjectFileSystem: () => this.host.servedProjectFileSystem,
       getVfsRevision: () => this.host.getVfsRevisionSnapshot(),
     });
-    const adapter = createTargetAdapter(MICROBIT_V2_TARGET_COORDINATE);
     const activity = createPersonActivity();
-    this.assistant = {
-      adapter,
-      manifest: assistantToolManifest(adapter),
-      clientBuild,
+    this.assistantWorkspaces = createEditedBrainWorkspaces({
+      environment: host.env,
+      tileDocs: microBitV2TargetFacts.tileDocs(),
       activity,
-      workspaces: createEditedBrainWorkspaces({
-        environment: host.env,
-        tileDocs: adapter.tileDocs(),
-        activity,
-        featuring: () => ({
-          featured: microbitFeaturedNamespaces,
-          ...(host.activeProjectManifest ? { hostNamespace: host.activeProjectManifest.id } : {}),
-        }),
-        libraryShelf: () =>
-          buildMicrobitLibraryShelf(host.activeProjectManifest?.extensions, microbitEmbeddedExtensions),
-        installLibrary: (coordinate) =>
-          addMicrobitLibrary(
-            host,
-            host.activeProjectManifest?.extensions,
-            microbitEmbeddedExtensions,
-            coordinate,
-            microbitLibraryOfferToasts
-          ),
+      featuring: () => ({
+        featured: microbitFeaturedNamespaces,
+        ...(host.activeProjectManifest ? { hostNamespace: host.activeProjectManifest.id } : {}),
       }),
-      connect: (brainId) => createWebSocketConnect(assistantSessionUrl(this._appSettings.assistantServiceUrl))(brainId),
-    };
+      libraryShelf: () => buildMicrobitLibraryShelf(host.activeProjectManifest?.extensions, microbitEmbeddedExtensions),
+      installLibrary: (coordinate) =>
+        addMicrobitLibrary(
+          host,
+          host.activeProjectManifest?.extensions,
+          microbitEmbeddedExtensions,
+          coordinate,
+          microbitLibraryOfferToasts
+        ),
+    });
+    this.assistant = createAssistant({
+      providers: assistantProviders(folderSession !== undefined),
+      storage: createBrowserProviderStorage({ appName }),
+      manifest: microBitV2TargetFacts.manifest(),
+      workspace: this.assistantWorkspaces.workspaceFor,
+      scope: () => host.activeProjectManifest?.id,
+      activity,
+    });
     this.simulator = new MicrobitSimulator(host.env);
     this._userCodeReflasher = new UserCodeReflasher({
       flashedBrainIds: () =>
@@ -851,18 +830,6 @@ export class MicrobitSimEnvironmentStore {
     return () => {
       this._appSettingsListeners.delete(fn);
     };
-  }
-
-  // -- Assistant panel (per brain, for as long as the app runs) --
-
-  /** Whether the assistant panel stood open the last time `brainId` was edited; false for a brain it was never opened for. */
-  isAssistantPanelOpen(brainId: string): boolean {
-    return this._assistantPanelOpenByBrain.get(brainId) === true;
-  }
-
-  /** Notes that the assistant panel stands `open` while `brainId` is edited. */
-  setAssistantPanelOpen(brainId: string, open: boolean): void {
-    this._assistantPanelOpenByBrain.set(brainId, open);
   }
 
   // -- UI preferences (per-project) --

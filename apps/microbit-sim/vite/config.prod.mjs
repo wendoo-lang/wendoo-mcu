@@ -1,6 +1,4 @@
 import react from "@vitejs/plugin-react";
-import { readTargetPackageVersion } from "@wendoo/app-host/tooling";
-import { createClientBuild } from "@wendoo/core/tooling";
 import path from "path";
 import { defineConfig } from "vite";
 import { uiPlugin } from "../../../external/wendoo-lang/packages/ui/src/vite-plugin.ts";
@@ -11,7 +9,6 @@ const appDir = path.resolve(__dirname, "..");
 export default defineConfig({
   base: "./",
   plugins: [react(), uiPlugin(), embeddedExtensions()],
-  define: { CLIENT_BUILD: JSON.stringify(createClientBuild(appDir, readTargetPackageVersion(appDir))) },
   resolve: {
     alias: {
       "@": path.resolve(appDir, "./src"),
