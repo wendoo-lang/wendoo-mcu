@@ -1,4 +1,5 @@
 import {
+  AssistantGlyph,
   brainKeyOf,
   isPanelOpen,
   panelAtBrainChange,
@@ -81,6 +82,7 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
         isOpen: isAssistantOpen,
         toggle: toggleAssistant,
         label: entityName,
+        icon: <AssistantGlyph />,
         content: (
           <AssistantSidePanel
             fallbackName={entityName}

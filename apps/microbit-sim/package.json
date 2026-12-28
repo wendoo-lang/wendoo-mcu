@@ -57,8 +57,6 @@
         "../../external/wendoo-lang/packages/service-api/dist/**",
         "../../external/wendoo-lang/packages/app-host/package.json",
         "../../external/wendoo-lang/packages/app-host/dist/**",
-        "../../external/wendoo-lang/packages/assistant-relay/package.json",
-        "../../external/wendoo-lang/packages/assistant-relay/dist/**",
         "../../external/wendoo-lang/packages/assistant-bridge/package.json",
         "../../external/wendoo-lang/packages/assistant-bridge/dist/**",
         "../../external/wendoo-lang/packages/assistant-harness/package.json",
