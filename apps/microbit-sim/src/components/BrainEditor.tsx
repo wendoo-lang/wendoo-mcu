@@ -2,9 +2,10 @@ import {
   AssistantGlyph,
   brainKeyOf,
   isPanelOpen,
+  isPanelOpenByDefault,
   panelAtBrainChange,
   panelAtEditorOpening,
-  panelToggledByPerson,
+  panelSetByPerson,
 } from "@wendoo/assistant-panel";
 import type { BrainDef } from "@wendoo/core/app";
 import { useDocsSidebar } from "@wendoo/docs";
@@ -52,7 +53,8 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     panelAtEditorOpening(store.assistantPanelStanding, assistant.providers.getState().inUse !== undefined)
   );
   const isAssistantOpen = isPanelOpen(panelStanding, brainKey);
-  const assistantOpensByPerson = panelStanding.opensByPerson;
+  const isAssistantOpenByDefault = isPanelOpenByDefault(panelStanding, brainKey);
+  const { opensByPerson: assistantOpensByPerson, opensByTouch: assistantOpensByTouch } = panelStanding;
 
   useEffect(() => {
     store.assistantPanelStanding = panelStanding;
@@ -63,8 +65,9 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     setPanelStanding(panelAtBrainChange);
   }, [brainKey]);
 
-  const toggleAssistant = useCallback(
-    () => setPanelStanding((standing) => panelToggledByPerson(standing, brainKey)),
+  const setAssistantOpen = useCallback(
+    (isOpen: boolean, isByTouch: boolean) =>
+      setPanelStanding((standing) => panelSetByPerson(standing, brainKey, isOpen, isByTouch)),
     [brainKey]
   );
   const entityName = srcBrainDef?.name() ?? kUnopenedBrainName;
@@ -80,7 +83,8 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
       docsIntegration: { isOpen: isDocsOpen, toggle: toggleDocs, close: closeDocs, reportMode: reportEditorMode },
       sidePanel: {
         isOpen: isAssistantOpen,
-        toggle: toggleAssistant,
+        isOpenByDefault: isAssistantOpenByDefault,
+        setOpen: setAssistantOpen,
         label: entityName,
         icon: <AssistantGlyph />,
         content: (
@@ -89,6 +93,7 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
             workspaces={assistantWorkspaces}
             assistant={assistant}
             opensByPerson={assistantOpensByPerson}
+            opensByTouch={assistantOpensByTouch}
           />
         ),
       },
@@ -107,8 +112,10 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     closeDocs,
     reportEditorMode,
     isAssistantOpen,
-    toggleAssistant,
+    isAssistantOpenByDefault,
+    setAssistantOpen,
     assistantOpensByPerson,
+    assistantOpensByTouch,
     entityName,
     assistant,
     assistantWorkspaces,

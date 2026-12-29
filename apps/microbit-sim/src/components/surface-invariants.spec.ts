@@ -132,8 +132,8 @@ describe("the assistant region opens and takes the keyboard only when it should"
     assert.ok(uses[0]! > from && uses[0]! < to, `${change} stands within ${start}`);
   }
 
-  test("only the region's toggle counts as the person's doing", () => {
-    assertOnlyWithin("panelToggledByPerson", "const toggleAssistant = useCallback(", "[brainKey]");
+  test("only where the person opens and closes the region counts as their doing", () => {
+    assertOnlyWithin("panelSetByPerson", "const setAssistantOpen = useCallback(", "[brainKey]");
   });
 
   test("whether a provider is in use is read as the editor opens, and not again", () => {
@@ -143,6 +143,11 @@ describe("the assistant region opens and takes the keyboard only when it should"
   test("the count of the person's opens reaches the assistant's panel", () => {
     assert.match(body, /opensByPerson=\{assistantOpensByPerson\}/);
     assert.match(componentSource("AssistantSidePanel.tsx"), /opensByPerson=\{opensByPerson\}/);
+  });
+
+  test("the count of the opens made by touch reaches the assistant's panel", () => {
+    assert.match(body, /opensByTouch=\{assistantOpensByTouch\}/);
+    assert.match(componentSource("AssistantSidePanel.tsx"), /opensByTouch=\{opensByTouch\}/);
   });
 });
 
