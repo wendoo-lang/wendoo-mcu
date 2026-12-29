@@ -227,7 +227,7 @@ sources, so a per-locale library channel slots in without reshaping the registry
 ## Surfaces and their integration
 
 - **packages/ui (editor chrome):** all literals route through the provider hook (`tr`) --
-  dialog titles, buttons, placeholders, menu items, tooltips, the candidate strip's
+  dialog titles, buttons, placeholders, menu items, tooltips, the tile picker's
   headings and live-region status lines, and the library-browser UI (whose user-facing
   vocabulary is "library/libraries"; code identity stays "extension"). The ui package
   also ships the locale-selection component and the provider owns locale switching, so

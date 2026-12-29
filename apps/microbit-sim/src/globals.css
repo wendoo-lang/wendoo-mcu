@@ -84,11 +84,22 @@
   --color-brain-desk-glow: transparent;
   --color-brain-rule-from: #202020;
   --color-brain-rule-to: #202020;
-  /* Candidate offering: a raised tray, clear of both the desk and its own cards. */
+  /* The rule holding the selection, and the rules nested under a marked one:
+     neutral greys two steps and one step above the rule cards. */
+  --color-brain-rule-lit-from: #464646;
+  --color-brain-rule-lit-to: #464646;
+  --color-brain-rule-half-lit-from: #2f2f2f;
+  --color-brain-rule-half-lit-to: #2f2f2f;
+  /* The tile picker's dial: a raised panel, clear of both the desk and the rule cards. */
   --color-brain-panel: #3a3a3a;
+  /* Panels behind the tiles that belong together, each a wash of its side's
+     own hue: cyan on WHEN, green on DO. */
+  --color-brain-association-when: rgba(58, 220, 254, 0.16);
+  --color-brain-association-do: rgba(51, 229, 107, 0.16);
   /* Crisp near-white outline separating a tile from the dark desk. */
   --color-brain-tile-border: #eef1f5;
-  --color-brain-armed: #eef1f5;
+  /* The one line at the exact spot of the selection. */
+  --color-brain-armed: #ffffff;
   /* Editor accent, the app's focus-ring teal, and the ink read on top of it. */
   --color-brain-accent: #7bcdc2;
   --color-brain-on-accent: #000;
