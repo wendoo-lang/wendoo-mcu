@@ -1,17 +1,4 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-        <filter id="halo" x="-15%" y="-15%" width="130%" height="130%">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="dilated"/>
-            <feFlood flood-color="#ffffff" result="white"/>
-            <feComposite in="white" in2="dilated" operator="in" result="outline"/>
-            <feMerge>
-                <feMergeNode in="outline"/>
-                <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-        </filter>
-    </defs>
-    <g filter="url(#halo)">
-        <text x="32" y="33" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="24" font-weight="700" fill="#262b33" text-anchor="middle" dominant-baseline="central">123</text>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 96 96" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M40 18L32 82M68 18L60 82M18 38H84M16 62H82" stroke="#fff" stroke-width="18.0"/>
+  <path d="M40 18L32 82M68 18L60 82M18 38H84M16 62H82" stroke="#1a1a1a" stroke-width="10"/>
 </svg>
