@@ -64,12 +64,12 @@ export const tileVisuals = new Map<string, Partial<TileVisual>>([
   [mkControlFlowTileId(CoreControlFlowId.OpenParen), { iconUrl: icon("open-paren") }],
   [mkControlFlowTileId(CoreControlFlowId.CloseParen), { iconUrl: icon("close-paren") }],
   // Variable Factories
-  [mkVariableFactoryTileId(CoreVariableFactoryId.Boolean), { iconUrl: icon("var-factory-boolean") }],
-  [mkVariableFactoryTileId(CoreVariableFactoryId.Number), { iconUrl: icon("var-factory-number") }],
-  [mkVariableFactoryTileId(CoreVariableFactoryId.String), { iconUrl: icon("var-factory-text") }],
+  [mkVariableFactoryTileId(CoreVariableFactoryId.Boolean), { iconUrl: icon("boolean") }],
+  [mkVariableFactoryTileId(CoreVariableFactoryId.Number), { iconUrl: icon("number") }],
+  [mkVariableFactoryTileId(CoreVariableFactoryId.String), { iconUrl: icon("text") }],
   // Literal Factories
-  [mkLiteralFactoryTileId(CoreLiteralFactoryId.Number), { iconUrl: icon("lit-factory-number") }],
-  [mkLiteralFactoryTileId(CoreLiteralFactoryId.String), { iconUrl: icon("lit-factory-text") }],
+  [mkLiteralFactoryTileId(CoreLiteralFactoryId.Number), { iconUrl: icon("number") }],
+  [mkLiteralFactoryTileId(CoreLiteralFactoryId.String), { iconUrl: icon("text") }],
   [mkLiteralFactoryTileId(WODAL_IMAGE_LITERAL_FACTORY_ID), { iconUrl: icon("lit-factory-image") }],
   // Core literals
   [mkLiteralTileId(CoreTypeIds.Boolean, "true"), { iconUrl: icon("literal-true") }],
