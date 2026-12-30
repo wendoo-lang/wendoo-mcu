@@ -2,15 +2,37 @@
 { "tile": "${tileId}" }
 ```
 
-# Radio receive buffer
+# Radio Receive Buffer
 
-Fires when a buffer of raw bytes arrives over radio.
+Returns raw bytes that arrive over radio, for tiles that read a format of their own, such as those of a gamepad library. The rule fires once for each message, and `tile:tile.out->buffer:<buffer>.value` holds the bytes.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-buffer"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When bytes arrive, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+```
 
-Delivers the next unread buffer packet, one per think, oldest first; the
-received bytes are the tile's result, and the packet also fills the
-`received value` and `signal strength` output tiles for the DO side. Buffers
-carry custom packet formats, such as the gamepad state packet a library
-decodes. Both micro:bits must be on the same radio group (see
-`tile:tile.actuator->microbit-v2.set-radio-group`).
+## Good to Know
+
+- Both micro:bits need the same radio group. See `tile:tile.actuator->microbit-v2.set-radio-group`.
+- Each rule receives one message on a frame. When several arrive together, the rest follow on the next frames.
+
+## See Also
+
+`tile:tile.out->buffer:<buffer>.value`
+`tile:tile.out->number:<number>.rssi`
+`tile:tile.actuator->microbit-v2.radio-send`

@@ -12,35 +12,110 @@ export const MICROBIT_V2_TILE_DOC_CONTENT: TileDocContent = {
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Clear display
+# Clear Display
 
-Turns off every LED of the 5x5 display.
+Turns off every LED of the display. Text or an image that is still showing stops.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, clears the display."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Turns off all 25 LEDs at once, leaving the display blank. It takes no settings.
-The clear is instant and takes over the display right away, ending a running
-text scroll or image draw.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.display-scroll\`
+\`tile:tile.actuator->microbit-v2.draw-image\`
 `,
   "actuator-display-text": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Display text
+# Display Text
 
-Scrolls text across the display.
+Scrolls text or a number across the display. The rule waits until all of it has been shown.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.literal->string:<string>->hi"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, shows hi."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->string:<string>->hi",
+      "valueType": "string:<string>",
+      "value": "hi",
+      "valueLabel": "hi",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Scrolls the text from right to left and ends with a blank display; a single
-character is shown still for a moment instead of scrolling. With no
-\`tile:tile.parameter->microbit-v2.text\` argument it shows the value the WHEN
-side produced, or "hello". The rule waits until the animation finishes: until
-then a rule under it does not get its turn, and this rule cannot fire again. A
-request made while the display is busy is dropped; add
-\`tile:tile.modifier->microbit-v2.immediately\` to take over the display at once,
-or \`tile:tile.modifier->microbit-v2.in-background\` to let the rule continue
-without waiting.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.sensor->microbit-v2.temperature"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, shows the temperature."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`String\` | The text to show. Optional, defaults to the number or text the **WHEN** side returns, or to "hello" when there is none. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off what the display is showing. Optional, defaults to dropping the new text. |
+| \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
+
+## Good to Know
+
+- The display shows one thing at a time. Text that starts while other text or an image is showing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- A single character stands still for a moment instead of scrolling.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.actuator->microbit-v2.display-clear\`
+\`concept:sequencing\`
 
 \`\`\`assistant
 The rule holds until the text has finished showing: until then a rule under it does not get its turn, and this rule cannot fire again. A show asked for while the display is busy is dropped; add "in background" to let the rule carry on, or "immediately" to cut off what the display is showing.
@@ -50,21 +125,80 @@ The rule holds until the text has finished showing: until then a rule under it d
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Draw image
+# Draw Image
 
-Shows one or more images on the display.
+Shows an image on the display. Several images in a row play as an animation, and the last one stays.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Draws each given \`tile:tile.parameter->microbit-v2.image\` in order, holding
-each for \`tile:tile.parameter->microbit-v2.duration\` seconds (default 1
-second); the last image stays on the display. With no image it draws
-\`tile:tile.literal->struct:<Image>->happy\`. The rule waits for the hold to
-finish: until then a rule under it does not get its turn, and this rule cannot
-fire again. A draw made while the display is busy is dropped; add
-\`tile:tile.modifier->microbit-v2.immediately\` to take over the display at once,
-or \`tile:tile.modifier->microbit-v2.in-background\` to let the rule continue
-without waiting. A duration of 0 paints the image and continues at once.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->happy",
+        "tile.literal->struct:<Image>->sad",
+        "tile.parameter->microbit-v2.duration",
+        "tile.literal->number:<number>->0.5[time_seconds]"
+      ],
+      "children": [],
+      "comment": "Shows a happy and a sad face in turn, half a second each, again and again."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0.5[time_seconds]",
+      "valueType": "number:<number>",
+      "value": 0.5,
+      "valueLabel": "0.5",
+      "displayFormat": "time_seconds"
+    }
+  ]
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`Image\` | The image to draw. Add more to play them in order. Optional, defaults to \`tile:tile.literal->struct:<Image>->happy\`. |
+| \`tile:tile.parameter->microbit-v2.duration\` | \`Number\` | How long each image is held, in seconds. Optional, defaults to \`1\`. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off what the display is showing. Optional, defaults to dropping the new image. |
+| \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
+
+## Good to Know
+
+- The rule waits until every image has been held for its time.
+- The display shows one thing at a time. An image drawn while text or another image is showing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+
+## See Also
+
+\`tile:tile.lit.factory->image\`
+\`tile:tile.actuator->microbit-v2.display-clear\`
+\`concept:sequencing\`
 
 \`\`\`assistant
 Several images in one draw play in order, each held for the duration, and the last stays on the display -- one draw is a whole animation. The rule holds until the sequence has finished showing: until then a rule under it does not get its turn, and this rule cannot fire again; when the hold ends the rule may fire again, so one rule drawing the full sequence is how an animation loops. Do not split an animation's frames across rules: a draw asked for while the display is busy is dropped, so racing rules lose frames. Add "in background" to let the rule carry on, or "immediately" to cut off what the display is showing. There is no blank built-in image; for a blank or dim frame, mint one with the create-an-image factory (all-zero digits make a dark screen) or use an image the user has drawn.
@@ -74,20 +208,47 @@ Several images in one draw play in order, each held for the duration, and the la
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Play sound
+# Play Sound
 
-Plays a built-in sound on the speaker.
+Plays one of the micro:bit's built-in sounds. The rule waits until the sound ends.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-logo"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->twinkle"
+      ],
+      "children": [],
+      "comment": "When the logo is touched, plays twinkle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Plays the given \`tile:tile.parameter->microbit-v2.sound-emoji\`, a built-in
-sound such as \`tile:tile.literal->struct:<SoundEmoji>->twinkle\`. With no sound
-it plays \`tile:tile.literal->struct:<SoundEmoji>->hello\`. The rule waits until
-the sound finishes: until then a rule under it does not get its turn, and this
-rule cannot fire again. A play made while the speaker is busy is dropped; add
-\`tile:tile.modifier->microbit-v2.immediately\` to take over the speaker at
-once, or \`tile:tile.modifier->microbit-v2.in-background\` to let the rule
-continue without waiting.
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`SoundEmoji\` | The sound to play. Optional, defaults to \`tile:tile.literal->struct:<SoundEmoji>->hello\`. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off the sound that is playing. Optional, defaults to dropping the new sound. |
+| \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
+
+## Good to Know
+
+- The speaker plays one sound at a time. A sound that starts while another is playing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- A rule that keeps firing repeats its sound. Add \`tile:tile.shaper->once\` to play it one time.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-tone\`
+\`concept:sequencing\`
 
 \`\`\`assistant
 The rule holds until the sound has finished: until then a rule under it does not get its turn, and this rule cannot fire again. A sound asked for while another is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
@@ -99,32 +260,7 @@ The rule holds until the sound has finished: until then a rule under it does not
 
 # Beep
 
-Plays a plain tone on the speaker.
-
----
-
-Holds one steady pitch for a set time -- the classic feedback beep. The bare
-number is the pitch in Hz, 880 when left off; a pitch of 0 is a rest, silent
-for the whole time while still holding the speaker, so beeps and gaps can be
-built from the one tile. \`tile:tile.parameter->microbit-v2.duration\` sets how
-long the tone lasts in seconds (0.5 when left off, fractions allowed) and
-\`tile:tile.parameter->microbit-v2.volume\` sets how loud it is, from 0 to 1 (1
-when left off). Add one wave shape -- \`tile:tile.modifier->microbit-v2.square\`,
-\`tile:tile.modifier->microbit-v2.sawtooth\`,
-\`tile:tile.modifier->microbit-v2.sine\`, or
-\`tile:tile.modifier->microbit-v2.triangle\` -- to change the character of the
-tone; with none of them it is a triangle wave. The rule waits until the tone
-ends: until then a rule under it does not get its turn, and this rule cannot
-fire again. A beep made while the speaker is busy is dropped; add
-\`tile:tile.modifier->microbit-v2.immediately\` to take over the speaker at once,
-or \`tile:tile.modifier->microbit-v2.in-background\` to let the rule continue
-without waiting.
-
-## Example
-
-A short, quiet beep as feedback for a button press. It uses
-\`tile:tile.modifier->microbit-v2.in-background\` so the rule can fire again on
-the next press without waiting for the tone.
+Plays a tone at one pitch. The rule waits until the tone ends.
 
 \`\`\`brain
 {
@@ -132,20 +268,18 @@ the next press without waiting for the tone.
     {
       "version": 1,
       "when": [
-        "tile.sensor->microbit-v2.button-a",
-        "tile.modifier->microbit-v2.pressed"
+        "tile.sensor->microbit-v2.button-a"
       ],
       "do": [
-        "\${tileId}",
+        "tile.actuator->microbit-v2.play-tone",
         "tile.literal->number:<number>->440",
         "tile.parameter->microbit-v2.duration",
-        "tile.literal->number:<number>->0.1",
+        "tile.literal->number:<number>->0.1[time_seconds]",
         "tile.parameter->microbit-v2.volume",
-        "tile.literal->number:<number>->0.3",
-        "tile.modifier->microbit-v2.in-background"
+        "tile.literal->number:<number>->0.3"
       ],
       "children": [],
-      "comment": "A quiet 440 Hz blip, without holding up the rule."
+      "comment": "When button A is pressed, plays a short, quiet beep."
     }
   ],
   "catalog": [
@@ -161,11 +295,11 @@ the next press without waiting for the tone.
     {
       "version": 2,
       "kind": "literal",
-      "tileId": "tile.literal->number:<number>->0.1",
+      "tileId": "tile.literal->number:<number>->0.1[time_seconds]",
       "valueType": "number:<number>",
       "value": 0.1,
       "valueLabel": "0.1",
-      "displayFormat": "default"
+      "displayFormat": "time_seconds"
     },
     {
       "version": 2,
@@ -180,55 +314,35 @@ the next press without waiting for the tone.
 }
 \`\`\`
 
-## Example: a beep, a rest, a higher beep
-
-Each rule waits for its own tone, so nesting them plays them one after another.
-The middle tone is a rest: a pitch of 0 sounds nothing but still takes its
-0.15 seconds, which is the gap between the two beeps.
-
 \`\`\`brain
 {
   "ruleJsons": [
     {
       "version": 1,
       "when": [
-        "tile.sensor->microbit-v2.button-b",
-        "tile.modifier->microbit-v2.pressed"
+        "tile.sensor->microbit-v2.button-b"
       ],
       "do": [
-        "\${tileId}",
+        "tile.actuator->microbit-v2.play-tone",
         "tile.literal->number:<number>->660",
         "tile.parameter->microbit-v2.duration",
-        "tile.literal->number:<number>->0.15"
+        "tile.literal->number:<number>->0.2[time_seconds]"
       ],
-      "children": [
-        {
-          "version": 1,
-          "when": [],
-          "do": [
-            "\${tileId}",
-            "tile.literal->number:<number>->0",
-            "tile.parameter->microbit-v2.duration",
-            "tile.literal->number:<number>->0.15"
-          ],
-          "children": [
-            {
-              "version": 1,
-              "when": [],
-              "do": [
-                "\${tileId}",
-                "tile.literal->number:<number>->990",
-                "tile.parameter->microbit-v2.duration",
-                "tile.literal->number:<number>->0.15"
-              ],
-              "children": [],
-              "comment": "Then a higher beep."
-            }
-          ],
-          "comment": "A rest: silent, but it still takes 0.15 seconds."
-        }
+      "children": [],
+      "comment": "When button B is pressed, plays a beep."
+    },
+    {
+      "version": 1,
+      "trigger": "then",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->990",
+        "tile.parameter->microbit-v2.duration",
+        "tile.literal->number:<number>->0.2[time_seconds]"
       ],
-      "comment": "First beep."
+      "children": [],
+      "comment": "Then plays a higher one."
     }
   ],
   "catalog": [
@@ -244,10 +358,1097 @@ The middle tone is a rest: a pitch of 0 sounds nothing but still takes its
     {
       "version": 2,
       "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0.2[time_seconds]",
+      "valueType": "number:<number>",
+      "value": 0.2,
+      "valueLabel": "0.2",
+      "displayFormat": "time_seconds"
+    },
+    {
+      "version": 2,
+      "kind": "literal",
       "tileId": "tile.literal->number:<number>->990",
       "valueType": "number:<number>",
       "value": 990,
       "valueLabel": "990",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`Number\` | The pitch, in hertz (Hz). A higher number is a higher tone, and \`0\` is silence. Optional, defaults to \`880\`. |
+| \`tile:tile.parameter->microbit-v2.duration\` | \`Number\` | How long the tone lasts, in seconds. Optional, defaults to \`0.5\`. |
+| \`tile:tile.parameter->microbit-v2.volume\` | \`Number\` | How loud it is, from 0 to 1. Optional, defaults to \`1\`. |
+| \`tile:tile.modifier->microbit-v2.square\` \`tile:tile.modifier->microbit-v2.sawtooth\` \`tile:tile.modifier->microbit-v2.sine\` \`tile:tile.modifier->microbit-v2.triangle\` | Modifier | The wave shape, which changes how the tone sounds. Optional, defaults to \`tile:tile.modifier->microbit-v2.triangle\`. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off the sound that is playing. Optional, defaults to dropping the new tone. |
+| \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
+
+## Good to Know
+
+- The speaker plays one sound at a time. A tone that starts while another sound is playing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- To put a pause between two beeps, play a tone with a pitch of 0.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`concept:sequencing\`
+
+\`\`\`assistant
+A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. The rule holds until the tone ends: until then a rule under it does not get its turn, and this rule cannot fire again. A tone asked for while a sound is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
+\`\`\`
+`,
+  "actuator-radio-send": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Radio Send
+
+Sends a number, text or a true or false value to every micro:bit on the same radio group.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.radio-send",
+        "tile.literal->string:<string>->hi"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, sends hi."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->string:<string>->hi",
+      "valueType": "string:<string>",
+      "value": "hi",
+      "valueLabel": "hi",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->sensor.timeout",
+        "tile.literal->number:<number>->5[time_seconds]"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.radio-send",
+        "tile.sensor->microbit-v2.temperature"
+      ],
+      "children": [],
+      "comment": "Every 5 seconds, sends the temperature."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->5[time_seconds]",
+      "valueType": "number:<number>",
+      "value": 5,
+      "valueLabel": "5",
+      "displayFormat": "time_seconds"
+    }
+  ]
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`Number\`, \`String\`, \`Boolean\` or \`Buffer\` | The value to send. Optional, defaults to the value the **WHEN** side returns. |
+
+## Good to Know
+
+- The other micro:bit needs a rule with the receive tile for that kind of value: \`tile:tile.sensor->microbit-v2.radio-receive-number\`, \`tile:tile.sensor->microbit-v2.radio-receive-string\` or \`tile:tile.sensor->microbit-v2.radio-receive-buffer\`.
+- True arrives as the number 1, and false as 0.
+- Text longer than 19 characters is cut off.
+- A rule that fires on every frame sends on every frame. Use a press, \`tile:tile.sensor->sensor.timeout\` or \`tile:tile.shaper->once\` to send less often.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.set-radio-group\`
+\`tile:tile.sensor->microbit-v2.radio-receive-number\`
+\`tile:tile.sensor->microbit-v2.radio-receive-string\`
+`,
+  "actuator-set-pixel": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Set Pixel
+
+Sets the brightness of one LED of the display. The other LEDs stay as they are.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, lights the LED in the middle."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->2",
+      "valueType": "number:<number>",
+      "value": 2,
+      "valueLabel": "2",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| \`tile:tile.parameter->microbit-v2.x\` | \`Number\` | The column, from 0 at the left to 4 at the right. Optional, defaults to \`0\`. |
+| \`tile:tile.parameter->microbit-v2.y\` | \`Number\` | The row, from 0 at the top to 4 at the bottom. Optional, defaults to \`0\`. |
+| \`tile:tile.parameter->microbit-v2.brightness\` | \`Number\` | From 0, which is off, to 255. Optional, defaults to \`255\`. |
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.actuator->microbit-v2.display-clear\`
+`,
+  "actuator-set-radio-group": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Set Radio Group
+
+Chooses the radio group this micro:bit sends to and listens on. Micro:bits receive each other's messages only when their groups match.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->on-page-entered"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.set-radio-group",
+        "tile.literal->number:<number>->7"
+      ],
+      "children": [],
+      "comment": "When the page starts, joins group 7."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->7",
+      "valueType": "number:<number>",
+      "value": 7,
+      "valueLabel": "7",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| (anonymous) | \`Number\` | The group, from 0 to 255. Optional, defaults to \`0\`. |
+
+## Good to Know
+
+- Every micro:bit starts in group 0. In a room with several projects, give each project a group of its own.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.radio-send\`
+\`tile:tile.sensor->microbit-v2.radio-receive-number\`
+`,
+  "lit-factory-image": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Create an Image
+
+Opens a grid where you draw an image of your own, and makes a tile of it. Use the tile wherever a built-in image fits, such as after \`tile:tile.actuator->microbit-v2.draw-image\`.
+
+1. Choose a brightness with the slider.
+2. Select an LED to light it, and select it again to turn it off.
+3. Give the image a name.
+
+## Good to Know
+
+- Editing an image changes it everywhere it is used.
+- To change it in one place only, choose **Duplicate...** in the tile's menu, and draw on the copy.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->heart\`
+
+\`\`\`assistant
+You can create an image: mint this factory through propose_edit, giving value and name together. The value is 25 hex digits, one per pixel of the 5x5 grid, rows left to right from the top row down -- 0 is dark, f is brightest, and a digit between is a dimmer pixel. The name is required; it is the word the image is listed under, and a mint without one is refused. The minted image joins the document group of read_catalog and works anywhere a built-in image does. Before minting, check read_catalog and read_project for an image that already fits -- built-in, drawn by the user, or minted earlier -- and reuse it by tile id. You cannot change an image's pixels after minting; to get a different picture, mint a new image under a new name. The person can edit any image in the grid editor; such an edit keeps the tile id and updates every placement at once.
+\`\`\`
+`,
+  "literal-image-arrow-east": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Arrow East
+
+A built-in image of an arrow that points to the right.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-right"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-east"
+      ],
+      "children": [],
+      "comment": "While it is tilted right, shows an arrow to the right."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->arrow-west\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-arrow-north": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Arrow North
+
+A built-in image of an arrow that points up.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-up"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-north"
+      ],
+      "children": [],
+      "comment": "While the micro:bit is standing up, shows an arrow up."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->arrow-south\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-arrow-south": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Arrow South
+
+A built-in image of an arrow that points down.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-south"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, shows an arrow down."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->arrow-north\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-arrow-west": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Arrow West
+
+A built-in image of an arrow that points to the left.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-left"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-west"
+      ],
+      "children": [],
+      "comment": "While it is tilted left, shows an arrow to the left."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->arrow-east\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-happy": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Happy
+
+A built-in image of a happy face. \`tile:tile.actuator->microbit-v2.draw-image\` shows it when you do not choose an image.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->happy"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a happy face."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->sad\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-heart": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Heart
+
+A built-in image of a heart.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-image-sad": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Sad
+
+A built-in image of a sad face.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->sad"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, draws a sad face."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.literal->struct:<Image>->happy\`
+\`tile:tile.lit.factory->image\`
+`,
+  "literal-sound-giggle": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Giggle
+
+A built-in sound of giggling, a second and a half long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.shake",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->giggle"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is shaken, plays giggle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->happy\`
+`,
+  "literal-sound-happy": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Happy
+
+A cheerful built-in sound, about a second long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->happy"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays happy."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->giggle\`
+`,
+  "literal-sound-hello": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Hello
+
+A short built-in sound for a greeting. \`tile:tile.actuator->microbit-v2.play-sound\` plays it when you do not choose a sound.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->on-page-entered"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->hello"
+      ],
+      "children": [],
+      "comment": "When the page starts, plays hello."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->happy\`
+`,
+  "literal-sound-mysterious": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Mysterious
+
+A long, eerie built-in sound, about 4 seconds long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.light-level",
+        "tile.op->lt",
+        "tile.literal->number:<number>->20",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->mysterious"
+      ],
+      "children": [],
+      "comment": "When it gets dark, plays mysterious."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->20",
+      "valueType": "number:<number>",
+      "value": 20,
+      "valueLabel": "20",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->soaring\`
+`,
+  "literal-sound-sad": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Sad
+
+A drooping built-in sound, about a second and a half long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->sad"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, plays sad."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->happy\`
+`,
+  "literal-sound-slide": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Slide
+
+A built-in sound that slides down, about a second long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-left",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->slide"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is tilted left, plays slide."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->spring\`
+`,
+  "literal-sound-soaring": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Soaring
+
+A built-in sound that rises for a long time, about 8 seconds.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-up",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->soaring"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is stood up, plays soaring."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->twinkle\`
+`,
+  "literal-sound-spring": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Spring
+
+A bouncing built-in sound, about 2 seconds long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.freefall",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->spring"
+      ],
+      "children": [],
+      "comment": "When the micro:bit falls, plays spring."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->slide\`
+`,
+  "literal-sound-twinkle": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Twinkle
+
+A sparkling built-in sound, about 7 seconds long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-logo"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->twinkle"
+      ],
+      "children": [],
+      "comment": "When the logo is touched, plays twinkle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->soaring\`
+`,
+  "literal-sound-yawn": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Yawn
+
+A slow, sleepy built-in sound, about 3 seconds long.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.face-down",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->yawn"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is laid on its face, plays yawn."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`tile:tile.literal->struct:<SoundEmoji>->sad\`
+`,
+  "modifier-click": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Click
+
+Makes a button tile return true when the button comes up after a press shorter than one second.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.click"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->happy"
+      ],
+      "children": [],
+      "comment": "When button A is clicked, draws a happy face."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+Use it together with \`tile:tile.modifier->microbit-v2.long-click\` to give one button two jobs.
+
+## See Also
+
+\`tile:tile.modifier->microbit-v2.long-click\`
+\`tile:tile.modifier->microbit-v2.double-click\`
+\`tile:tile.modifier->microbit-v2.pressed\`
+`,
+  "modifier-double-click": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Double Click
+
+Makes a button tile return true on the second of two quick presses.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.double-click"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed twice quickly, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## Good to Know
+
+- The second press has to start within half a second of the first one ending.
+- A rule with \`tile:tile.modifier->microbit-v2.click\` or \`tile:tile.modifier->microbit-v2.pressed\` on the same button fires too.
+
+## See Also
+
+\`tile:tile.modifier->microbit-v2.click\`
+\`tile:tile.modifier->microbit-v2.pressed\`
+\`tile:tile.sensor->microbit-v2.button-a\`
+`,
+  "modifier-face-down": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Face Down
+
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit lies flat with its display down.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.face-down",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->yawn"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is laid on its face, plays yawn."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.face-up\`
+`,
+  "modifier-face-up": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Face Up
+
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit lies flat with its display up.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.face-up"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->happy"
+      ],
+      "children": [],
+      "comment": "While the display faces up, shows a happy face."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.face-down\`
+`,
+  "modifier-freefall": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Freefall
+
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is falling, such as when it is tossed onto a pillow.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.freefall",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->spring"
+      ],
+      "children": [],
+      "comment": "When the micro:bit falls, plays spring."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.shake\`
+`,
+  "modifier-held": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Held
+
+Makes a button tile return true on every frame while the button is down.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.held"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2"
+      ],
+      "children": [],
+      "comment": "While button A is down, lights the LED in the middle."
+    },
+    {
+      "version": 1,
+      "trigger": "otherwise",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.brightness",
+        "tile.literal->number:<number>->0"
+      ],
+      "children": [],
+      "comment": "Otherwise, turns it off."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->2",
+      "valueType": "number:<number>",
+      "value": 2,
+      "valueLabel": "2",
       "displayFormat": "default"
     },
     {
@@ -258,14 +1459,252 @@ The middle tone is a rest: a pitch of 0 sounds nothing but still takes its
       "value": 0,
       "valueLabel": "0",
       "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.modifier->microbit-v2.pressed\`
+\`tile:tile.modifier->microbit-v2.long-click\`
+`,
+  "modifier-immediately": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Immediately
+
+Makes text, an image or a sound start at once, cutting off the one before it. Without it, one that starts while the display or the speaker is busy is dropped.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->soaring"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays soaring, a long sound."
     },
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->hello",
+        "tile.modifier->microbit-v2.immediately"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, plays hello at once, even while soaring is playing."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.modifier->microbit-v2.in-background\`
+\`tile:tile.actuator->microbit-v2.display-scroll\`
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.actuator->microbit-v2.play-sound\`
+`,
+  "modifier-in-background": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# In Background
+
+Lets the rule go on at once while the text, image or sound plays, instead of waiting for it to end.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->twinkle",
+        "tile.modifier->microbit-v2.in-background"
+      ],
+      "children": [
+        {
+          "version": 1,
+          "when": [],
+          "do": [
+            "tile.actuator->microbit-v2.draw-image",
+            "tile.literal->struct:<Image>->heart"
+          ],
+          "children": [],
+          "comment": "Draws a heart while the sound is still playing."
+        }
+      ],
+      "comment": "When button A is pressed, starts to play twinkle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+The display or the speaker is still busy until it ends. Another one started in that time is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+
+## See Also
+
+\`tile:tile.modifier->microbit-v2.immediately\`
+\`tile:tile.actuator->microbit-v2.play-sound\`
+\`concept:sequencing\`
+`,
+  "modifier-long-click": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Long Click
+
+Makes a button tile return true when the button comes up after a press of one second or longer.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.long-click"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "When button A is let go after a long press, clears the display."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+The rule fires when the button is let go, not while it is still down.
+
+## See Also
+
+\`tile:tile.modifier->microbit-v2.click\`
+\`tile:tile.modifier->microbit-v2.held\`
+\`tile:tile.sensor->microbit-v2.button-a\`
+`,
+  "modifier-pressed": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Pressed
+
+Makes a button tile return true on the frame the button goes down. A button tile without a modifier does the same.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.pressed"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A goes down, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.modifier->microbit-v2.released\`
+\`tile:tile.modifier->microbit-v2.held\`
+`,
+  "modifier-released": `\`\`\`brain noframe when
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Released
+
+Makes a button tile return true on the frame the button comes back up.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.released"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->slide"
+      ],
+      "children": [],
+      "comment": "When button A comes back up, plays slide."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.modifier->microbit-v2.pressed\`
+\`tile:tile.modifier->microbit-v2.click\`
+`,
+  "modifier-sawtooth": `\`\`\`brain noframe do
+{ "tile": "\${tileId}" }
+\`\`\`
+
+# Sawtooth
+
+Gives \`tile:tile.actuator->microbit-v2.play-tone\` a sawtooth wave, which sounds bright and buzzy.
+
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->440",
+        "tile.modifier->microbit-v2.sawtooth"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays a beep with a sawtooth wave."
+    }
+  ],
+  "catalog": [
     {
       "version": 2,
       "kind": "literal",
-      "tileId": "tile.literal->number:<number>->0.15",
+      "tileId": "tile.literal->number:<number>->440",
       "valueType": "number:<number>",
-      "value": 0.15,
-      "valueLabel": "0.15",
+      "value": 440,
+      "valueLabel": "440",
       "displayFormat": "default"
     }
   ]
@@ -274,464 +1713,8 @@ The middle tone is a rest: a pitch of 0 sounds nothing but still takes its
 
 ## See Also
 
-\`tile:tile.actuator->microbit-v2.play-sound\`
-\`tile:tile.parameter->microbit-v2.duration\`
-\`tile:tile.parameter->microbit-v2.volume\`
-
-\`\`\`assistant
-A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. The rule holds until the tone ends: until then a rule under it does not get its turn, and this rule cannot fire again. A tone asked for while a sound is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
-\`\`\`
-`,
-  "actuator-radio-send": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Radio send
-
-Broadcasts a value to every micro:bit on the same radio group.
-
----
-
-Sends a number, text, true/false, or a buffer over radio; with no argument it
-sends the value the WHEN side produced. A true/false is sent as the number 1
-or 0. The receiving micro:bit reads it with the matching radio receive tile and
-must be on the same group (see
-\`tile:tile.actuator->microbit-v2.set-radio-group\`).
-`,
-  "actuator-set-pixel": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Set pixel
-
-Sets one LED of the 5x5 display.
-
----
-
-Lights a single LED. \`tile:tile.parameter->microbit-v2.x\` picks the column and
-\`tile:tile.parameter->microbit-v2.y\` the row, each 0 to 4 counted from the top
-left (default 0); \`tile:tile.parameter->microbit-v2.brightness\` is 0 (off) to
-255 (full, the default). The write is instant and is not blocked by a running
-text scroll or image draw.
-`,
-  "actuator-set-radio-group": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Set radio group
-
-Chooses which radio group this micro:bit talks on.
-
----
-
-Sets the radio group to a number from 0 to 255; with no argument it sets the
-default group 0. Micro:bits only hear each other when their groups match, so
-set the same group on both ends, usually when the page is entered.
-`,
-  "lit-factory-image": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Create an image
-
-Draws a new 5x5 image of your own.
-
----
-
-Opens a 5x5 grid to draw on: pick a brightness, then tap a pixel to light it at
-that brightness, and tap it again to turn it off. Saving makes an image tile
-that works anywhere a built-in image such as
-\`tile:tile.literal->struct:<Image>->heart\` does -- give it to
-\`tile:tile.parameter->microbit-v2.image\` on
-\`tile:tile.actuator->microbit-v2.draw-image\`. Every drawing makes a tile of its
-own, so two drawings that came out the same stay two tiles. Naming the image
-gives it a word to read by, in the editor and in what the assistant sees.
-
-Editing an image changes it everywhere it is placed. The tile stays the same
-tile, so every rule holding it draws the new pixels, and undo puts the old ones
-back everywhere at once. To change one placement on its own, duplicate the image
-first: a duplicate is a separate image tile, drawn from the same pixels, that you
-can edit without touching the one you copied.
-
-\`\`\`assistant
-You can create an image: mint this factory through propose_edit, giving value and name together. The value is 25 hex digits, one per pixel of the 5x5 grid, rows left to right from the top row down -- 0 is dark, f is brightest, and a digit between is a dimmer pixel. The name is required; it is the word the image is listed under, and a mint without one is refused. The minted image joins the document group of read_catalog and works anywhere a built-in image does. Before minting, check read_catalog and read_project for an image that already fits -- built-in, drawn by the user, or minted earlier -- and reuse it by tile id. You cannot change an image's pixels after minting; to get a different picture, mint a new image under a new name. The person can edit any image in the grid editor; such an edit keeps the tile id and updates every placement at once.
-\`\`\`
-`,
-  "literal-image-arrow-east": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Arrow east
-
-The built-in right-pointing arrow image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-image-arrow-north": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Arrow north
-
-The built-in up-pointing arrow image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-image-arrow-south": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Arrow south
-
-The built-in down-pointing arrow image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-image-arrow-west": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Arrow west
-
-The built-in left-pointing arrow image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-image-happy": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Happy
-
-The built-in happy face image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`. This is also the image drawn when the draw image tile is given no image.
-`,
-  "literal-image-heart": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Heart
-
-The built-in heart image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-image-sad": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Sad
-
-The built-in sad face image.
-
----
-
-A ready-made 5x5 image for \`tile:tile.actuator->microbit-v2.draw-image\`.
-`,
-  "literal-sound-giggle": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Giggle
-
-A giggling sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-happy": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Happy
-
-A cheerful, upbeat sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-hello": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Hello
-
-A short greeting sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-mysterious": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Mysterious
-
-A long, eerie sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-sad": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Sad
-
-A drooping, unhappy sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-slide": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Slide
-
-A sliding-down sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-soaring": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Soaring
-
-A long rising flight of sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-spring": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Spring
-
-A boingy, bouncing sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-twinkle": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Twinkle
-
-A long sparkling chime.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "literal-sound-yawn": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Yawn
-
-A slow, sleepy sound.
-
----
-
-A ready-made sound for \`tile:tile.actuator->microbit-v2.play-sound\`.
-`,
-  "modifier-click": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Click
-
-Reacts to a short press and release.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule fires when the button is released after a press shorter than one second.
-A longer press is a \`tile:tile.modifier->microbit-v2.long-click\` instead.
-`,
-  "modifier-double-click": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Double click
-
-Reacts to two quick presses.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule fires when a second press starts within half a second of a click.
-`,
-  "modifier-face-down": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Face down
-
-Detects the micro:bit lying flat, display down.
-
----
-
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board lies flat with the display facing down.
-`,
-  "modifier-face-up": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Face up
-
-Detects the micro:bit lying flat, display up.
-
----
-
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board lies flat with the display facing up.
-`,
-  "modifier-freefall": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Freefall
-
-Detects the micro:bit falling.
-
----
-
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board is falling freely, such as when it is dropped or tossed.
-`,
-  "modifier-held": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Held
-
-True the whole time a button is down.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule keeps firing on every think while the button is held, not just on the
-press.
-`,
-  "modifier-immediately": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Immediately
-
-Takes over the display or speaker at once, cutting off whatever was showing or
-playing.
-
----
-
-Attach to \`tile:tile.actuator->microbit-v2.display-scroll\`,
-\`tile:tile.actuator->microbit-v2.draw-image\`, or
-\`tile:tile.actuator->microbit-v2.play-sound\`: whatever is showing or playing
-is stopped and this one starts now. Without it, a request made while the
-display or speaker is busy is dropped.
-`,
-  "modifier-in-background": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# In background
-
-Runs the show or sound just as usual, but the rule does not wait for it: the
-rule carries on at once and can fire again, while the display or speaker stays
-busy until this one finishes.
-
----
-
-Attach to \`tile:tile.actuator->microbit-v2.display-scroll\`,
-\`tile:tile.actuator->microbit-v2.draw-image\`, or
-\`tile:tile.actuator->microbit-v2.play-sound\`: the animation or sound runs as
-usual, but the rule continues at once instead of waiting for it to finish. The
-display or speaker stays busy until it completes, so a new request during that
-time is still dropped.
-`,
-  "modifier-long-click": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Long click
-
-Reacts to a long press and release.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule fires when the button is released after being held for one second or more.
-`,
-  "modifier-pressed": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Pressed
-
-Reacts the moment a button goes down.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule fires on the think the button is first pressed. This is also what a bare
-button tile detects.
-`,
-  "modifier-released": `\`\`\`brain noframe when
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Released
-
-Reacts the moment a button comes back up.
-
----
-
-Attach to a button tile such as \`tile:tile.sensor->microbit-v2.button-a\`: the
-rule fires on the think the button is let go.
-`,
-  "modifier-sawtooth": `\`\`\`brain noframe do
-{ "tile": "\${tileId}" }
-\`\`\`
-
-# Sawtooth
-
-Gives a beep a bright, brassy sawtooth wave.
-
----
-
-Attach to \`tile:tile.actuator->microbit-v2.play-tone\`: the tone is sounded as a
-sawtooth wave, which climbs and then drops straight back and gives a bright,
-buzzy edge -- softer than
-\`tile:tile.modifier->microbit-v2.square\` but far from smooth. Use at most one
-wave shape per beep; with none the beep is a triangle wave.
+\`tile:tile.actuator->microbit-v2.play-tone\`
+\`tile:tile.modifier->microbit-v2.square\`
 `,
   "modifier-shake": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -739,12 +1722,34 @@ wave shape per beep; with none the beep is a triangle wave.
 
 # Shake
 
-Detects the micro:bit being shaken.
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is shaken. A gesture tile without a modifier does the same.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.shake",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->giggle"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is shaken, plays giggle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Attach to \`tile:tile.sensor->microbit-v2.gesture\` to detect shaking. This is
-also what a bare gesture tile detects.
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.freefall\`
 `,
   "modifier-sine": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -752,14 +1757,43 @@ also what a bare gesture tile detects.
 
 # Sine
 
-Gives a beep a smooth, mellow sine wave.
+Gives \`tile:tile.actuator->microbit-v2.play-tone\` a sine wave, which sounds soft and smooth.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->440",
+        "tile.modifier->microbit-v2.sine"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays a beep with a sine wave."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->440",
+      "valueType": "number:<number>",
+      "value": 440,
+      "valueLabel": "440",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Attach to \`tile:tile.actuator->microbit-v2.play-tone\`: the tone is sounded as a
-sine wave, the plainest shape there is, so the beep comes out soft and round
-rather than buzzy. Use at most one wave shape per beep; with none the beep is a
-triangle wave.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-tone\`
+\`tile:tile.modifier->microbit-v2.triangle\`
 `,
   "modifier-square": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -767,70 +1801,179 @@ triangle wave.
 
 # Square
 
-Gives a beep a hard, buzzy square wave.
+Gives \`tile:tile.actuator->microbit-v2.play-tone\` a square wave, which sounds sharp and buzzy, like an old video game.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->440",
+        "tile.modifier->microbit-v2.square"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays a beep with a square wave."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->440",
+      "valueType": "number:<number>",
+      "value": 440,
+      "valueLabel": "440",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Attach to \`tile:tile.actuator->microbit-v2.play-tone\`: the tone is sounded as a
-square wave, which jumps straight between loud and quiet and gives the sharp,
-retro-game buzz. Use at most one wave shape per beep; with none the beep is a
-triangle wave.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-tone\`
+\`tile:tile.modifier->microbit-v2.sawtooth\`
 `,
   "modifier-tilt-down": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Tilt down
+# Tilt Down
 
-Detects the micro:bit tilted down.
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is upside down, with the logo at the bottom.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-down"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->sad"
+      ],
+      "children": [],
+      "comment": "While it is upside down, shows a sad face."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board is tilted down. It stays true for as long as the board is held in that
-position.
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.tilt-up\`
 `,
   "modifier-tilt-left": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Tilt left
+# Tilt Left
 
-Detects the micro:bit tilted left.
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is tilted far over to the left, more than halfway to standing on its left edge.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-left"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-west"
+      ],
+      "children": [],
+      "comment": "While it is tilted left, shows an arrow to the left."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board is tilted left. It stays true for as long as the board is held in that
-position.
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.tilt-right\`
 `,
   "modifier-tilt-right": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Tilt right
+# Tilt Right
 
-Detects the micro:bit tilted right.
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is tilted far over to the right, more than halfway to standing on its right edge.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-right"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-east"
+      ],
+      "children": [],
+      "comment": "While it is tilted right, shows an arrow to the right."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board is tilted right. It stays true for as long as the board is held in that
-position.
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.tilt-left\`
 `,
   "modifier-tilt-up": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Tilt up
+# Tilt Up
 
-Detects the micro:bit tilted up.
+Makes \`tile:tile.sensor->microbit-v2.gesture\` return true while the micro:bit is standing up, with the logo at the top.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-up"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-north"
+      ],
+      "children": [],
+      "comment": "While it is standing up, shows an arrow up."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Attach to \`tile:tile.sensor->microbit-v2.gesture\`: the rule fires while the
-board is tilted up. It stays true for as long as the board is held in that
-position.
+## See Also
+
+\`tile:tile.sensor->microbit-v2.gesture\`
+\`tile:tile.modifier->microbit-v2.tilt-down\`
 `,
   "modifier-triangle": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -838,31 +1981,51 @@ position.
 
 # Triangle
 
-Gives a beep a soft, hollow triangle wave.
+Gives \`tile:tile.actuator->microbit-v2.play-tone\` a triangle wave, which sounds soft and a little hollow. A beep without a wave shape uses this one.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->440",
+        "tile.modifier->microbit-v2.triangle"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays a beep with a triangle wave."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->440",
+      "valueType": "number:<number>",
+      "value": 440,
+      "valueLabel": "440",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Attach to \`tile:tile.actuator->microbit-v2.play-tone\`: the tone is sounded as a
-triangle wave, which rises and falls in straight lines and sits between
-\`tile:tile.modifier->microbit-v2.sine\` and
-\`tile:tile.modifier->microbit-v2.square\` -- soft, with a hollow, flute-like
-edge. This is what a beep uses when no wave shape is attached, so add it only
-to say so plainly. Use at most one wave shape per beep.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-tone\`
+\`tile:tile.modifier->microbit-v2.sine\`
 `,
   "output-buffer-value": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
 \`\`\`
 
-# The received bytes
+# Received Value: Bytes
 
-The raw bytes that just arrived over radio, for the rule that received it to use.
-
----
-
-Place \`tile:tile.out->buffer:<buffer>.value\` in the rule whose WHEN is
-\`tile:tile.sensor->microbit-v2.radio-receive-buffer\`, or in any rule below it:
-it reads the buffer that packet carried. It only has a value on the thinks a
-buffer packet arrived.
+Returns the raw bytes that \`tile:tile.sensor->microbit-v2.radio-receive-buffer\` received. Use it in the rule with that tile, or in a child rule. Give it to a tile that reads that format of bytes.
 
 ## See Also
 
@@ -873,40 +2036,66 @@ buffer packet arrived.
 { "tile": "\${tileId}" }
 \`\`\`
 
-# The signal strength
+# Signal Strength
 
-How strong the radio signal was for the message that just arrived, as a number
-at or below zero: nearer zero is a stronger signal.
+Returns how strong the signal of the radio message was, as a number below 0. The closer to 0, the stronger the signal. Use it in the rule with the receive tile, or in a child rule.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-string"
+      ],
+      "do": [],
+      "children": [
+        {
+          "version": 1,
+          "when": [
+            "tile.out->number:<number>.rssi",
+            "tile.op->gt",
+            "tile.literal->number:<number>->-60"
+          ],
+          "do": [
+            "tile.actuator->microbit-v2.draw-image",
+            "tile.literal->struct:<Image>->heart"
+          ],
+          "children": [],
+          "comment": "When it was strong, so the sender is probably close, draws a heart."
+        }
+      ],
+      "comment": "When text arrives, checks how strong the signal was."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->-60",
+      "valueType": "number:<number>",
+      "value": -60,
+      "valueLabel": "-60",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Place \`tile:tile.out->number:<number>.rssi\` in a rule whose WHEN is any of the
-radio receive tiles, or in any rule below it. On a real micro:bit the number
-drops further below zero as the sender gets further away, so comparing it
-against a number tells a close sender from a distant one. The simulator has no
-real signal and reports the same strength for every message.
+In the simulator, every message has the same strength.
 
 ## See Also
 
 \`tile:tile.sensor->microbit-v2.radio-receive-number\`
-\`tile:tile.out->number:<number>.value\`
+\`tile:tile.sensor->microbit-v2.radio-receive-string\`
 `,
   "output-number-value": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
 \`\`\`
 
-# The received number
+# Received Value: Number
 
-The number that just arrived over radio, for the rule that received it to use.
-
----
-
-Place \`tile:tile.out->number:<number>.value\` in the rule whose WHEN is
-\`tile:tile.sensor->microbit-v2.radio-receive-number\`, or in any rule below it:
-it reads the number that packet carried. It only has a value on the thinks a
-number packet arrived.
-
-## Example
+Returns the number that \`tile:tile.sensor->microbit-v2.radio-receive-number\` received. Use it in the rule with that tile, or in a child rule.
 
 \`\`\`brain
 {
@@ -918,10 +2107,10 @@ number packet arrived.
       ],
       "do": [
         "tile.actuator->microbit-v2.display-scroll",
-        "\${tileId}"
+        "tile.out->number:<number>.value"
       ],
       "children": [],
-      "comment": "Scroll whatever number the other micro:bit sent."
+      "comment": "When a number arrives, shows it."
     }
   ],
   "catalog": []
@@ -932,26 +2121,41 @@ number packet arrived.
 
 \`tile:tile.sensor->microbit-v2.radio-receive-number\`
 \`tile:tile.out->number:<number>.rssi\`
+\`tile:tile.actuator->microbit-v2.radio-send\`
 `,
   "output-string-value": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
 \`\`\`
 
-# The received text
+# Received Value: Text
 
-The text that just arrived over radio, for the rule that received it to use.
+Returns the text that \`tile:tile.sensor->microbit-v2.radio-receive-string\` received. Use it in the rule with that tile, or in a child rule.
 
----
-
-Place \`tile:tile.out->string:<string>.value\` in the rule whose WHEN is
-\`tile:tile.sensor->microbit-v2.radio-receive-string\`, or in any rule below it:
-it reads the text that packet carried. It only has a value on the thinks a text
-packet arrived.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-string"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.out->string:<string>.value"
+      ],
+      "children": [],
+      "comment": "When text arrives, shows it."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
 ## See Also
 
 \`tile:tile.sensor->microbit-v2.radio-receive-string\`
 \`tile:tile.out->number:<number>.rssi\`
+\`tile:tile.actuator->microbit-v2.radio-send\`
 `,
   "parameter-brightness": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -959,13 +2163,55 @@ packet arrived.
 
 # Brightness
 
-How brightly an LED lights.
+Sets how bright \`tile:tile.actuator->microbit-v2.display-set-pixel\` makes the LED, from 0, which is off, to 255. Optional, defaults to 255.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.brightness",
+        "tile.literal->number:<number>->40"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, lights the LED in the middle dimly."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->2",
+      "valueType": "number:<number>",
+      "value": 2,
+      "valueLabel": "2",
+      "displayFormat": "default"
+    },
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->40",
+      "valueType": "number:<number>",
+      "value": 40,
+      "valueLabel": "40",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.display-set-pixel\` its brightness, a
-number from 0 (off) to 255 (full). When left off, the pixel is set to full
-brightness; use 0 to turn a pixel off.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.display-set-pixel\`
 `,
   "parameter-duration": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -973,13 +2219,47 @@ brightness; use 0 to turn a pixel off.
 
 # Duration
 
-How long an image is held, in seconds.
+Sets how long \`tile:tile.actuator->microbit-v2.draw-image\` holds each image, or how long \`tile:tile.actuator->microbit-v2.play-tone\` lasts, in seconds. Optional, defaults to 1 for an image and 0.5 for a beep.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->happy",
+        "tile.literal->struct:<Image>->heart",
+        "tile.parameter->microbit-v2.duration",
+        "tile.literal->number:<number>->0.5[time_seconds]"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, shows a happy face and then a heart, half a second each."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0.5[time_seconds]",
+      "valueType": "number:<number>",
+      "value": 0.5,
+      "valueLabel": "0.5",
+      "displayFormat": "time_seconds"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.draw-image\` its hold time per image, in
-seconds. When left off, each image is held for 1 second; a duration of 0
-paints the image and lets the rule continue at once.
+With a duration of 0, an image is drawn and the rule goes on at once.
+
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.actuator->microbit-v2.play-tone\`
 `,
   "parameter-image": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -987,13 +2267,32 @@ paints the image and lets the rule continue at once.
 
 # Image
 
-An image to show on the display.
+The image that \`tile:tile.actuator->microbit-v2.draw-image\` shows. Place it right after that tile, and add more to play them in order. Optional, defaults to \`tile:tile.literal->struct:<Image>->happy\`.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.draw-image\` an image to draw: a built-in
-image such as \`tile:tile.literal->struct:<Image>->heart\` or an image variable.
-Add more than one to play them in a sequence, each held for the duration.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.draw-image\`
+\`tile:tile.lit.factory->image\`
 `,
   "parameter-sound": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -1001,13 +2300,31 @@ Add more than one to play them in a sequence, each held for the duration.
 
 # Sound
 
-A sound to play on the speaker.
+The sound that \`tile:tile.actuator->microbit-v2.play-sound\` plays. Place it right after that tile. Optional, defaults to \`tile:tile.literal->struct:<SoundEmoji>->hello\`.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->happy"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays happy."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.play-sound\` a sound to play: a built-in
-sound such as \`tile:tile.literal->struct:<SoundEmoji>->happy\` or a sound
-variable.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-sound\`
 `,
   "parameter-text": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -1015,13 +2332,41 @@ variable.
 
 # Text
 
-The text to show on the display.
+The text that \`tile:tile.actuator->microbit-v2.display-scroll\` shows. Place it right after that tile. Optional, defaults to the number or text the **WHEN** side returns, or to "hello" when there is none.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.literal->string:<string>->hi"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, shows hi."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->string:<string>->hi",
+      "valueType": "string:<string>",
+      "value": "hi",
+      "valueLabel": "hi",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.display-scroll\` the text to scroll.
-When left off, the actuator shows the value the WHEN side produced, or
-"hello".
+## See Also
+
+\`tile:tile.actuator->microbit-v2.display-scroll\`
 `,
   "parameter-volume": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -1029,15 +2374,52 @@ When left off, the actuator shows the value the WHEN side produced, or
 
 # Volume
 
-How loud a tone is, from 0 to 1.
+Sets how loud \`tile:tile.actuator->microbit-v2.play-tone\` is, from 0, which is silent, to 1. Optional, defaults to 1.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-tone",
+        "tile.literal->number:<number>->440",
+        "tile.parameter->microbit-v2.volume",
+        "tile.literal->number:<number>->0.2"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, plays a quiet beep."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->440",
+      "valueType": "number:<number>",
+      "value": 440,
+      "valueLabel": "440",
+      "displayFormat": "default"
+    },
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0.2",
+      "valueType": "number:<number>",
+      "value": 0.2,
+      "valueLabel": "0.2",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.play-tone\` its loudness as a fraction of
-full: 1 is as loud as the tone gets, 0.5 is half, and 0 is silent. When left
-off, the tone plays at 1. A silent tone still holds the speaker for its whole
-\`tile:tile.parameter->microbit-v2.duration\`. The device's own volume setting
-still applies on top of this.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.play-tone\`
 `,
   "parameter-x": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -1045,12 +2427,43 @@ still applies on top of this.
 
 # X
 
-The column of a display pixel.
+Sets the column of the LED that \`tile:tile.actuator->microbit-v2.display-set-pixel\` changes, from 0 at the left to 4 at the right. Optional, defaults to 0.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->4"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, lights the LED in the top right corner."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->4",
+      "valueType": "number:<number>",
+      "value": 4,
+      "valueLabel": "4",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.display-set-pixel\` its column, a number
-from 0 (left) to 4 (right). When left off, the column is 0.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.display-set-pixel\`
+\`tile:tile.parameter->microbit-v2.y\`
 `,
   "parameter-y": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -1058,12 +2471,43 @@ from 0 (left) to 4 (right). When left off, the column is 0.
 
 # Y
 
-The row of a display pixel.
+Sets the row of the LED that \`tile:tile.actuator->microbit-v2.display-set-pixel\` changes, from 0 at the top to 4 at the bottom. Optional, defaults to 0.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->4"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, lights the LED in the bottom left corner."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->4",
+      "valueType": "number:<number>",
+      "value": 4,
+      "valueLabel": "4",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Gives \`tile:tile.actuator->microbit-v2.display-set-pixel\` its row, a number
-from 0 (top) to 4 (bottom). When left off, the row is 0.
+## See Also
+
+\`tile:tile.actuator->microbit-v2.display-set-pixel\`
+\`tile:tile.parameter->microbit-v2.x\`
 `,
   "sensor-button-a": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1071,18 +2515,105 @@ from 0 (top) to 4 (bottom). When left off, the row is 0.
 
 # Button A
 
-True when something happens on button A.
+Returns true when button A is pressed. A modifier chooses another event, such as a double click or holding the button down.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Place on the **WHEN** side to react to button A. The optional modifier picks the
-event: \`tile:tile.modifier->microbit-v2.pressed\` (the default) fires on the think
-the button goes down, \`tile:tile.modifier->microbit-v2.released\` when it comes
-back up, \`tile:tile.modifier->microbit-v2.click\` after a short press,
-\`tile:tile.modifier->microbit-v2.double-click\` on two quick presses,
-\`tile:tile.modifier->microbit-v2.long-click\` after a press held for a second or
-more, and \`tile:tile.modifier->microbit-v2.held\` is true the whole time the
-button is down.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.held"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2"
+      ],
+      "children": [],
+      "comment": "While button A is down, lights the LED in the middle."
+    },
+    {
+      "version": 1,
+      "trigger": "otherwise",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.brightness",
+        "tile.literal->number:<number>->0"
+      ],
+      "children": [],
+      "comment": "Otherwise, turns it off."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->2",
+      "valueType": "number:<number>",
+      "value": 2,
+      "valueLabel": "2",
+      "displayFormat": "default"
+    },
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0",
+      "valueType": "number:<number>",
+      "value": 0,
+      "valueLabel": "0",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Modifiers
+
+Add one at most. Without any, the tile works as with \`tile:tile.modifier->microbit-v2.pressed\`.
+
+| Modifier | True |
+| --- | --- |
+| \`tile:tile.modifier->microbit-v2.pressed\` | On the frame the button goes down |
+| \`tile:tile.modifier->microbit-v2.released\` | On the frame it comes back up |
+| \`tile:tile.modifier->microbit-v2.click\` | When it comes up after less than a second |
+| \`tile:tile.modifier->microbit-v2.long-click\` | When it comes up after a second or more |
+| \`tile:tile.modifier->microbit-v2.double-click\` | On the second of two quick presses |
+| \`tile:tile.modifier->microbit-v2.held\` | On every frame while it is down |
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-b\`
+\`tile:tile.sensor->microbit-v2.button-ab\`
+\`tile:tile.sensor->microbit-v2.button-logo\`
 `,
   "sensor-button-ab": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1090,18 +2621,37 @@ button is down.
 
 # Button A+B
 
-True when buttons A and B are used together.
+Returns true when buttons A and B are down together. A modifier chooses another event, such as holding them down.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-ab"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "When both buttons are down, clears the display."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Works like \`tile:tile.sensor->microbit-v2.button-a\`, but the press only counts
-while **both** buttons are down at the same time. It takes the same optional
-event modifiers: \`tile:tile.modifier->microbit-v2.pressed\` (the default),
-\`tile:tile.modifier->microbit-v2.released\`,
-\`tile:tile.modifier->microbit-v2.click\`,
-\`tile:tile.modifier->microbit-v2.double-click\`,
-\`tile:tile.modifier->microbit-v2.long-click\`, and
-\`tile:tile.modifier->microbit-v2.held\`.
+## Good to Know
+
+- It takes the same modifiers as \`tile:tile.sensor->microbit-v2.button-a\`, and works as with \`tile:tile.modifier->microbit-v2.pressed\` without one.
+- Rules with \`tile:tile.sensor->microbit-v2.button-a\` or \`tile:tile.sensor->microbit-v2.button-b\` fire too, because each button is also pressed.
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.sensor->microbit-v2.button-b\`
+\`tile:tile.sensor->microbit-v2.button-logo\`
 `,
   "sensor-button-b": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1109,18 +2659,105 @@ event modifiers: \`tile:tile.modifier->microbit-v2.pressed\` (the default),
 
 # Button B
 
-True when something happens on button B.
+Returns true when button B is pressed. A modifier chooses another event, such as a double click or holding the button down.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Place on the **WHEN** side to react to button B. The optional modifier picks the
-event: \`tile:tile.modifier->microbit-v2.pressed\` (the default) fires on the think
-the button goes down, \`tile:tile.modifier->microbit-v2.released\` when it comes
-back up, \`tile:tile.modifier->microbit-v2.click\` after a short press,
-\`tile:tile.modifier->microbit-v2.double-click\` on two quick presses,
-\`tile:tile.modifier->microbit-v2.long-click\` after a press held for a second or
-more, and \`tile:tile.modifier->microbit-v2.held\` is true the whole time the
-button is down.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b",
+        "tile.modifier->microbit-v2.held"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2"
+      ],
+      "children": [],
+      "comment": "While button B is down, lights the LED in the middle."
+    },
+    {
+      "version": 1,
+      "trigger": "otherwise",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.x",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->2",
+        "tile.parameter->microbit-v2.brightness",
+        "tile.literal->number:<number>->0"
+      ],
+      "children": [],
+      "comment": "Otherwise, turns it off."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->2",
+      "valueType": "number:<number>",
+      "value": 2,
+      "valueLabel": "2",
+      "displayFormat": "default"
+    },
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->0",
+      "valueType": "number:<number>",
+      "value": 0,
+      "valueLabel": "0",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Modifiers
+
+Add one at most. Without any, the tile works as with \`tile:tile.modifier->microbit-v2.pressed\`.
+
+| Modifier | True |
+| --- | --- |
+| \`tile:tile.modifier->microbit-v2.pressed\` | On the frame the button goes down |
+| \`tile:tile.modifier->microbit-v2.released\` | On the frame it comes back up |
+| \`tile:tile.modifier->microbit-v2.click\` | When it comes up after less than a second |
+| \`tile:tile.modifier->microbit-v2.long-click\` | When it comes up after a second or more |
+| \`tile:tile.modifier->microbit-v2.double-click\` | On the second of two quick presses |
+| \`tile:tile.modifier->microbit-v2.held\` | On every frame while it is down |
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.sensor->microbit-v2.button-ab\`
+\`tile:tile.sensor->microbit-v2.button-logo\`
 `,
   "sensor-gesture": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1128,37 +2765,150 @@ button is down.
 
 # Gesture
 
-True while the micro:bit is in the selected motion or orientation.
+Returns true while the micro:bit is moved or held in a certain way. Without a modifier, it looks for a shake.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.shake",
+        "tile.shaper->once"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->giggle"
+      ],
+      "children": [],
+      "comment": "When the micro:bit is shaken, plays giggle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Reads the accelerometer and is true while the current gesture matches the
-selected modifier word; with no word it detects
-\`tile:tile.modifier->microbit-v2.shake\`. The words are
-\`tile:tile.modifier->microbit-v2.shake\`,
-\`tile:tile.modifier->microbit-v2.tilt-up\`,
-\`tile:tile.modifier->microbit-v2.tilt-down\`,
-\`tile:tile.modifier->microbit-v2.tilt-left\`,
-\`tile:tile.modifier->microbit-v2.tilt-right\`,
-\`tile:tile.modifier->microbit-v2.face-up\`,
-\`tile:tile.modifier->microbit-v2.face-down\`, and
-\`tile:tile.modifier->microbit-v2.freefall\`.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-left"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-west"
+      ],
+      "children": [],
+      "comment": "While it is tilted left, shows an arrow to the left."
+    },
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.gesture",
+        "tile.modifier->microbit-v2.tilt-right"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->arrow-east"
+      ],
+      "children": [],
+      "comment": "While it is tilted right, shows an arrow to the right."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
+
+## Modifiers
+
+Add one at most. Without any, the tile works as with \`tile:tile.modifier->microbit-v2.shake\`.
+
+| Modifier | True while the micro:bit is |
+| --- | --- |
+| \`tile:tile.modifier->microbit-v2.shake\` | Shaken |
+| \`tile:tile.modifier->microbit-v2.tilt-left\` \`tile:tile.modifier->microbit-v2.tilt-right\` | Tilted far over to that side |
+| \`tile:tile.modifier->microbit-v2.tilt-up\` | Standing up, with the logo at the top |
+| \`tile:tile.modifier->microbit-v2.tilt-down\` | Upside down, with the logo at the bottom |
+| \`tile:tile.modifier->microbit-v2.face-up\` \`tile:tile.modifier->microbit-v2.face-down\` | Lying flat, with the display up or down |
+| \`tile:tile.modifier->microbit-v2.freefall\` | Falling |
+
+## Good to Know
+
+- A small tilt does not count. The board has to be more than halfway to standing on its edge.
+- The rule fires on every frame while the gesture lasts. Add \`tile:tile.shaper->once\` to fire one time.
+- In the simulator, open the **...** menu of the micro:bit and choose a **Gesture**.
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.sensor->microbit-v2.light-level\`
+\`tile:tile.shaper->once\`
 `,
   "sensor-light-level": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Light level
+# Light Level
 
-The ambient light shining on the display, from 0 (dark) to 255 (bright).
+Returns how bright the light on the display is, as a number from 0 for dark to 255 for bright.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.light-level",
+        "tile.op->lt",
+        "tile.literal->number:<number>->50"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "While it is dark, shows a heart."
+    },
+    {
+      "version": 1,
+      "trigger": "otherwise",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "Otherwise, clears the display."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->50",
+      "valueType": "number:<number>",
+      "value": 50,
+      "valueLabel": "50",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
 
-Reads the light falling on the LED matrix each think and reports it as a number
-from 0 to 255. On the **WHEN** side it is true whenever the reading is above 0,
-so any light makes it fire. The reading is the tile's result, so you can compare
-the brightness against a threshold, for example to react only when the room goes
-dark. You can use the tile as a number on the **DO** side too.
+## Good to Know
+
+- Compare it with a number, as in the example. On its own it counts as true in any light at all.
+- Near the number you compare with, the reading can flicker from one side to the other. \`tile:tile.shaper->threshold\` prevents that.
+- In the simulator, set the level in the **...** menu of the micro:bit.
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.temperature\`
+\`tile:tile.shaper->threshold\`
+\`concept:operators\`
 `,
   "sensor-logo": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1166,68 +2916,153 @@ dark. You can use the tile as a number on the **DO** side too.
 
 # Logo
 
-True when the touch logo is touched.
+Returns true when the gold logo on the front of the micro:bit is touched. It works like a third button, and a modifier chooses another event, such as a long touch.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-logo"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->giggle"
+      ],
+      "children": [],
+      "comment": "When the logo is touched, plays giggle."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-The gold logo on the front of the micro:bit is touch sensitive and behaves like
-a third button. It takes the same optional event modifiers as
-\`tile:tile.sensor->microbit-v2.button-a\`:
-\`tile:tile.modifier->microbit-v2.pressed\` (the default),
-\`tile:tile.modifier->microbit-v2.released\`,
-\`tile:tile.modifier->microbit-v2.click\`,
-\`tile:tile.modifier->microbit-v2.double-click\`,
-\`tile:tile.modifier->microbit-v2.long-click\`, and
-\`tile:tile.modifier->microbit-v2.held\`.
+## Good to Know
+
+- It takes the same modifiers as \`tile:tile.sensor->microbit-v2.button-a\`, and works as with \`tile:tile.modifier->microbit-v2.pressed\` without one.
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.button-a\`
+\`tile:tile.sensor->microbit-v2.button-b\`
 `,
   "sensor-radio-receive-buffer": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Radio receive buffer
+# Radio Receive Buffer
 
-Fires when a buffer of raw bytes arrives over radio.
+Returns raw bytes that arrive over radio, for tiles that read a format of their own, such as those of a gamepad library. The rule fires once for each message, and \`tile:tile.out->buffer:<buffer>.value\` holds the bytes.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-buffer"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When bytes arrive, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Delivers the next unread buffer packet, one per think, oldest first; the
-received bytes are the tile's result, and the packet also fills the
-\`received value\` and \`signal strength\` output tiles for the DO side. Buffers
-carry custom packet formats, such as the gamepad state packet a library
-decodes. Both micro:bits must be on the same radio group (see
-\`tile:tile.actuator->microbit-v2.set-radio-group\`).
+## Good to Know
+
+- Both micro:bits need the same radio group. See \`tile:tile.actuator->microbit-v2.set-radio-group\`.
+- Each rule receives one message on a frame. When several arrive together, the rest follow on the next frames.
+
+## See Also
+
+\`tile:tile.out->buffer:<buffer>.value\`
+\`tile:tile.out->number:<number>.rssi\`
+\`tile:tile.actuator->microbit-v2.radio-send\`
 `,
   "sensor-radio-receive-number": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Radio receive number
+# Radio Receive Number
 
-Fires when a number arrives over radio.
+Returns a number that arrives over radio. The rule fires once for each one, and \`tile:tile.out->number:<number>.value\` holds it.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-number"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.out->number:<number>.value"
+      ],
+      "children": [],
+      "comment": "When a number arrives, shows it."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Delivers the next unread number packet, one per think, oldest first; the
-received number is the tile's result, and the packet also fills the
-\`received value\` and \`signal strength\` output tiles for the DO side. A received
-0 still fires the rule. Both micro:bits must be on the same radio group (see
-\`tile:tile.actuator->microbit-v2.set-radio-group\`).
+## Good to Know
+
+- Both micro:bits need the same radio group. See \`tile:tile.actuator->microbit-v2.set-radio-group\`.
+- Each rule receives one message on a frame. When several arrive together, the rest follow on the next frames.
+
+## See Also
+
+\`tile:tile.out->number:<number>.value\`
+\`tile:tile.out->number:<number>.rssi\`
+\`tile:tile.actuator->microbit-v2.radio-send\`
 `,
   "sensor-radio-receive-string": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
 \`\`\`
 
-# Radio receive string
+# Radio Receive String
 
-Fires when text arrives over radio.
+Returns text that arrives over radio. The rule fires once for each message, and \`tile:tile.out->string:<string>.value\` holds the text.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-string"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.out->string:<string>.value"
+      ],
+      "children": [],
+      "comment": "When text arrives, shows it."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Delivers the next unread text packet, one per think, oldest first; the received
-text is the tile's result, and the packet also fills the \`received value\` and
-\`signal strength\` output tiles for the DO side. Empty text still fires the
-rule. Both micro:bits must be on the same radio group (see
-\`tile:tile.actuator->microbit-v2.set-radio-group\`).
+## Good to Know
+
+- Both micro:bits need the same radio group. See \`tile:tile.actuator->microbit-v2.set-radio-group\`.
+- Each rule receives one message on a frame. When several arrive together, the rest follow on the next frames.
+
+## See Also
+
+\`tile:tile.out->string:<string>.value\`
+\`tile:tile.out->number:<number>.rssi\`
+\`tile:tile.actuator->microbit-v2.radio-send\`
 `,
   "sensor-temperature": `\`\`\`brain noframe when
 { "tile": "\${tileId}" }
@@ -1235,16 +3070,69 @@ rule. Both micro:bits must be on the same radio group (see
 
 # Temperature
 
-The temperature of the micro:bit, in degrees Celsius. It can be negative when
-the board is cold.
+Returns the temperature in degrees Celsius, as a whole number. It can be below 0.
 
----
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.sensor->microbit-v2.temperature"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, shows the temperature."
+    }
+  ],
+  "catalog": []
+}
+\`\`\`
 
-Reads the micro:bit's own temperature each think and reports it as a whole
-number of degrees Celsius. On the **WHEN** side it is true whenever the reading
-is not 0, so it fires at any normal room temperature. The reading is the tile's
-result, so you can compare it against a threshold, for example to react only
-when the board gets warm. You can use the tile as a number on the **DO** side
-too.
+\`\`\`brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.temperature",
+        "tile.op->gt",
+        "tile.literal->number:<number>->30"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->sad"
+      ],
+      "children": [],
+      "comment": "While it is warmer than 30 degrees, shows a sad face."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->30",
+      "valueType": "number:<number>",
+      "value": 30,
+      "valueLabel": "30",
+      "displayFormat": "default"
+    }
+  ]
+}
+\`\`\`
+
+## Good to Know
+
+- The sensor is inside the micro:bit's processor, so it can read a few degrees warmer than the room.
+- On the **WHEN** side, compare it with a number. On its own it counts as true at every temperature except 0.
+- In the simulator, set the temperature in the **...** menu of the micro:bit.
+
+## See Also
+
+\`tile:tile.sensor->microbit-v2.light-level\`
+\`concept:operators\`
 `,
 };

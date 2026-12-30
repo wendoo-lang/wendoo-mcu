@@ -2,12 +2,30 @@
 { "tile": "${tileId}" }
 ```
 
-# Clear display
+# Clear Display
 
-Turns off every LED of the 5x5 display.
+Turns off every LED of the display. Text or an image that is still showing stops.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, clears the display."
+    }
+  ],
+  "catalog": []
+}
+```
 
-Turns off all 25 LEDs at once, leaving the display blank. It takes no settings.
-The clear is instant and takes over the display right away, ending a running
-text scroll or image draw.
+## See Also
+
+`tile:tile.actuator->microbit-v2.display-scroll`
+`tile:tile.actuator->microbit-v2.draw-image`

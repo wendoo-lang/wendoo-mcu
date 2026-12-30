@@ -2,16 +2,9 @@
 { "tile": "${tileId}" }
 ```
 
-# The received bytes
+# Received Value: Bytes
 
-The raw bytes that just arrived over radio, for the rule that received it to use.
-
----
-
-Place `tile:tile.out->buffer:<buffer>.value` in the rule whose WHEN is
-`tile:tile.sensor->microbit-v2.radio-receive-buffer`, or in any rule below it:
-it reads the buffer that packet carried. It only has a value on the thinks a
-buffer packet arrived.
+Returns the raw bytes that `tile:tile.sensor->microbit-v2.radio-receive-buffer` received. Use it in the rule with that tile, or in a child rule. Give it to a tile that reads that format of bytes.
 
 ## See Also
 

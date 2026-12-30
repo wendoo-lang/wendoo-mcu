@@ -1,7 +1,12 @@
 import { DocsPage as SharedDocsPage } from "@wendoo/docs";
 import { Toaster } from "@wendoo/ui";
 import { useMemo, useSyncExternalStore } from "react";
-import { createMicrobitTileVisualResolver, microbitDataTypeIcons, microbitDataTypeNames } from "./brain/editor-config";
+import {
+  createMicrobitTileVisualResolver,
+  microbitDataTypeIcons,
+  microbitDataTypeNames,
+  microbitLiteralTypes,
+} from "./brain/editor-config";
 import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import { createDocsTileCatalog, createMicrobitDocsRegistry } from "./docs/docs-registry";
 
@@ -35,6 +40,7 @@ export function DocsPage() {
       libraries={docsLibraries}
       dataTypeNames={microbitDataTypeNames}
       dataTypeIcons={microbitDataTypeIcons}
+      customLiteralTypes={microbitLiteralTypes}
       resolveTileVisual={resolveTileVisual}
       backLabel="Simulator"
       backHref="/"

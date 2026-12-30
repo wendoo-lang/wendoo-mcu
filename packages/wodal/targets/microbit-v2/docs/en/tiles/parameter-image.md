@@ -4,10 +4,29 @@
 
 # Image
 
-An image to show on the display.
+The image that `tile:tile.actuator->microbit-v2.draw-image` shows. Place it right after that tile, and add more to play them in order. Optional, defaults to `tile:tile.literal->struct:<Image>->happy`.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+```
 
-Gives `tile:tile.actuator->microbit-v2.draw-image` an image to draw: a built-in
-image such as `tile:tile.literal->struct:<Image>->heart` or an image variable.
-Add more than one to play them in a sequence, each held for the duration.
+## See Also
+
+`tile:tile.actuator->microbit-v2.draw-image`
+`tile:tile.lit.factory->image`

@@ -14,6 +14,7 @@ import {
   tileDocContent,
   tileKindCategories,
   undocumentedTileIds,
+  unlistedTileKinds,
 } from "./manifest";
 
 /** Docs category label for each tile-bearing user-action kind. */
@@ -40,7 +41,8 @@ function buildUserTileDocEntries(metadata: readonly UserTileMetadata[]): DocsTil
 /**
  * Derives docs entries for the visible host catalog tiles. Skips hidden and
  * deprecated tiles, tiles for which `isDocumented` reports an existing entry,
- * curated exclusions, and tiles of kinds without a docs category.
+ * curated exclusions, and tiles of kinds with neither a docs category nor a
+ * place among the unlisted ones.
  */
 function buildHostTileDocEntries(catalog: ITileCatalog, isDocumented: (tileId: string) => boolean): DocsTileEntry[] {
   const entries: DocsTileEntry[] = [];
@@ -54,7 +56,7 @@ function buildHostTileDocEntries(catalog: ITileCatalog, isDocumented: (tileId: s
       continue;
     }
     const category = tileCategoryOverrides[tileDef.tileId] ?? tileKindCategories[tileDef.kind];
-    if (!category) {
+    if (!category && !unlistedTileKinds.has(tileDef.kind)) {
       continue;
     }
     entries.push({

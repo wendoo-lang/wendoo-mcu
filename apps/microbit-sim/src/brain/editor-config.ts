@@ -2,7 +2,7 @@ import { assertUnreachable } from "@wendoo/core";
 import { CoreTypeIds, type WendooEnvironment } from "@wendoo/core/app";
 import type { BrainTileKind, IBrainTileDef } from "@wendoo/core/brain";
 import type { BrainTileLiteralDef } from "@wendoo/core/brain/tiles";
-import type { BrainEditorConfig, TileColorDef, TileVisual } from "@wendoo/ui";
+import type { BrainEditorConfig, CustomLiteralType, TileColorDef, TileVisual } from "@wendoo/ui";
 import { adjustColor, saturateColor } from "@wendoo/ui";
 import { WODAL_SHARED_TYPE_IDS } from "@wendoo/wodal";
 import { imageLiteralType } from "./image-literal-type";
@@ -108,6 +108,9 @@ export const microbitDataTypeNames: ReadonlyMap<string, string> = new Map([
   [WODAL_SHARED_TYPE_IDS.Image, "image"],
 ]);
 
+/** The literal types this app defines, shared by the brain editor and the docs surfaces. */
+export const microbitLiteralTypes: readonly CustomLiteralType[] = [imageLiteralType];
+
 /** What the microbit-v2 brain editor config is built from. */
 export interface BuildMicrobitBrainEditorConfigOptions {
   /** The environment whose catalogs, brain services, and localizer the editor reads. */
@@ -141,7 +144,7 @@ export function buildMicrobitBrainEditorConfig(options: BuildMicrobitBrainEditor
     projectNamespace,
     dataTypeIcons: microbitDataTypeIcons,
     dataTypeNames: microbitDataTypeNames,
-    customLiteralTypes: [imageLiteralType],
+    customLiteralTypes: microbitLiteralTypes,
     brainServices: env.brainServices,
     localizer: env.appServices.localizer,
     tileCatalogs: env.tileCatalogs(),

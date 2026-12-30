@@ -2,14 +2,37 @@
 { "tile": "${tileId}" }
 ```
 
-# Radio receive number
+# Radio Receive Number
 
-Fires when a number arrives over radio.
+Returns a number that arrives over radio. The rule fires once for each one, and `tile:tile.out->number:<number>.value` holds it.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.radio-receive-number"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-scroll",
+        "tile.out->number:<number>.value"
+      ],
+      "children": [],
+      "comment": "When a number arrives, shows it."
+    }
+  ],
+  "catalog": []
+}
+```
 
-Delivers the next unread number packet, one per think, oldest first; the
-received number is the tile's result, and the packet also fills the
-`received value` and `signal strength` output tiles for the DO side. A received
-0 still fires the rule. Both micro:bits must be on the same radio group (see
-`tile:tile.actuator->microbit-v2.set-radio-group`).
+## Good to Know
+
+- Both micro:bits need the same radio group. See `tile:tile.actuator->microbit-v2.set-radio-group`.
+- Each rule receives one message on a frame. When several arrive together, the rest follow on the next frames.
+
+## See Also
+
+`tile:tile.out->number:<number>.value`
+`tile:tile.out->number:<number>.rssi`
+`tile:tile.actuator->microbit-v2.radio-send`

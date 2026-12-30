@@ -21,12 +21,6 @@ import {
 const TILE_CONTENT_DIR = "../../../../packages/wodal/targets/microbit-v2/docs/en/tiles/";
 
 /**
- * Tile kinds with no docs entry of their own. Output tiles expose fields of a
- * sensor's result and are documented by that sensor's page.
- */
-const EXCLUDED_KINDS = new Set<string>(["output"]);
-
-/**
  * Individual tiles with no docs entry of their own. The boolean/nil value
  * literals are covered by the Literals concept page that the sidebar redirects
  * literal tiles to.
@@ -80,11 +74,20 @@ describe("microbit-sim docs registry", () => {
     const env = createMicroBitV2Environment();
     const registry = createMicrobitDocsRegistry(env, []);
     const undocumented = visibleCatalogTiles(env)
-      .filter((tileDef) => !EXCLUDED_KINDS.has(tileDef.kind))
       .filter((tileDef) => !registry.tiles.has(tileDef.tileId))
       .map((tileDef) => tileDef.tileId)
       .sort();
     assert.deepEqual(undocumented, [...EXCLUDED_TILE_IDS].sort());
+  });
+
+  test("the output tiles' pages are in no list", () => {
+    const env = createMicroBitV2Environment();
+    const registry = createMicrobitDocsRegistry(env, []);
+    const outputs = visibleCatalogTiles(env).filter((tileDef) => tileDef.kind === "output");
+    assert.ok(outputs.length > 0);
+    for (const { tileId } of outputs) {
+      assert.equal(registry.tiles.get(tileId)?.category, undefined, tileId);
+    }
   });
 
   test("every curation entry targets a shipped visible catalog tile", () => {
@@ -103,7 +106,6 @@ describe("microbit-sim docs registry", () => {
     const env = createMicroBitV2Environment();
     const registry = createMicrobitDocsRegistry(env, []);
     const contentless = visibleCatalogTiles(env)
-      .filter((tileDef) => !EXCLUDED_KINDS.has(tileDef.kind))
       .map((tileDef) => tileDef.tileId)
       .filter((tileId) => (registry.tiles.get(tileId)?.content ?? "").trim() === "")
       .sort();

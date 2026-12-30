@@ -1,13 +1,6 @@
 # Respond to a Button Press
 
-Patterns are reusable rule shapes you can adapt to your own brain. Each pattern
-page shows a complete rule; use the **Copy** button to copy it, paste it into
-the brain editor, then swap tiles to fit your project.
-
-This one is the most common shape on the micro:bit: when a button is pressed,
-show something on the display.
-
-## Rules
+Two rules that give each button a job: button A shows a message, and button B plays a sound.
 
 ```brain
 {
@@ -15,14 +8,26 @@ show something on the display.
     {
       "version": 1,
       "when": [
-        "tile.sensor->microbit-v2.button-a",
-        "tile.modifier->microbit-v2.pressed"
+        "tile.sensor->microbit-v2.button-a"
       ],
       "do": [
         "tile.actuator->microbit-v2.display-scroll",
         "tile.literal->string:<string>->hi"
       ],
-      "children": []
+      "children": [],
+      "comment": "When button A is pressed, shows hi."
+    },
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-b"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.play-sound",
+        "tile.literal->struct:<SoundEmoji>->happy"
+      ],
+      "children": [],
+      "comment": "When button B is pressed, plays happy."
     }
   ],
   "catalog": [
@@ -39,8 +44,16 @@ show something on the display.
 }
 ```
 
+Select **Copy** under the rules, and paste them into a page of your own brain.
+
+## Try Changing It
+
+- **Show an image.** Replace `tile:tile.actuator->microbit-v2.display-scroll` and its text with `tile:tile.actuator->microbit-v2.draw-image` and `tile:tile.literal->struct:<Image>->heart`.
+- **Use one button for two things.** In the first rule, add `tile:tile.modifier->microbit-v2.click` after the button. In the second, use `tile:tile.sensor->microbit-v2.button-a` with `tile:tile.modifier->microbit-v2.long-click`.
+- **Send it to another micro:bit.** Replace `tile:tile.actuator->microbit-v2.display-scroll` with `tile:tile.actuator->microbit-v2.radio-send`.
+
 ## See Also
 
 `tile:tile.sensor->microbit-v2.button-a`
-`tile:tile.modifier->microbit-v2.pressed`
 `tile:tile.actuator->microbit-v2.display-scroll`
+`tile:tile.actuator->microbit-v2.play-sound`

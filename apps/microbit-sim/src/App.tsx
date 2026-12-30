@@ -1,7 +1,12 @@
 import { DocsSidebar, DocsSidebarProvider } from "@wendoo/docs";
 import { Toaster } from "@wendoo/ui";
 import { useMemo, useSyncExternalStore } from "react";
-import { createMicrobitTileVisualResolver, microbitDataTypeIcons, microbitDataTypeNames } from "./brain/editor-config";
+import {
+  createMicrobitTileVisualResolver,
+  microbitDataTypeIcons,
+  microbitDataTypeNames,
+  microbitLiteralTypes,
+} from "./brain/editor-config";
 import { BrainList } from "./components/BrainList";
 import { BridgePanel } from "./components/BridgePanel";
 import { ProjectHeader } from "./components/ProjectHeader";
@@ -40,6 +45,7 @@ export function App() {
       libraries={docsLibraries}
       dataTypeNames={microbitDataTypeNames}
       dataTypeIcons={microbitDataTypeIcons}
+      customLiteralTypes={microbitLiteralTypes}
       showDocsPageLinks={chrome.showDocsPageLinks}
       printTransport={store.printTransport}
       resolveTileVisual={docsResolveTileVisual}

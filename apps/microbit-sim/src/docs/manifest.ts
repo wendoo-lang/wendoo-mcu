@@ -16,7 +16,8 @@ import { tileContent } from "./_generated/en";
 
 /**
  * Docs sidebar category for each tile kind that gets a derived docs entry.
- * Visible catalog tiles of kinds absent here get no entry.
+ * Visible catalog tiles of kinds absent here and from {@link unlistedTileKinds}
+ * get no entry.
  */
 export const tileKindCategories: Partial<Record<BrainTileKind, string>> = {
   sensor: "Sensors",
@@ -26,6 +27,12 @@ export const tileKindCategories: Partial<Record<BrainTileKind, string>> = {
   parameter: "Parameters & Modifiers",
   literal: "Literals",
 };
+
+/**
+ * Tile kinds whose pages are in no list and no search result, and open from the
+ * tiles and pages that name them.
+ */
+export const unlistedTileKinds: ReadonlySet<BrainTileKind> = new Set(["output"]);
 
 /**
  * Visible catalog tiles deliberately left without a docs entry. The boolean

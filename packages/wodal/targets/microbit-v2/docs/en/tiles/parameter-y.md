@@ -4,9 +4,40 @@
 
 # Y
 
-The row of a display pixel.
+Sets the row of the LED that `tile:tile.actuator->microbit-v2.display-set-pixel` changes, from 0 at the top to 4 at the bottom. Optional, defaults to 0.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.display-set-pixel",
+        "tile.parameter->microbit-v2.y",
+        "tile.literal->number:<number>->4"
+      ],
+      "children": [],
+      "comment": "When button A is pressed, lights the LED in the bottom left corner."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->4",
+      "valueType": "number:<number>",
+      "value": 4,
+      "valueLabel": "4",
+      "displayFormat": "default"
+    }
+  ]
+}
+```
 
-Gives `tile:tile.actuator->microbit-v2.display-set-pixel` its row, a number
-from 0 (top) to 4 (bottom). When left off, the row is 0.
+## See Also
+
+`tile:tile.actuator->microbit-v2.display-set-pixel`
+`tile:tile.parameter->microbit-v2.x`

@@ -4,10 +4,31 @@
 
 # Pressed
 
-Reacts the moment a button goes down.
+Makes a button tile return true on the frame the button goes down. A button tile without a modifier does the same.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.button-a",
+        "tile.modifier->microbit-v2.pressed"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "When button A goes down, draws a heart."
+    }
+  ],
+  "catalog": []
+}
+```
 
-Attach to a button tile such as `tile:tile.sensor->microbit-v2.button-a`: the
-rule fires on the think the button is first pressed. This is also what a bare
-button tile detects.
+## See Also
+
+`tile:tile.sensor->microbit-v2.button-a`
+`tile:tile.modifier->microbit-v2.released`
+`tile:tile.modifier->microbit-v2.held`

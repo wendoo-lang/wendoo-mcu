@@ -2,14 +2,60 @@
 { "tile": "${tileId}" }
 ```
 
-# Light level
+# Light Level
 
-The ambient light shining on the display, from 0 (dark) to 255 (bright).
+Returns how bright the light on the display is, as a number from 0 for dark to 255 for bright.
 
----
+```brain
+{
+  "ruleJsons": [
+    {
+      "version": 1,
+      "when": [
+        "tile.sensor->microbit-v2.light-level",
+        "tile.op->lt",
+        "tile.literal->number:<number>->50"
+      ],
+      "do": [
+        "tile.actuator->microbit-v2.draw-image",
+        "tile.literal->struct:<Image>->heart"
+      ],
+      "children": [],
+      "comment": "While it is dark, shows a heart."
+    },
+    {
+      "version": 1,
+      "trigger": "otherwise",
+      "when": [],
+      "do": [
+        "tile.actuator->microbit-v2.display-clear"
+      ],
+      "children": [],
+      "comment": "Otherwise, clears the display."
+    }
+  ],
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->50",
+      "valueType": "number:<number>",
+      "value": 50,
+      "valueLabel": "50",
+      "displayFormat": "default"
+    }
+  ]
+}
+```
 
-Reads the light falling on the LED matrix each think and reports it as a number
-from 0 to 255. On the **WHEN** side it is true whenever the reading is above 0,
-so any light makes it fire. The reading is the tile's result, so you can compare
-the brightness against a threshold, for example to react only when the room goes
-dark. You can use the tile as a number on the **DO** side too.
+## Good to Know
+
+- Compare it with a number, as in the example. On its own it counts as true in any light at all.
+- Near the number you compare with, the reading can flicker from one side to the other. `tile:tile.shaper->threshold` prevents that.
+- In the simulator, set the level in the **...** menu of the micro:bit.
+
+## See Also
+
+`tile:tile.sensor->microbit-v2.temperature`
+`tile:tile.shaper->threshold`
+`concept:operators`
