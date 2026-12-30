@@ -23,6 +23,14 @@ interface BrainEditorProps {
 /** Name to present the brain by while the editor stands no working copy of it. */
 const kUnopenedBrainName = "Brain";
 
+/** What the assistant's region is called in the editor. */
+const kAssistantLabel = "Assistant";
+
+/** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
+function openingZoom(): number {
+  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.8;
+}
+
 /** Loads a brain and edits it in the Brain Editor, saving the result on submit. */
 export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
@@ -65,6 +73,14 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     setPanelStanding(panelAtBrainChange);
   }, [brainKey]);
 
+  const [zoom, setZoom] = useState(() => store.brainEditorZoom ?? openingZoom());
+  const [panelShare, setPanelShare] = useState(store.brainEditorPanelShare);
+
+  useEffect(() => {
+    store.brainEditorZoom = zoom;
+    store.brainEditorPanelShare = panelShare;
+  }, [zoom, panelShare, store]);
+
   const setAssistantOpen = useCallback(
     (isOpen: boolean, isByTouch: boolean) =>
       setPanelStanding((standing) => panelSetByPerson(standing, brainKey, isOpen, isByTouch)),
@@ -85,7 +101,7 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
         isOpen: isAssistantOpen,
         isOpenByDefault: isAssistantOpenByDefault,
         setOpen: setAssistantOpen,
-        label: entityName,
+        label: kAssistantLabel,
         icon: <AssistantGlyph />,
         content: (
           <AssistantSidePanel
@@ -151,6 +167,8 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
           }
         }}
         srcBrainDef={srcBrainDef}
+        zoom={{ value: zoom, onChange: setZoom }}
+        panelShare={{ value: panelShare, onChange: setPanelShare }}
         onSubmit={(newBrainDef) => {
           assistant.stopAll();
           void store.saveBrain(brainId, newBrainDef);

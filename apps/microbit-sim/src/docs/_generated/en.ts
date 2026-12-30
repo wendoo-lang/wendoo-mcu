@@ -1295,13 +1295,7 @@ show something on the display.
 export const conceptContent: Record<string, string> = {
   "about": `# Wendoo micro:bit Simulator
 
-A browser-based simulator for the BBC micro:bit -- program its brain with tiles, watch it run in the simulator, then flash the same program onto a real board.
-
-Each brain is built from tiles -- visual blocks that read sensors, react to events, and drive the display, speaker, and radio. Edit a brain and the simulator reflects your changes immediately.
-
-## What does a brain look like?
-
-A brain is a list of rules. Each rule has a **WHEN** side (conditions) and a **DO** side (actions). Here is a rule that shows a heart when button A is pressed:
+Program a BBC micro:bit in your browser, try the program on a simulated one, then put it on a real board. The program is called a **brain**, and it is a list of rules like this one:
 
 \`\`\`brain
 {
@@ -1323,19 +1317,23 @@ A brain is a list of rules. Each rule has a **WHEN** side (conditions) and a **D
 }
 \`\`\`
 
-Rules are evaluated top-to-bottom. Place more specific rules above more general ones so they take priority.
+**WHEN** is the condition, and **DO** is the action. This rule draws a heart when button A is pressed.
 
-## Getting started
+## Try It
 
-1. **Add a brain.** Use the **+** button in the brain list to create one.
-2. **Edit a brain.** Click **Edit Brain** to open the Brain Editor, add tiles to build rules, then close the editor to apply your changes.
-3. **Watch it run.** The simulator panel runs the brain live as you edit it.
-4. **Flash a real board.** Connect a micro:bit over WebUSB, or download a \`.hex\` file, to run the same program on hardware.
+1. **Add a brain.** Select **Add brain** and name it. The Brain Editor opens.
+2. **Build a rule.** Select a **+** in the rule and choose a tile from the dial at the bottom. Select **OK** to save.
+3. **Run it.** Choose your brain in the list on a simulated micro:bit, then press its buttons.
+4. **Change it.** Select **Edit** beside the brain. The simulator runs the new version when you select **OK**.
 
-## Tips
+## On a Real micro:bit
 
-- Use the docs panel (the book icon) to learn about individual tiles and rule patterns.
-- Write custom tiles in TypeScript over the VS Code Bridge -- see **Connect VS Code** in this panel.
+Select **Connect micro:bit**, then **Flash** beside your brain. If your browser cannot connect, open the brain's **...** menu and choose **Export** to download a \`.hex\` file, then copy it to the micro:bit's drive.
+
+## See Also
+
+\`concept:rule-evaluation\`
+\`concept:vscode\`
 `,
   "vscode": `# Authoring Tiles in VS Code
 

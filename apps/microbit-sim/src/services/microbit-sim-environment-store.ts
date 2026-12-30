@@ -44,7 +44,7 @@ import {
 import { createDefaultLocalizer } from "@wendoo/core/localization";
 import { createProfileNumerics } from "@wendoo/core/runtime";
 import { isCompilerControlledPath, type Mount } from "@wendoo/ts-compiler";
-import type { PrintTransport } from "@wendoo/ui";
+import { kOpeningPanelShare, type PrintTransport } from "@wendoo/ui";
 import {
   createWodalSharedModule,
   getWodalDeviceProfile,
@@ -223,6 +223,20 @@ export class MicrobitSimEnvironmentStore {
    * this store runs and stored nowhere, so a reload forgets it.
    */
   assistantPanelStanding: AssistantPanelStanding = initialPanelStanding;
+
+  /**
+   * The zoom of the rules in the brain editor, 1 being their own size. One for
+   * every brain, held for as long as this store runs and stored nowhere.
+   * Undefined until the editor is first opened.
+   */
+  brainEditorZoom: number | undefined;
+
+  /**
+   * The share of the height the assistant has below the rules in the brain
+   * editor, between 0 and 1. One for every brain, held for as long as this store
+   * runs and stored nowhere.
+   */
+  brainEditorPanelShare = kOpeningPanelShare;
 
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
 
