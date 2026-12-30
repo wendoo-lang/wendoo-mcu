@@ -1500,16 +1500,26 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       break;
     }
 
-    case Op::HOST_CALL_ASYNC: {
-      // a = funcId, b = argc, c = call-site operand. Allocates a pending handle, hands
-      // it to the async target host function, and pushes it. Mirrors
-      // execHostCallAsync in vm.ts. Inside a sync action frame the dispatch
-      // cannot suspend, so the await it sets up would be illegal: fault now.
-      const ActionFrameBinding* suspendBinding = currentActionBinding(state);
-      if (suspendBinding != nullptr && !suspendBinding->isAsync) {
-        return fault(ErrorCode::ScriptError);
+    case Op::HOST_CALL_ASYNC:
+    case Op::HOST_CALL_DETACHED: {
+      // a = funcId, b = argc, c = call-site operand. Calls the async target host
+      // function with its call site bound. HOST_CALL_ASYNC allocates a pending
+      // handle, hands it to the body, and pushes it; inside a sync action frame
+      // the await it sets up would be illegal, so it faults. HOST_CALL_DETACHED
+      // hands the body a handle of id kNoHandleId and pushes nothing: it needs no
+      // handle table and is legal in every frame. Mirrors execHostCallAsync in
+      // vm.ts.
+      const bool detached = ins.op == Op::HOST_CALL_DETACHED;
+      if (!detached) {
+        const ActionFrameBinding* suspendBinding = currentActionBinding(state);
+        if (suspendBinding != nullptr && !suspendBinding->isAsync) {
+          return fault(ErrorCode::ScriptError);
+        }
+        if (surface.handles == nullptr) {
+          return fault(ErrorCode::HostError);
+        }
       }
-      if (surface.handles == nullptr || surface.context == nullptr) {
+      if (surface.context == nullptr) {
         return fault(ErrorCode::HostError);
       }
       const uint32_t fnId = ins.a;
@@ -1528,31 +1538,34 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       if (!callSiteOf(surface, state, ins.c, callSiteId)) {
         return fault(ErrorCode::StackOverflow);
       }
-      // Backpressure on handle exhaustion: with no free handle, yield without
-      // advancing the pc so the fiber re-enters the run queue and re-executes
-      // this same dispatch next round. The check precedes every side effect (no
-      // args popped, no handle allocated, no action started, pc unchanged), so
-      // the retry is an exact re-execution once an in-flight async settles a
-      // slot.
-      if (!surface.handles->hasCapacity()) {
-        if (noteHandleBackpressure(state, frame.pc)) {
+      uint32_t handleId = kNoHandleId;
+      if (!detached) {
+        // Backpressure on handle exhaustion: with no free handle, yield without
+        // advancing the pc so the fiber re-enters the run queue and re-executes
+        // this same dispatch next round. The check precedes every side effect (no
+        // args popped, no handle allocated, no action started, pc unchanged), so
+        // the retry is an exact re-execution once an in-flight async settles a
+        // slot.
+        if (!surface.handles->hasCapacity()) {
+          if (noteHandleBackpressure(state, frame.pc)) {
+            return fault(ErrorCode::StackOverflow);
+          }
+          return RunResult::yielded();
+        }
+        clearHandleBackpressure(state);
+        // The handle's stack slot is secured before the body runs, so a full stack
+        // faults with no body started and no handle left pending.
+        if (!ensureResultRoom(state, argc)) {
           return fault(ErrorCode::StackOverflow);
         }
-        return RunResult::yielded();
-      }
-      clearHandleBackpressure(state);
-      // The handle's stack slot is secured before the body runs, so a full stack
-      // faults with no body started and no handle left pending.
-      if (!ensureResultRoom(state, argc)) {
-        return fault(ErrorCode::StackOverflow);
-      }
-      const uint32_t handleId = surface.handles->createPending();
-      if (handleId == kNoHandleId) {
-        return fault(ErrorCode::StackOverflow);
+        handleId = surface.handles->createPending();
+        if (handleId == kNoHandleId) {
+          return fault(ErrorCode::StackOverflow);
+        }
       }
       // The arg view is valid only for the call; the body copies what it
       // retains. The body runs with its call site bound. A failing body rolls
-      // back the handle and faults.
+      // back the handle, when the dispatch allocated one, and faults.
       const Span<const Value> args(state.stack + (state.stackDepth - argc), argc);
       ExecutionContext& ctx = *surface.context;
       bindHostCall(ctx, program, frame, callSiteId);
@@ -1561,11 +1574,13 @@ RunResult runExecution(ExecutionState& state, const ProgramImage& program,
       syncContextFromFrames(surface, program, state);
       ErrorCode dispatchError = status.error();
       if (ctx.takeCallSiteFault(dispatchError) || !status.isOk()) {
-        surface.handles->deleteHandle(handleId);
+        if (!detached) {
+          surface.handles->deleteHandle(handleId);
+        }
         return fault(dispatchError);
       }
       state.stackDepth -= argc;
-      if (!pushValue(state, Value::handle(handleId))) {
+      if (!detached && !pushValue(state, Value::handle(handleId))) {
         return fault(ErrorCode::StackOverflow);
       }
       frame.pc++;

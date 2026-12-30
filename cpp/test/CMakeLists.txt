@@ -18,6 +18,7 @@ add_executable(wendoo-tests
   core-host-fn-parity.test.cpp
   core-id-parity.test.cpp
   core-type-atom-id.test.cpp
+  detached-host-call.test.cpp
   device-port.test.cpp
   device-profile-caps-parity.test.cpp
   display-scroll.test.cpp

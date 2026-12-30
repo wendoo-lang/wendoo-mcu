@@ -125,6 +125,7 @@ bool isImplementedOp(Op op) {
   case Op::END_TRY:
   case Op::THROW:
   case Op::HOST_CALL_ASYNC:
+  case Op::HOST_CALL_DETACHED:
   case Op::HOST_ACTION_CALL_ASYNC:
   case Op::ACTION_CALL_ASYNC:
   case Op::AWAIT:

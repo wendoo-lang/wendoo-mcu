@@ -29,6 +29,8 @@ which feature spec owns each `ctx.microbit.*` sub-interface.
   effects = **awaited**. A Device-API awaited host-function dispatches as op 41 `HOST_CALL_ASYNC`
   (e.g. `display.drawImage`); the tile / brain-action form of the same effect dispatches
   as op 45 `HOST_ACTION_CALL_ASYNC`. Both return an awaited handle and share one display lease.
+  A call whose result the program drops (a statement without `await`) starts the same
+  host-function as op 46 `HOST_CALL_DETACHED`, which keeps no handle and is legal in any body.
 - ABI ids are append-only. Each member is implemented + tested on **both VMs**
   and declared in the ambient `.d.ts`.
 - **Invariant (native-struct field order):** a program reads a field by its name

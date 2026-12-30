@@ -139,7 +139,7 @@ struct RuntimeSurface {
   /**
    * Async-handle table backing `HOST_CALL_ASYNC`, `HOST_ACTION_CALL_ASYNC`, and
    * `AWAIT`. Null when the scheduler configures no async capacity
-   * (`maxHandles == 0`); the async opcodes then fault `ErrorCode::HostError`.
+   * (`maxHandles == 0`); those opcodes then fault `ErrorCode::HostError`.
    */
   HandleTable* handles = nullptr;
 

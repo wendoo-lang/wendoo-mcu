@@ -22,6 +22,7 @@ TEST_CASE("Op values are wire-stable at the group boundaries") {
   CHECK(static_cast<uint8_t>(Op::HOST_CALL) == 40);
   CHECK(static_cast<uint8_t>(Op::ACTION_CALL) == 42);
   CHECK(static_cast<uint8_t>(Op::HOST_ACTION_CALL) == 44);
+  CHECK(static_cast<uint8_t>(Op::HOST_CALL_DETACHED) == 46);
   CHECK(static_cast<uint8_t>(Op::AWAIT) == 50);
   CHECK(static_cast<uint8_t>(Op::TRY) == 60);
   CHECK(static_cast<uint8_t>(Op::WHEN_START) == 70);

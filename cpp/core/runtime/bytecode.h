@@ -55,6 +55,11 @@ enum class Op : uint8_t {
   HOST_ACTION_CALL = 44,
   HOST_ACTION_CALL_ASYNC = 45,
 
+  // Starts the async host function `a` with `b` arguments and keeps no handle:
+  // `[arg0 .. arg(b-1)] -> []`. Legal in every frame, one that may not suspend
+  // included.
+  HOST_CALL_DETACHED = 46,
+
   // Async operations and cooperative scheduling
   AWAIT = 50,
   YIELD = 51,
@@ -135,7 +140,7 @@ enum class Op : uint8_t {
 };
 
 /** Number of declared {@link Op} members, including the reserved opcodes. */
-inline constexpr uint32_t kOpCount = 70;
+inline constexpr uint32_t kOpCount = 71;
 
 /**
  * Var-int encoding of a single instruction operand: `UVar` is an unsigned
@@ -209,6 +214,7 @@ inline constexpr OpOperandSchema kOperandSchema[] = {
     {Op::ACTION_CALL_ASYNC, 3, {detail::kUVar, detail::kUVar, detail::kUVar}},
     {Op::HOST_ACTION_CALL, 3, {detail::kUVar, detail::kUVar, detail::kUVar}},
     {Op::HOST_ACTION_CALL_ASYNC, 3, {detail::kUVar, detail::kUVar, detail::kUVar}},
+    {Op::HOST_CALL_DETACHED, 3, {detail::kUVar, detail::kUVar, detail::kUVar}},
     {Op::AWAIT, 0, {}},
     {Op::YIELD, 0, {}},
     {Op::TRY, 1, {detail::kSVar}},
@@ -264,8 +270,8 @@ inline constexpr OpOperandSchema kOperandSchema[] = {
  * external/wendoo-lang/packages/core/src/runtime/bytecode.ts.
  */
 constexpr bool isCallInstruction(Op op) {
-  return op == Op::HOST_CALL || op == Op::HOST_CALL_ASYNC || op == Op::ACTION_CALL ||
-         op == Op::ACTION_CALL_ASYNC || op == Op::HOST_ACTION_CALL ||
+  return op == Op::HOST_CALL || op == Op::HOST_CALL_ASYNC || op == Op::HOST_CALL_DETACHED ||
+         op == Op::ACTION_CALL || op == Op::ACTION_CALL_ASYNC || op == Op::HOST_ACTION_CALL ||
          op == Op::HOST_ACTION_CALL_ASYNC;
 }
 

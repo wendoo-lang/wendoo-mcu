@@ -156,6 +156,10 @@ inline constexpr uint32_t DeferFault = TARGET_FUNC_ID_BASE + 32;
 namespace ConformanceHostFunctions {
 /** Synchronous function returning its call site's call count. */
 inline constexpr uint32_t Tally = TARGET_FUNC_ID_BASE + 34;
+/** Asynchronous function that counts its call and finishes one tick after its dispatch. */
+inline constexpr uint32_t Start = TARGET_FUNC_ID_BASE + 37;
+/** Synchronous function returning the `start` calls finished since it last ran, as a list. */
+inline constexpr uint32_t FinishedStarts = TARGET_FUNC_ID_BASE + 38;
 } // namespace ConformanceHostFunctions
 
 /**
@@ -444,7 +448,7 @@ inline constexpr mc_number_t kConformancePointSealedY = 0.75;
 inline constexpr uint32_t kConformanceHostActionBindingCount = 32;
 
 /** Number of conformance host-function bindings the profile registers. */
-inline constexpr uint32_t kConformanceHostFuncBindingCount = 5;
+inline constexpr uint32_t kConformanceHostFuncBindingCount = 7;
 
 /**
  * Arg-buffer slot of the value argument of `echo`, `emit`, `defer echo`,
@@ -476,6 +480,12 @@ inline constexpr uint32_t kOperatorRhsSlot = 1;
 /** Arg-buffer slot of the signal a shaper reads. */
 inline constexpr uint32_t kShaperSignalSlot = 0;
 
+/** Arg-buffer slot of the value argument of `start`. */
+inline constexpr uint32_t kStartValueSlot = 0;
+
+/** Whole ticks between a `start` call and its work completing. */
+inline constexpr uint32_t kStartTicks = 1;
+
 /** Whole ticks between a `defer invert` dispatch and its handle resolving. */
 inline constexpr uint32_t kDeferInvertTicks = 2;
 
@@ -504,6 +514,8 @@ enum class DeferredOutcome {
   Cancel,
   /** Construct the `Point` reading at settle time and resolve the handle to it. */
   ResolvePoint,
+  /** Record the `start` call as finished and resolve the handle to the value it captured. */
+  FinishStart,
 };
 
 class ConformanceWorld;
@@ -552,7 +564,7 @@ inline Value buildConformancePoint(const ConformancePointEnv& env) {
 
 /**
  * Deterministic world the conformance host actions run against: the pending
- * deferred settlements and nothing else. It owns no clock and no random stream,
+ * deferred settlements and the finished calls of `start`. It owns no clock and no random stream,
  * so two runs of one program over one schedule observe the same world.
  *
  * Register it as the `hostData` of the profile's bindings and call
@@ -589,6 +601,11 @@ public:
         break;
       case DeferredOutcome::ResolvePoint:
         entry.handle.resolve(buildConformancePoint(*entry.pointEnv));
+        break;
+      case DeferredOutcome::FinishStart:
+        finishedStarts_.push_back(entry.value);
+        finishedStarts_.push_back(entry.startCount);
+        entry.handle.resolve(entry.value);
         break;
       case DeferredOutcome::Resolve:
         entry.handle.resolve(entry.value);
@@ -629,6 +646,31 @@ public:
         Pending{dispatchTick + ticks, handle, kNilValue, DeferredOutcome::ResolvePoint, &env});
   }
 
+  /**
+   * Records a `start` call whose work completes {@link kStartTicks} thinks after
+   * the think of ordinal `dispatchTick`.
+   *
+   * @param dispatchTick - Ordinal of the think the call was dispatched on.
+   * @param handle - Handle the call was given.
+   * @param value - The call's own copy of its argument, a number.
+   * @param count - Number of the call at its call site.
+   */
+  void deferStart(uint32_t dispatchTick, AsyncHandle handle, const Value& value,
+                  const Value& count) {
+    pending_.push_back(Pending{dispatchTick + kStartTicks, handle, value,
+                               DeferredOutcome::FinishStart, nullptr, count});
+  }
+
+  /**
+   * The value and the number of each `start` call finished since the last call
+   * of this method, flat and in the order the calls finished.
+   */
+  std::vector<Value> takeFinishedStarts() {
+    std::vector<Value> readings;
+    readings.swap(finishedStarts_);
+    return readings;
+  }
+
 private:
   struct Pending {
     uint32_t dueTick;
@@ -637,9 +679,12 @@ private:
     DeferredOutcome outcome;
     /** Construction env of a `ResolvePoint` settlement; null for every other outcome. */
     const ConformancePointEnv* pointEnv = nullptr;
+    /** Number of a `FinishStart` call at its call site; nil for every other outcome. */
+    Value startCount = kNilValue;
   };
 
   std::vector<Pending> pending_;
+  std::vector<Value> finishedStarts_;
 };
 
 namespace conformance_detail {
@@ -1197,6 +1242,49 @@ inline Value execEmptyList(void* hostData, ExecutionContext&, Span<const Value>)
   return env != nullptr && newNumberList(*env, list) ? list : kNilValue;
 }
 
+/**
+ * Counts the call at its call site as `tally` does, and leaves the world to
+ * finish it {@link kStartTicks} later with the argument copied here.
+ */
+inline Status execStart(void* hostData, ExecutionContext& ctx, Span<const Value> args,
+                        AsyncHandle handle) {
+  Value count;
+  const Status counted = execTally(hostData, ctx, args, count);
+  if (!counted.isOk()) {
+    return counted;
+  }
+  const Value value = valueArg(args, kStartValueSlot);
+  ConformanceWorld* world = static_cast<ConformanceWorld*>(hostData);
+  if (world == nullptr) {
+    handle.resolve(value);
+    return Status::ok();
+  }
+  world->deferStart(ctx.currentTick, handle, value, count);
+  return Status::ok();
+}
+
+/**
+ * Takes the `start` calls the world has finished since this function last ran,
+ * as one list of numbers holding the value and the count of each in turn.
+ */
+inline Status execFinishedStarts(void* hostData, ExecutionContext&, Span<const Value>,
+                                 Value& result) {
+  ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
+  if (env == nullptr || !newNumberList(*env, result)) {
+    return Status::fail(ErrorCode::HostError);
+  }
+  ManagedHeap::Pin pinResult(*env->heap, result);
+  if (env->world == nullptr) {
+    return Status::ok();
+  }
+  for (const Value& reading : env->world->takeFinishedStarts()) {
+    if (!env->heap->listPush(env->heap->list(result), reading, env->roots)) {
+      return Status::fail(ErrorCode::StackOverflow);
+    }
+  }
+  return Status::ok();
+}
+
 /** The body of `emit when` and `read when`: the WHEN result a read at the call gets. */
 inline Value execWhenResult(void* hostData, ExecutionContext& ctx, Span<const Value>) {
   ConformancePointEnv* env = static_cast<ConformancePointEnv*>(hostData);
@@ -1542,13 +1630,13 @@ inline constexpr std::array<RegisteredStructFields, 7> kConformanceRegisteredStr
 /**
  * Builds the conformance host-function binding table: one entry per profile
  * operator overload (`defer plus`, `point plus`, the `Point` overload of the
- * core `eq`, and `defer fault`), then `tally`. `world` and `pointEnv` must outlive every dispatch
- * through the table, and the caller fills `pointEnv`'s fields before the first `point plus` or `eq`
- * dispatch.
+ * core `eq`, and `defer fault`), then `tally`, `start` and `finished starts`. `world` and
+ * `pointEnv` must outlive every dispatch through the table, and the caller fills `pointEnv`'s
+ * fields before the first `point plus`, `eq` or `finished starts` dispatch.
  *
- * @param world - Deterministic world the deferred overloads park their handles in.
- * @param pointEnv - Heap, type registry, and roots `point plus` builds its result through and
- *   `eq` reads its operands through.
+ * @param world - Deterministic world the deferred overloads and `start` park their handles in.
+ * @param pointEnv - Heap, type registry, and roots `point plus` and `finished starts` build their
+ *   results through and `eq` reads its operands through, and the world `finished starts` reads.
  */
 inline std::array<TargetHostFuncBinding, kConformanceHostFuncBindingCount>
 makeConformanceHostFuncBindings(ConformanceWorld& world, ConformancePointEnv& pointEnv) {
@@ -1558,6 +1646,9 @@ makeConformanceHostFuncBindings(ConformanceWorld& world, ConformancePointEnv& po
       {ConformanceOperatorOverloads::PointEqual, &conformance_detail::execPointEqual, &pointEnv},
       {ConformanceOperators::DeferFault, nullptr, &world, &conformance_detail::execAsyncFault},
       {ConformanceHostFunctions::Tally, &conformance_detail::execTally, &world},
+      {ConformanceHostFunctions::Start, nullptr, &world, &conformance_detail::execStart},
+      {ConformanceHostFunctions::FinishedStarts, &conformance_detail::execFinishedStarts,
+       &pointEnv},
   }};
 }
 

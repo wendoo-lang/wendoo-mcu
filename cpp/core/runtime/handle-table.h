@@ -10,7 +10,11 @@
 
 namespace wendoo {
 
-/** Sentinel handle id; real ids start at 1. */
+/**
+ * The id of no handle: {@link HandleTable} never allocates it, real ids start at
+ * 1. An {@link AsyncHandle} carrying it, as `HOST_CALL_DETACHED` hands out,
+ * settles nothing.
+ */
 inline constexpr uint32_t kNoHandleId = 0;
 
 /**
@@ -341,29 +345,42 @@ private:
 };
 
 /**
- * Settle handle for one pending async operation, bound to a single {@link id} in
- * a {@link HandleTable}. An async host function or action body retains this
- * across the async boundary and calls exactly one of {@link resolve},
- * {@link reject}, or {@link cancel} when the work completes. Settling a handle
- * that is no longer pending -- already settled, cancelled with its fiber, or
- * freed -- is a no-op. Mirrors `AsyncHandle` in
+ * Settle handle an async host function or action body is given for its call:
+ * bound to the pending handle of a call a fiber can await, or to
+ * {@link kNoHandleId} under `HOST_CALL_DETACHED`. The body retains it across the
+ * async boundary and calls exactly one of {@link resolve}, {@link reject}, or
+ * {@link cancel} when the work completes. A settle is a no-op when no handle is
+ * pending under the id: it is already settled, cancelled with its fiber, or
+ * freed, or the id is {@link kNoHandleId}. Mirrors `AsyncHandle` in
  * external/wendoo-lang/packages/core/src/runtime/value.ts.
  */
 struct AsyncHandle {
-  /** The handle table the bound handle lives in. */
+  /** The handle table the bound handle lives in; may be null when {@link id} is `kNoHandleId`. */
   HandleTable* table;
 
-  /** The bound handle id, the value the dispatching opcode pushed for `AWAIT`. */
+  /** The bound handle id: that of the handle value the opcode pushed, or {@link kNoHandleId}. */
   uint32_t id;
 
   /** Settles the handle as resolved, carrying `value` to the awaiting fiber. */
-  void resolve(const Value& value) const { table->resolve(id, value); }
+  void resolve(const Value& value) const {
+    if (id != kNoHandleId) {
+      table->resolve(id, value);
+    }
+  }
 
   /** Settles the handle as rejected; the awaiting fiber throws an error of `error`. */
-  void reject(ErrorCode error) const { table->reject(id, error); }
+  void reject(ErrorCode error) const {
+    if (id != kNoHandleId) {
+      table->reject(id, error);
+    }
+  }
 
   /** Settles the handle as cancelled; the awaiting fiber throws `ErrorCode::Cancelled`. */
-  void cancel() const { table->cancel(id); }
+  void cancel() const {
+    if (id != kNoHandleId) {
+      table->cancel(id);
+    }
+  }
 };
 
 } // namespace wendoo
