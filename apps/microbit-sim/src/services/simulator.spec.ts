@@ -408,6 +408,33 @@ describe("MicrobitSimulator flash", () => {
     assert.equal(notifications, 1);
   });
 
+  it("reflash lets an instance that runs the same program run on, and gives it to those that do not", () => {
+    const env = microbitEnvironment();
+    const sim = new MicrobitSimulator(env);
+    const same = sim.addInstance("brain-1", "blue");
+    const other = sim.addInstance("brain-1", "blue");
+    const failed = sim.addInstance("brain-1", "blue");
+    const input = buttonDisplayInput(env);
+    const coreOnly = createWendooEnvironment({ modules: [coreModule()] });
+    sim.flash(same.id, input);
+    sim.flash(other.id, radioReceiverInput(env));
+    sim.flash(failed.id, { ...input, environment: coreOnly });
+    sim.tick(16);
+
+    sim.reflash("brain-1", input);
+
+    assert.deepEqual(
+      [same, other, failed].map((instance) => [instance.flashState.status, instance.snapshot().time]),
+      [
+        ["loaded", 16],
+        ["loaded", 0],
+        ["loaded", 0],
+      ]
+    );
+    sim.flash(same.id, input);
+    assert.equal(same.snapshot().time, 0, "a flash starts anew whatever runs");
+  });
+
   it("reflash re-flashes only the instances of the given brain", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
@@ -423,7 +450,7 @@ describe("MicrobitSimulator flash", () => {
     const bBefore = b.flashState;
     const cBefore = c.flashState;
 
-    sim.reflash("brain-1", buttonDisplayInput(env));
+    sim.reflash("brain-1", radioReceiverInput(env));
 
     // a (brain-1) was re-flashed: a fresh flash-state object with the same content.
     assert.notEqual(a.flashState, aBefore);

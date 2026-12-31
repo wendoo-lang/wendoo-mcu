@@ -307,16 +307,15 @@ export class MicroBitDisplay {
   }
 
   /**
-   * Resets the display to its power-on state: blanks the matrix and drops any
-   * held scroll, static show, or timed draw without firing its `onEnd`. Call
-   * whenever the device timer resets.
+   * Resets what the display shows to its power-on state: blanks the matrix and
+   * drops any held scroll, static show, or timed draw without firing its `onEnd`.
+   * The ambient light level stays. Call whenever the device timer resets.
    */
   reset(): void {
     this.matrix.clear();
     this.activeScroll = undefined;
     this.activeShow = undefined;
     this.activeDraw = undefined;
-    this.lightLevel = DEFAULT_LIGHT_LEVEL;
   }
 
   /**

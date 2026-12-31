@@ -105,7 +105,7 @@ export function BrainList() {
 
   /** Loads and builds a brain's program image, toasting on failure. */
   async function buildImageForBrain(brainId: string) {
-    const input = await store.getBuildInputForBrain(brainId);
+    const input = store.getBuildInputForBrain(brainId);
     if (!input) {
       toast.error("Could not load brain");
       return undefined;
@@ -515,7 +515,9 @@ export function BrainList() {
           onClose={() => setDialog(null)}
         />
       )}
-      {editingBrainId && <BrainEditor brainId={editingBrainId} onClose={() => setEditingBrainId(null)} />}
+      {brains.some(({ id }) => id === editingBrainId) && editingBrainId && (
+        <BrainEditor brainId={editingBrainId} onClose={() => setEditingBrainId(null)} />
+      )}
     </section>
   );
 }

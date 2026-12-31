@@ -47,10 +47,12 @@ import {
   logger,
   type WendooEnvironment,
 } from "@wendoo/core/app";
+import { RenameBrainCommand } from "@wendoo/core/brain/model";
 import { createDefaultLocalizer } from "@wendoo/core/localization";
 import { createProfileNumerics } from "@wendoo/core/runtime";
 import { isCompilerControlledPath, type Mount } from "@wendoo/ts-compiler";
 import { kOpeningPanelShare, type PrintTransport } from "@wendoo/ui";
+import type { LiveBrainEdits } from "@wendoo/ui/brain-editor/live-brain-edits";
 import {
   createWodalSharedModule,
   getWodalDeviceProfile,
@@ -67,6 +69,7 @@ import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards, parseCardBoards } from "./card-boards";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
 import { microbitLibraryOfferToasts } from "./library-offer-toasts";
+import { createLiveBrainEdits } from "./live-brain-edits";
 import { microbitDefaultExtensions, microbitEmbeddedExtensions } from "./microbit-embedded-extensions";
 import {
   addMicrobitLibrary,
@@ -244,6 +247,9 @@ export class MicrobitSimEnvironmentStore {
   /** The workspaces a turn's tool calls run against, following the editor's working copy. */
   readonly assistantWorkspaces: EditedBrainWorkspaces;
 
+  /** The open project's brains as the editor edits them, by brain id. */
+  readonly brainEdits: LiveBrainEdits<string>;
+
   private constructor(
     host: AppEnvironmentHost,
     activeDeviceProfile: WodalDeviceProfile,
@@ -313,9 +319,16 @@ export class MicrobitSimEnvironmentStore {
         this._speakerAudio.sync(instance.id, instance.snapshot().speaker.playing);
       }
     });
+    // The card is taken before the edits that wait restart the micro:bits.
     this.host.onProjectSaving(() => {
       void this.saveCardBoards();
     });
+    this.brainEdits = createLiveBrainEdits(host, () => {
+      this.rebuildBrains();
+      this.notifyBrainsChanged();
+    });
+    this.brainEdits.setRunner((brainId) => this.reflashBrain(brainId));
+    this.brainEdits.followTurns(this.assistant);
     this.host.onProjectUnloading(() => {
       this.letGoOfProject();
     });
@@ -454,7 +467,6 @@ export class MicrobitSimEnvironmentStore {
     this._stopWatchingFiles?.();
     this._stopWatchingFiles = undefined;
     this._uiPreferences = { ...DEFAULT_UI_PREFS };
-    this.assistant.stopAll();
     this.simulator.stop();
     this.simulator.setInstances([]);
     this._userCodeReflasher.cancelPending();
@@ -645,8 +657,14 @@ export class MicrobitSimEnvironmentStore {
     return result;
   }
 
-  /** Exports the active project as a shared `.wendoo` document string. */
+  /**
+   * Exports the active project as a shared `.wendoo` document string, the edits
+   * still waiting included. Rejects when those could not be saved.
+   */
   async exportProject(): Promise<string> {
+    if (!(await this.brainEdits.flush())) {
+      throw new Error("the edited brains could not be saved, so an export would lack them");
+    }
     return buildMicrobitSimExportDocument(this.host.projectManager, this.brainListSnapshot());
   }
 
@@ -712,8 +730,9 @@ export class MicrobitSimEnvironmentStore {
     await this.persistBrainList();
   }
 
-  /** Removes a brain and its stored definition, with its micro:bits and its runtime faults. */
+  /** Removes a brain and its stored definition, with its edits, its micro:bits and its runtime faults. */
   async removeBrain(id: string): Promise<void> {
+    this.brainEdits.forget(id);
     const projectId = this.activeProjectManifest?.id;
     await this.host.removeBrain(id);
     if (this._brainListProjectId !== projectId) {
@@ -729,21 +748,25 @@ export class MicrobitSimEnvironmentStore {
     await this.persistBrainList();
   }
 
-  /** Renames a brain by updating its definition. */
+  /**
+   * Renames a brain, as an edit that the brain's editor can undo, and hands the
+   * edit over at once. Does nothing when the project has no such brain.
+   */
   async renameBrain(id: string, name: string): Promise<void> {
-    const brainDef = this.host.getCachedBrain(id) ?? (await this.getBrain(id));
-    if (!brainDef) {
+    const state = this.brainEdits.open(id);
+    if (!state) {
       return;
     }
-    brainDef.setName(name);
-    await this.host.saveBrainForKey(id, brainDef);
-    this.rebuildBrains();
-    this.notifyBrainsChanged();
+    state.history.executeCommand(new RenameBrainCommand(state.brainDef, name));
+    // Not `close()`, which would end the session of an editor that shows this brain.
+    await this.brainEdits.flush();
   }
 
-  /** Loads a brain definition by id. */
-  async getBrain(id: string): Promise<BrainDef | undefined> {
-    return (await this.host.loadBrainFromProject(id)) as BrainDef | undefined;
+  /** A brain of the open project with every edit made so far, or undefined when it is not loaded. */
+  private brainAsEdited(id: string): IBrainDef | undefined {
+    // The host has each brain cached before the saves settle.
+    void this.brainEdits.flush();
+    return this.host.getCachedBrain(id);
   }
 
   /** Namespace of the active project; persisted brain JSON is relative to it. */
@@ -753,27 +776,19 @@ export class MicrobitSimEnvironmentStore {
 
   /** Serializes a brain into portable `.brain` JSON text, or undefined when it cannot be loaded. */
   async exportBrainSource(id: string): Promise<string | undefined> {
-    const brainDef = this.host.getCachedBrain(id) ?? (await this.getBrain(id));
+    const brainDef = this.brainAsEdited(id);
     if (!brainDef) {
       return undefined;
     }
     return JSON.stringify(this.host.serializeBrainForStorage(brainDef), null, 2);
   }
 
-  /** Persists an edited brain definition (replacing the cached instance) and restarts its micro:bits. */
-  async saveBrain(id: string, brainDef: BrainDef): Promise<void> {
-    await this.host.saveBrainForKey(id, brainDef);
-    this.rebuildBrains();
-    this.notifyBrainsChanged();
-    this.reflashBrain(id);
-  }
-
   /**
-   * Returns the live build input for a specific brain by id, or undefined when it
-   * cannot be loaded.
+   * Returns the live build input for a specific brain by id, the edits still
+   * waiting included, or undefined when it is not loaded.
    */
-  async getBuildInputForBrain(brainId: string): Promise<WodalBuildInput | undefined> {
-    return this.buildInputForBrain(brainId);
+  getBuildInputForBrain(brainId: string): WodalBuildInput | undefined {
+    return this.brainAsEdited(brainId) && this.buildInputForBrain(brainId);
   }
 
   /** Assembles the WODAL build input for a specific brain, or undefined when it is not loaded. */
@@ -827,7 +842,7 @@ export class MicrobitSimEnvironmentStore {
     }
   }
 
-  /** Restarts every micro:bit of the brain `brainId` from the brain's latest definition. */
+  /** Gives every micro:bit of the brain `brainId` its latest definition, and restarts those whose program it changes. */
   reflashBrain(brainId: string): void {
     const input = this.buildInputForBrain(brainId);
     if (input) {
@@ -1134,8 +1149,19 @@ export class MicrobitSimEnvironmentStore {
     this._speakerAudio.unlock();
   }
 
-  /** Releases host resources owned by this store. */
+  /**
+   * Saves what the project's card shows and the project changes still waiting out
+   * a save delay: brains and project files. Resolves when the writes settle and
+   * does not reject when one fails.
+   */
+  async flushPendingSaves(): Promise<void> {
+    // The card is taken before the edits that wait restart the micro:bits.
+    await Promise.all([this.saveCardBoards(), this.brainEdits.flush(), this.projectManager.flushAutoSave()]);
+  }
+
+  /** Starts saving pending changes, then releases the host resources owned by this store. */
   dispose(): void {
+    void this.brainEdits.flush();
     this._userCodeReflasher.cancelPending();
     this._speakerAudio.dispose();
     this._folderSession?.dispose();
@@ -1160,11 +1186,18 @@ export class MicrobitSimEnvironmentStore {
 
   /**
    * Applies an external `wendoo.json` edit to the live app state: the brain
-   * cache reconciles against the stored brains, then the brain list and the
-   * micro:bits. Only new micro:bits and those of changed brains start anew.
+   * cache reconciles against the stored brains, the editing states take the
+   * changed brains up, then the brain list and the micro:bits. Only new
+   * micro:bits and those of changed brains start anew.
    */
   private async refreshFromExternalManifest(): Promise<void> {
-    const { changed } = await this.host.reconcileBrainsFromStore();
+    const { changed, removed } = await this.host.reconcileBrainsFromStore();
+    for (const brainId of changed) {
+      this.brainEdits.replaceFromOutside(brainId, this.host.getCachedBrain(brainId) as BrainDef);
+    }
+    for (const brainId of removed) {
+      this.brainEdits.forget(brainId);
+    }
     await this.restoreBrainList(this.activeProjectId(), changed);
   }
 

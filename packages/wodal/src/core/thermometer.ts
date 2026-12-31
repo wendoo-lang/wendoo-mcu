@@ -1,4 +1,4 @@
-/** Resting temperature in Celsius a fresh or reset thermometer reads. */
+/** Resting temperature in Celsius a fresh thermometer reads. */
 export const DEFAULT_TEMPERATURE = 21;
 
 /**
@@ -24,10 +24,5 @@ export class Thermometer {
    */
   setTemperature(celsius: number): void {
     this.temperature = Math.trunc(celsius);
-  }
-
-  /** Resets the reading to its resting default of {@link DEFAULT_TEMPERATURE}. */
-  reset(): void {
-    this.temperature = DEFAULT_TEMPERATURE;
   }
 }

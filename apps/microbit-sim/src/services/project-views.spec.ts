@@ -23,7 +23,8 @@ import {
   type FolderHostMessage,
 } from "@wendoo/bridge-app";
 import { logger } from "@wendoo/core/app";
-import type { IBrainTileDef } from "@wendoo/core/brain";
+import { type IBrainTileDef, RuleSide } from "@wendoo/core/brain";
+import { AddTileCommand, type BrainRuleDef, RenameBrainCommand } from "@wendoo/core/brain/model";
 import { name as appName } from "../../package.json";
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardColorOf, cardBoardsOf, darkCardBoards } from "./card-boards";
 import type { AppView, MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
@@ -100,9 +101,11 @@ describe("the app's store", () => {
   /** Add a brain named `name` to the open project, whose one rule has `whenTile` on its WHEN side. */
   async function addBrain(name: string, whenTile: string): Promise<string> {
     const id = await store.addBrain(name);
-    const brain = (await store.getBrain(id))!;
-    brain.pages().get(0)!.children().get(0)!.when().appendTile(tile(whenTile));
-    await store.saveBrain(id, brain);
+    const { history, brainDef } = store.brainEdits.open(id)!;
+    const rule = brainDef.pages().get(0).children().get(0) as BrainRuleDef;
+    history.executeCommand(new AddTileCommand(rule, RuleSide.When, tile(whenTile)));
+    store.brainEdits.close();
+    await store.brainEdits.flush();
     return id;
   }
 
@@ -793,6 +796,46 @@ describe("the app's store in folder host mode", () => {
     for (const content of manifestWrites) {
       assert.deepEqual(listedBrains(JSON.parse(content)), brains);
     }
+  });
+
+  it("puts a brain changed from outside into its editing state as one step, which is not written back", async () => {
+    await store.initialize();
+    const id = await store.addBrain("Mine");
+    const state = store.brainEdits.open(id)!;
+    const [microbit] = store.simulator.getInstances();
+    const loads = mock.method(microbit!.runtime, "loadWodalProgramImage");
+    const manifest = lastManifest();
+    manifest.brains[id].name = "Theirs";
+    await writeFromOutside(manifest, listedBrains(manifest));
+
+    assert.equal(store.brainEdits.open(id), state);
+    assert.deepEqual([state.brainDef.name(), state.history.undoDepth()], ["Theirs", 1]);
+    assert.deepEqual(
+      store.getBrains().map(({ name }) => name),
+      ["Theirs"]
+    );
+    assert.equal(loads.mock.callCount(), 1);
+    assert.equal(await store.brainEdits.flush(), true);
+    assert.deepEqual(manifestWrites, []);
+
+    state.history.undo();
+    await store.brainEdits.flush();
+    assert.equal(lastManifest().brains[id].name, "Mine");
+  });
+
+  it("drops an edit that waits on a brain deleted from outside", async () => {
+    await store.initialize();
+    const id = await store.addBrain("Gone");
+    await store.addBrain("Kept");
+    const { history, brainDef } = store.brainEdits.open(id)!;
+    history.executeCommand(new RenameBrainCommand(brainDef, "Edited"));
+    const manifest = lastManifest();
+    delete manifest.brains[id];
+    await writeFromOutside(manifest, listedBrains(manifest));
+    await store.brainEdits.flush();
+
+    assert.equal(store.brainEdits.open(id), undefined);
+    assert.ok(!(id in lastManifest().brains));
   });
 
   it("restarts the micro:bits of a brain changed from outside, and drops those of a deleted one", async () => {

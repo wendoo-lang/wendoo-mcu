@@ -11,14 +11,17 @@ describe("the app commits pending project writes before the page goes away", () 
     assert.match(mainSource, /disposed = true;\s*store\.dispose\(\);/);
   });
 
-  test("a document that goes hidden stores the pending project save and the card without disposing", () => {
+  test("a page about to unload stores what is pending while it can still write", () => {
+    assert.match(mainSource, /addEventListener\("beforeunload", \(\) => void store\.flushPendingSaves\(\)\)/);
+  });
+
+  test("a document that goes hidden stores what is pending without disposing", () => {
     const listener = mainSource.match(
       /document\.addEventListener\("visibilitychange", \(\) => \{([\s\S]*?)\n {2}\}\);/
     );
     assert.ok(listener, "the app listens for visibilitychange");
     assert.match(listener[1], /document\.visibilityState === "hidden"/);
-    assert.match(listener[1], /store\.projectManager\.flushAutoSave\(\)/);
-    assert.match(listener[1], /store\.saveCardBoards\(\)/);
+    assert.match(listener[1], /store\.flushPendingSaves\(\)/);
     assert.doesNotMatch(listener[1], /dispose/);
   });
 });

@@ -7,9 +7,8 @@ import {
   panelAtEditorOpening,
   panelSetByPerson,
 } from "@wendoo/assistant-panel";
-import type { BrainDef } from "@wendoo/core/app";
 import { useDocsSidebar } from "@wendoo/docs";
-import { BrainEditorDialog, BrainEditorProvider } from "@wendoo/ui";
+import { type BrainEditingState, BrainEditorDialog, BrainEditorProvider } from "@wendoo/ui";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { buildMicrobitBrainEditorConfig } from "@/brain/editor-config";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
@@ -28,10 +27,15 @@ const kAssistantLabel = "Assistant";
 
 /** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
 function openingZoom(): number {
-  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.8;
+  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.7;
 }
 
-/** Loads a brain and edits it in the Brain Editor, saving the result on submit. */
+/**
+ * A brain in the brain editor, its edits going live as they are made. It opens in
+ * the brain's one editing state, wherever in the app it is mounted. Closing it, by
+ * the person or by the app, ends whatever the assistant is still doing and sends
+ * what waits live.
+ */
 export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
   const { assistant, assistantWorkspaces } = store;
@@ -53,8 +57,7 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     close: closeDocs,
     reportEditorMode,
   } = useDocsSidebar();
-  const [srcBrainDef, setSrcBrainDef] = useState<BrainDef | undefined>(undefined);
-  const [isOpen, setIsOpen] = useState(false);
+  const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
   const projectId = store.activeProjectManifest?.id;
   const brainKey = projectId && brainKeyOf(projectId, brainId);
   const [panelStanding, setPanelStanding] = useState(() =>
@@ -86,7 +89,7 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
       setPanelStanding((standing) => panelSetByPerson(standing, brainKey, isOpen, isByTouch)),
     [brainKey]
   );
-  const entityName = srcBrainDef?.name() ?? kUnopenedBrainName;
+  const entityName = editingState?.brainDef.name() ?? kUnopenedBrainName;
   const config = useMemo(() => {
     void docRevision;
     void vfsRevision;
@@ -138,43 +141,30 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   ]);
 
   useEffect(() => {
-    let active = true;
-    void store.getBrain(brainId).then((brainDef) => {
-      if (active) {
-        setSrcBrainDef(brainDef);
-        setIsOpen(true);
-      }
-    });
+    setEditingState(store.brainEdits.open(brainId));
     return () => {
-      active = false;
+      assistant.stopAll();
+      store.brainEdits.close();
     };
-  }, [store, brainId]);
-
-  // Closing the editor, however it is closed, ends whatever the assistant is still doing.
-  useEffect(() => {
-    if (!isOpen) return;
-    return () => assistant.stopAll();
-  }, [isOpen, assistant]);
+  }, [store, assistant, brainId]);
 
   return (
     <BrainEditorProvider config={config}>
-      <BrainEditorDialog
-        isOpen={isOpen}
-        onOpenChange={(open) => {
-          setIsOpen(open);
-          if (!open) {
-            onClose();
-          }
-        }}
-        srcBrainDef={srcBrainDef}
-        zoom={{ value: zoom, onChange: setZoom }}
-        panelShare={{ value: panelShare, onChange: setPanelShare }}
-        onSubmit={(newBrainDef) => {
-          assistant.stopAll();
-          void store.saveBrain(brainId, newBrainDef);
-          onClose();
-        }}
-      />
+      {editingState && (
+        <BrainEditorDialog
+          continuous
+          hideFooter
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) {
+              onClose();
+            }
+          }}
+          editingState={editingState}
+          zoom={{ value: zoom, onChange: setZoom }}
+          panelShare={{ value: panelShare, onChange: setPanelShare }}
+        />
+      )}
     </BrainEditorProvider>
   );
 }

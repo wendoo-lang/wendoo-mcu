@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { createIdbProjectStore, type ProjectStore, readProjectDocument } from "@wendoo/app-host";
 import { logger } from "@wendoo/core/app";
 import type { IBrainRuleDef } from "@wendoo/core/brain";
+import { AddPageCommand } from "@wendoo/core/brain/model";
 import type { BrainTileLiteralDef } from "@wendoo/core/brain/tiles";
 import { imageGridBytes } from "@wendoo/wodal";
 import { AccelerometerGesture } from "@wendoo/wodal/targets/microbit-v2";
@@ -348,9 +349,9 @@ describe("the shipped projects", () => {
       const secondRecords = await recordsOf(second.id);
 
       const brainId = store.getBrains()[0]!.id;
-      const brain = (await store.getBrain(brainId))!;
-      brain.appendNewPage();
-      await store.saveBrain(brainId, brain);
+      const { history, brainDef } = store.brainEdits.open(brainId)!;
+      history.executeCommand(new AddPageCommand(brainDef));
+      store.brainEdits.close();
       await store.addMicrobit(brainId);
       await store.closeProject();
 

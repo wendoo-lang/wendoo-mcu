@@ -28,11 +28,4 @@ describe("Thermometer", () => {
     thermometer.setTemperature(-3.9);
     assert.equal(thermometer.getTemperature(), -3);
   });
-
-  it("resets to the default reading", () => {
-    const thermometer = new Thermometer();
-    thermometer.setTemperature(45);
-    thermometer.reset();
-    assert.equal(thermometer.getTemperature(), 21);
-  });
 });

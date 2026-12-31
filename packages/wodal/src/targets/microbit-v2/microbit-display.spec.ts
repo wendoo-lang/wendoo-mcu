@@ -255,12 +255,12 @@ describe("MicroBitDisplay light level", () => {
     assert.equal(display.getLightLevel(), 42);
   });
 
-  test("reset returns the reading to the default", () => {
+  test("reset leaves the reading", () => {
     const display = new MicroBitDisplay();
 
     display.setLightLevel(10);
     display.reset();
-    assert.equal(display.getLightLevel(), 128);
+    assert.equal(display.getLightLevel(), 10);
   });
 });
 

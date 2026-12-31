@@ -1,6 +1,6 @@
 import type { WendooEnvironment } from "@wendoo/core/app";
 import type { ErrorValue } from "@wendoo/core/runtime";
-import { buildWodalProgramImage, type WodalBuildInput } from "@wendoo/wodal";
+import { buildWodalProgramImage, type WodalBuildInput, type WodalBuildResult } from "@wendoo/wodal";
 import {
   GestureInjector,
   MicroBit,
@@ -9,6 +9,7 @@ import {
   WodalMicroBitRuntime,
 } from "@wendoo/wodal/targets/microbit-v2";
 import type { BoardColor } from "@/components/microbit-board/board-colors";
+import { programJsonFromImage } from "./firmware-deploy";
 import { SharedMedium } from "./shared-medium";
 
 /** One radio send buffered during a frame: its sender and the transmitted packet. */
@@ -51,6 +52,17 @@ export type FlashState =
   | { readonly status: "loaded" }
   | { readonly status: "failed"; readonly errors: readonly FlashDiagnostic[] };
 
+/** What building a brain gave, with the program as JSON text where the build succeeded. */
+interface BuiltProgram {
+  readonly built: WodalBuildResult;
+  readonly json: string | undefined;
+}
+
+function buildProgram(input: WodalBuildInput): BuiltProgram {
+  const built = buildWodalProgramImage(input);
+  return { built, json: built.ok ? programJsonFromImage(built.image) : undefined };
+}
+
 /** What a {@link SimulatorInstance} is for as long as it exists. */
 export interface InstanceIdentity {
   readonly id: string;
@@ -75,6 +87,9 @@ export class SimulatorInstance implements InstanceIdentity {
 
   /** Current flash state; `empty` until a program is flashed. */
   flashState: FlashState = { status: "empty" };
+
+  /** The program it runs, as {@link programJsonFromImage} gives it. Undefined unless `flashState` is `loaded`. */
+  programJson: string | undefined;
 
   constructor(
     { id, brainId, color }: InstanceIdentity,
@@ -183,13 +198,31 @@ export class MicrobitSimulator {
     return this.instances_;
   }
 
-  /** Builds and loads `input` onto the target instance, recording the resulting flash state. */
+  /** Builds and loads `input` onto the target instance, which starts anew, and records the resulting flash state. */
   flash(instanceId: string, input: WodalBuildInput): void {
     const instance = this.instances_.find((candidate) => candidate.id === instanceId);
-    if (!instance) {
-      return;
+    if (instance) {
+      this.load(instance, buildProgram(input));
     }
-    const built = buildWodalProgramImage(input);
+  }
+
+  /**
+   * Builds `input` and loads it onto every instance of `brainId` that does not run
+   * the same program already. Those that do run on.
+   */
+  reflash(brainId: string, input: WodalBuildInput): void {
+    const program = buildProgram(input);
+    for (const instance of this.instances_) {
+      const runsIt = program.json !== undefined && instance.programJson === program.json;
+      if (instance.brainId === brainId && !runsIt) {
+        this.load(instance, program);
+      }
+    }
+  }
+
+  /** Loads what a build gave onto `instance`, or stops it where the build failed, and records the flash state. */
+  private load(instance: SimulatorInstance, { built, json }: BuiltProgram): void {
+    instance.programJson = undefined;
     if (!built.ok) {
       // A failed build must not leave the previous program running: unload the
       // runtime so the device visibly goes dark.
@@ -202,6 +235,7 @@ export class MicrobitSimulator {
     }
     const loaded = instance.runtime.loadWodalProgramImage(built.image);
     if (loaded.ok) {
+      instance.programJson = json;
       this.applyFlashState(instance, { status: "loaded" });
       return;
     }
@@ -210,15 +244,6 @@ export class MicrobitSimulator {
       status: "failed",
       errors: loaded.errors.map((error) => ({ code: error.code, message: error.message })),
     });
-  }
-
-  /** Flashes every instance of `brainId` with a freshly built `input`. */
-  reflash(brainId: string, input: WodalBuildInput): void {
-    for (const instance of this.instances_) {
-      if (instance.brainId === brainId) {
-        this.flash(instance.id, input);
-      }
-    }
   }
 
   /**

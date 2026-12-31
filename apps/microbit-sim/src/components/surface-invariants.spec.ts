@@ -151,14 +151,21 @@ describe("the assistant region opens and takes the keyboard only when it should"
   });
 });
 
-describe("the brain editor cannot undo a brain's creation", () => {
-  test("BrainEditor.tsx reaches the store only to load and to save", () => {
-    const source = componentSource("BrainEditor.tsx");
+describe("the brain editor and the brains of the store", () => {
+  const source = componentSource("BrainEditor.tsx");
 
-    assert.ok(source.includes("store.getBrain("), "expected the editor to load the brain it edits");
-    assert.ok(source.includes("store.saveBrain("), "expected the editor to save on submit");
+  test("BrainEditor.tsx opens a brain in the one editing state the store keeps of it", () => {
+    assert.equal(indexesOf(source, /store\.brainEdits\.open\(brainId\)/).length, 1);
+    assert.match(source, /editingState=\{editingState\}/);
+    assert.doesNotMatch(source, /srcBrainDef|new BrainEditingState/);
+  });
 
-    assert.doesNotMatch(source, /removeBrain/);
+  test("closing it, however it is closed, stops the assistant and then hands over what waits", () => {
+    assert.match(source, /return \(\) => \{\s*assistant\.stopAll\(\);\s*store\.brainEdits\.close\(\);\s*\};/);
+  });
+
+  test("it cannot undo a brain's creation, nor drop its edits", () => {
+    assert.doesNotMatch(source, /removeBrain|forget/);
   });
 });
 

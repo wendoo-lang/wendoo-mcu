@@ -38,7 +38,7 @@ describe("MicroBit", () => {
     assert.equal(microbit.snapshot().messageBus.queuedEventCount, 0);
   });
 
-  it("applies host light-level input through the display and resets it on clear", () => {
+  it("applies host light-level input through the display and keeps it on clear", () => {
     const microbit = new MicroBit();
 
     // A fresh device rests at the default reading.
@@ -51,12 +51,13 @@ describe("MicroBit", () => {
     microbit.setLightLevel(1000);
     assert.equal(microbit.display.getLightLevel(), 255);
 
-    // Resetting the device returns the reading to the default.
+    // The light is the room's, so resetting the device leaves the reading.
+    microbit.setLightLevel(40);
     microbit.clear();
-    assert.equal(microbit.display.getLightLevel(), 128);
+    assert.equal(microbit.display.getLightLevel(), 40);
   });
 
-  it("applies host temperature input through the thermometer and resets it on clear", () => {
+  it("applies host temperature input through the thermometer and keeps it on clear", () => {
     const microbit = new MicroBit();
 
     // A fresh device rests at the default reading.
@@ -69,9 +70,9 @@ describe("MicroBit", () => {
     microbit.setTemperature(-5);
     assert.equal(microbit.thermometer.getTemperature(), -5);
 
-    // Resetting the device returns the reading to the default.
+    // The temperature is the room's, so resetting the device leaves the reading.
     microbit.clear();
-    assert.equal(microbit.thermometer.getTemperature(), 21);
+    assert.equal(microbit.thermometer.getTemperature(), -5);
   });
 
   it("queues logo touch input events", () => {

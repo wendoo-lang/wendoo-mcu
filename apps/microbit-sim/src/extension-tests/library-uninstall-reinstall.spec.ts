@@ -231,7 +231,7 @@ async function seedRestartedFlashedProject(): Promise<{
   const doClause = brainDef.pages().get(0)!.children().get(0)!.do();
   doClause.appendTile(steer);
   doClause.appendTile(makePositionVariable(first.store, brainDef, first.lastCompile));
-  await first.store.saveBrain(brainId, brainDef);
+  await first.host.saveBrainForKey(brainId, brainDef);
 
   // A second Cutebot brain that is never touched again: it
   // sits in the brain list from project load on.
@@ -241,7 +241,7 @@ async function seedRestartedFlashedProject(): Promise<{
   const untouchedDo = untouchedDef.pages().get(0)!.children().get(0)!.do();
   untouchedDo.appendTile(steer);
   untouchedDo.appendTile(makePositionVariable(first.store, untouchedDef, first.lastCompile));
-  await first.store.saveBrain(untouchedBrainId, untouchedDef);
+  await first.host.saveBrainForKey(untouchedBrainId, untouchedDef);
 
   // A bystander brain using no Cutebot tile at all.
   const bystanderBrainId = await first.store.addBrain("bystander");

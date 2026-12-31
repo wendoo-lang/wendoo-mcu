@@ -134,7 +134,7 @@ export class MicroBit {
    * Resets the device to a fresh power-on state: clears the display and speaker, releases the
    * buttons and logo, resets the accelerometer, I2C bus, GPIO pins, sensor driver, timer, message
    * bus, and serial buffers, and marks the device uninitialized. Persistent flash storage is not
-   * reset.
+   * reset, and neither are the light level and the temperature, which are the room's.
    */
   clear(): void {
     this.timer.reset();
@@ -146,7 +146,6 @@ export class MicroBit {
     this.buttonB.reset();
     this.logo.reset();
     this.accelerometer.reset();
-    this.thermometer.reset();
     this.i2c.reset();
     this.gpio.reset();
     this.sensorDriver.reset();

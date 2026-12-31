@@ -9,7 +9,7 @@ export interface UserCodeReflasherDeps {
   flashedBrainIds(): readonly string[];
   /** The cached definition for `brainId`, or undefined when it is not loaded. */
   getBrainDef(brainId: string): IBrainDef | undefined;
-  /** Rebuilds `brainId` from its latest definition and reflashes every instance associated with it. */
+  /** Rebuilds `brainId` from its latest definition and reflashes the instances of it whose program that changes. */
   reflashBrain(brainId: string): void;
 }
 

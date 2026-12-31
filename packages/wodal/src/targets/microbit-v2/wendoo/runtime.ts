@@ -184,7 +184,7 @@ export class WodalMicroBitRuntime {
     return this.loadedBrain?.events();
   }
 
-  /** Stops the current program and resets the device to a fresh power-on state. A no-op when none is loaded. */
+  /** Stops the current program and resets the device as {@link MicroBit.clear} does. A no-op when none is loaded. */
   unload(): void {
     if (this.loadedBrain === undefined) {
       return;
@@ -192,7 +192,7 @@ export class WodalMicroBitRuntime {
     this.resetDevice();
   }
 
-  /** Stops any running brain and resets the device to a fresh power-on state. */
+  /** Stops any running brain and resets the device as {@link MicroBit.clear} does. */
   private resetDevice(): void {
     this.loadedBrain?.shutdown();
     this.loadedBrain = undefined;
