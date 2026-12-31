@@ -1,0 +1,99 @@
+import { AppHostError } from "@wendoo/app-host";
+import { pickFile, toast } from "@wendoo/ui";
+import { useMemo, useRef, useState } from "react";
+import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
+import type { MicrobitSimEnvironmentStore } from "@/services/microbit-sim-environment-store";
+
+/** What a person does with projects, on the home screen and in the open project's header. */
+export interface ProjectActions {
+  /** Whether a project is being opened or closed. Until it is done, asking for another change does nothing. */
+  readonly isChanging: boolean;
+  openProject(id: string): void;
+  createProject(): void;
+  /** Have the person choose a file, and open the project it holds. */
+  importProject(): void;
+  deleteProject(id: string): void;
+  /** Save and close the open project, which leads to the home screen. */
+  goHome(): void;
+}
+
+/** Runs `work` unless a change of project it began before is still under way, and reports its failure. */
+type RunChange = (work: () => Promise<void>, failureText: (error: unknown) => string) => Promise<void>;
+
+/** The actions over the page's store. Use it once, above both views, so that one change is made at a time. */
+export function useProjectActions(): ProjectActions {
+  const store = useMicrobitSimEnvironment();
+  const [isChanging, setIsChanging] = useState(false);
+  const isChangingRef = useRef(false);
+  const actions = useMemo(
+    () =>
+      createActions(store, async (work, failureText) => {
+        if (isChangingRef.current) {
+          return;
+        }
+        isChangingRef.current = true;
+        setIsChanging(true);
+        try {
+          await work();
+        } catch (error) {
+          toast.error(failureText(error));
+        }
+        isChangingRef.current = false;
+        setIsChanging(false);
+      }),
+    [store]
+  );
+  return useMemo(() => ({ ...actions, isChanging }), [actions, isChanging]);
+}
+
+function openFailureText(error: unknown): string {
+  return error instanceof AppHostError && error.code === "PROJECT_ALREADY_OPEN_IN_ANOTHER_TAB"
+    ? "This project is already open in another tab"
+    : "Failed to open project";
+}
+
+function createActions(store: MicrobitSimEnvironmentStore, runChange: RunChange): Omit<ProjectActions, "isChanging"> {
+  return {
+    openProject: (id) => void runChange(() => store.switchProject(id), openFailureText),
+    createProject: () =>
+      void runChange(
+        () => store.createProject(),
+        () => "Failed to create project"
+      ),
+    importProject: () =>
+      void pickFile(".wendoo,.json").then((file) => {
+        if (!file) {
+          return;
+        }
+        return runChange(
+          () => importFrom(store, file),
+          (error) => (error instanceof Error ? error.message : "Failed to import project")
+        );
+      }),
+    deleteProject: (id) =>
+      void store.deleteProject(id).catch(() => {
+        toast.error("Failed to delete project");
+      }),
+    goHome: () =>
+      void runChange(
+        () => store.closeProject(),
+        () => "This project could not be saved, so it is still open"
+      ),
+  };
+}
+
+async function importFrom(store: MicrobitSimEnvironmentStore, file: File): Promise<void> {
+  const { success, diagnostics } = await store.importProject(file);
+  if (!success) {
+    toast.error(diagnostics.find(({ severity }) => severity === "error")?.message ?? "Import failed");
+    return;
+  }
+  const warnings = diagnostics.filter(({ severity }) => severity === "warning");
+  if (warnings.length > 0) {
+    toast.warning(`Imported with ${warnings.length} warning(s)`, {
+      description: warnings.map(({ message }) => message).join("\n"),
+    });
+  } else {
+    toast.success("Project imported");
+  }
+}

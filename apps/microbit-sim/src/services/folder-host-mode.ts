@@ -37,7 +37,9 @@ export function isRemovableDriveMissingError(error: unknown): boolean {
 
 /** Visibility of the app's top-level chrome sections. */
 export interface AppChrome {
-  /** Project dropdown menu (new, open, import, export, extensions). */
+  /** Home button, which closes the open project and leads to the home screen. */
+  readonly showHome: boolean;
+  /** Project dropdown menu (import, export, extensions). */
   readonly showProjectMenu: boolean;
   /** VS Code Bridge panel with the join-code flow. */
   readonly showBridgePanel: boolean;
@@ -57,6 +59,7 @@ export interface AppChrome {
 export function appChromeForMode(folderHostMode: boolean): AppChrome {
   return folderHostMode
     ? {
+        showHome: false,
         showProjectMenu: false,
         showBridgePanel: false,
         showSettings: false,
@@ -64,6 +67,7 @@ export function appChromeForMode(folderHostMode: boolean): AppChrome {
         showDocsPageLinks: false,
       }
     : {
+        showHome: true,
         showProjectMenu: true,
         showBridgePanel: true,
         showSettings: true,

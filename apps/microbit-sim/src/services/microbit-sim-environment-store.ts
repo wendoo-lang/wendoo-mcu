@@ -5,6 +5,8 @@ import {
   DEFAULT_PROJECT_NAME,
   type ImportResult,
   importProjectDocument,
+  nextProjectName,
+  type ProjectChangeReason,
   type ProjectFileSystem,
   ProjectManager,
   type ProjectManifest,
@@ -38,6 +40,7 @@ import {
   coreModule,
   createEntropySeededRng,
   createWendooEnvironment,
+  type IBrainDef,
   logger,
   type WendooEnvironment,
 } from "@wendoo/core/app";
@@ -177,9 +180,14 @@ function persistUiPreferences(projectId: string, prefs: UiPreferences): void {
   }
 }
 
+/** What the app shows: the home screen with the projects to choose from, or the open project. */
+export type AppView = "home" | "project";
+
 /**
  * Owns the long-lived microbit-sim app state: the caller-owned Wendoo
  * environment, the durable project lifecycle, and the user-managed brain list.
+ * Outside folder host mode it may stand with no project open; its brain list
+ * and fleet are then empty.
  *
  * Brains are a flat, dynamic list keyed by UUID with editable display names.
  * There is no archetype concept. React components consume the store through the
@@ -203,7 +211,16 @@ export class MicrobitSimEnvironmentStore {
 
   private _brainIds: readonly string[] = [];
   private _brains: readonly BrainRecord[] = [];
-  private _restoringFleet = false;
+  /**
+   * The project {@link _brainIds} belongs to, which every write of the brain index goes to.
+   * Undefined while no project is open and until the open one's list has been restored.
+   */
+  private _brainListProjectId: string | undefined;
+  /**
+   * The project the simulator's fleet belongs to, which every write of the fleet goes to.
+   * Undefined while no project is open and while the open one's fleet is being restored.
+   */
+  private _fleetProjectId: string | undefined;
   private readonly _brainsListeners = new Set<() => void>();
   private readonly _activeProjectListeners = new Set<() => void>();
 
@@ -240,7 +257,11 @@ export class MicrobitSimEnvironmentStore {
 
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
 
-  private _vfsRevisionWiringInitialized = false;
+  private _view: AppView;
+  private readonly _viewListeners = new Set<() => void>();
+  /** Settles once the project loaded last has its brain list and fleet restored. */
+  private _projectRestored: Promise<void> = Promise.resolve();
+  private _stopWatchingFiles: (() => void) | undefined;
   private readonly _vfsAssetUrlProvider: VfsAssetUrlProvider;
   private readonly _folderSession: FolderHostSession | undefined;
   private readonly _chrome: AppChrome;
@@ -261,6 +282,7 @@ export class MicrobitSimEnvironmentStore {
     this.activeDeviceProfile = activeDeviceProfile;
     this._folderSession = folderSession;
     this._chrome = appChromeForMode(folderSession !== undefined);
+    this._view = folderSession ? "project" : "home";
     // In folder host mode the app runs in a webview iframe whose sandbox blocks
     // window.print(); route printing to the host, which opens the document in
     // the system browser. In browser mode printing stays the default window.print().
@@ -270,7 +292,7 @@ export class MicrobitSimEnvironmentStore {
         }
       : undefined;
     this._vfsAssetUrlProvider = createVfsAssetUrlProvider({
-      getProjectFileSystem: () => this.host.servedProjectFileSystem,
+      getProjectFileSystem: () => (this.host.activeProjectManifest ? this.host.servedProjectFileSystem : undefined),
       getVfsRevision: () => this.host.getVfsRevisionSnapshot(),
     });
     const activity = createPersonActivity();
@@ -301,6 +323,7 @@ export class MicrobitSimEnvironmentStore {
       activity,
     });
     this.simulator = new MicrobitSimulator(host.env);
+    this.simulator.setInstances([]);
     this._userCodeReflasher = new UserCodeReflasher({
       flashedBrainIds: () =>
         this.simulator
@@ -314,7 +337,9 @@ export class MicrobitSimEnvironmentStore {
     });
     // The instance-list listener fires on fleet changes (add/remove/flash), not on per-tick device updates.
     this.simulator.subscribeToInstances(() => {
-      void this.persistSimulatorState();
+      this.persistSimulatorState().catch((error) => {
+        logger.error("[microbit-sim] saving the simulator fleet failed", error);
+      });
       this._speakerAudio.retain(new Set(this.simulator.getInstances().map((instance) => instance.id)));
     });
     // Route each instance's VM fiber faults into the faulting brain's runtime-fault buffer.
@@ -327,12 +352,18 @@ export class MicrobitSimEnvironmentStore {
         this._speakerAudio.sync(instance.id, instance.snapshot().speaker.playing);
       }
     });
+    this.host.onProjectUnloading(() => {
+      this.letGoOfProject();
+    });
     this.host.onProjectLoaded(() => {
-      const prefs = loadUiPreferences(this.host.projectManager.activeProject!.manifest.id);
-      // A project opened in place of another never connects its bridge by itself. The project the
-      // page starts with is read in `initialize`, which keeps the saved toggle.
-      this._uiPreferences = { ...prefs, bridgeEnabled: false };
-      void this.reloadProjectState();
+      // A project opened after the page has started never connects its bridge by itself. The project
+      // the page starts with is taken up in `initialize`, which keeps the saved toggle.
+      this.takeUpProject({ bridgeEnabled: false });
+    });
+    this.host.projectManager.onActiveProjectChange((project) => {
+      if (!project) {
+        this.setView("home");
+      }
     });
     if (folderSession) {
       this.host.onCompilerControlledFilesChanged(() => {
@@ -355,7 +386,7 @@ export class MicrobitSimEnvironmentStore {
         filesystemOptions: {
           shouldExclude: (path) => isCompilerControlledPath(path, microbitMounts),
         },
-        ...(folderSession ? {} : { lock: createWebLocksProjectLock(appName) }),
+        ...(folderSession ? {} : { lock: createWebLocksProjectLock(appName), allowsNoProject: true }),
         defaultExtensions: microbitDefaultExtensions,
       }),
       modules: [coreModule(), createWodalSharedModule(), activeProfile.createWendooModule()],
@@ -381,17 +412,17 @@ export class MicrobitSimEnvironmentStore {
     return instance;
   }
 
-  /** Opens or creates the durable default project. */
+  /**
+   * Opens the project this tab had open before a reload, or leaves none open.
+   * In folder host mode it opens the workspace folder's project and applies
+   * each change the host observes in the folder. A page that shows no project
+   * does not call it.
+   */
   async initialize(): Promise<void> {
     await this.host.initialize(DEFAULT_PROJECT_NAME);
-    const activeProject = this.host.projectManager.activeProject;
-    if (activeProject) {
-      this._uiPreferences = loadUiPreferences(activeProject.manifest.id);
-    }
-    await this.reloadProjectState();
-    if (!this._vfsRevisionWiringInitialized) {
-      this.initVfsRevisionWiring();
-      this._vfsRevisionWiringInitialized = true;
+    if (this.host.activeProjectManifest) {
+      this.takeUpProject();
+      await this._projectRestored;
     }
     if (this._folderSession) {
       this._folderSession.onExternalChange((change) => {
@@ -426,17 +457,77 @@ export class MicrobitSimEnvironmentStore {
   }
 
   /**
-   * Bumps the VFS revision on every local file-system change, re-subscribing
-   * to the new project's file system on each project load.
+   * Takes up the project just loaded: its preferences, its files, its brain
+   * list and its fleet. The view turns to it once all are restored. `overrides`
+   * stand in place of its stored preferences.
    */
-  private initVfsRevisionWiring(): void {
-    let unsubLocalChange = this.projectFileSystem.onLocalChange(() => this.bumpVfsRevision());
-    this.host.onProjectLoaded(() => {
-      unsubLocalChange();
-      unsubLocalChange = this.projectFileSystem.onLocalChange(() => this.bumpVfsRevision());
-      this.bumpVfsRevision();
+  private takeUpProject(overrides: Partial<UiPreferences> = {}): void {
+    const { id } = this.host.projectManager.activeProject!.manifest;
+    this._uiPreferences = { ...loadUiPreferences(id), ...overrides };
+    this._stopWatchingFiles = this.projectFileSystem.onLocalChange(() => this.bumpVfsRevision());
+    this.bumpVfsRevision();
+    this._projectRestored = this.restoreProject(id);
+  }
+
+  /**
+   * Restores the brain list and the fleet of the project `id` and shows it.
+   * No change of project begins while this runs, and nothing is restored when
+   * `id` is no longer open by its turn.
+   */
+  private async restoreProject(id: string): Promise<void> {
+    await this.host.projectManager.whileOpen(id, async () => {
+      await this.reloadBrains(id);
+      await this.reloadSimulatorState(id);
+      this.setView("project");
     });
   }
+
+  /** Lets go of everything held for the project that is unloading, and writes none of it. */
+  private letGoOfProject(): void {
+    // Without an owner the brain list and the fleet are not written, so emptying them stores nothing.
+    this._brainListProjectId = undefined;
+    this._fleetProjectId = undefined;
+    this._stopWatchingFiles?.();
+    this._stopWatchingFiles = undefined;
+    this._uiPreferences = { ...DEFAULT_UI_PREFS };
+    this.assistant.stopAll();
+    this.simulator.stop();
+    this.simulator.setInstances([]);
+    this._userCodeReflasher.cancelPending();
+    this._brainIds = [];
+    this.rebuildBrains();
+    this.notifyBrainsChanged();
+    this._runtimeFaults.clear();
+    this.notifyRuntimeFaultsChanged();
+  }
+
+  private setView(view: AppView): void {
+    if (view === this._view) {
+      return;
+    }
+    this._view = view;
+    for (const listener of this._viewListeners) {
+      listener();
+    }
+  }
+
+  /**
+   * What to show now, for `useSyncExternalStore`. `project` from when a
+   * project's brain list and fleet have been restored until none is open any
+   * more, so it stays while one project takes the place of another. Always
+   * `project` in folder host mode.
+   */
+  getView = (): AppView => {
+    return this._view;
+  };
+
+  /** Subscribes to {@link getView}. Returns an unsubscribe function. */
+  subscribeToView = (listener: () => void): (() => void) => {
+    this._viewListeners.add(listener);
+    return () => {
+      this._viewListeners.delete(listener);
+    };
+  };
 
   /** Caller-owned Wendoo environment shared across the app. */
   get env(): WendooEnvironment {
@@ -448,7 +539,7 @@ export class MicrobitSimEnvironmentStore {
     return this.host.projectManager;
   }
 
-  /** Active project file system. */
+  /** Active project file system. Throws `NO_ACTIVE_PROJECT` when no project is open. */
   get projectFileSystem(): ProjectFileSystem {
     return this.host.projectFileSystem;
   }
@@ -457,6 +548,7 @@ export class MicrobitSimEnvironmentStore {
    * File system the VFS asset-url provider resolves assets from: the raw
    * project files plus compiler-controlled files, including the
    * installed-extensions tree, so extension tile icons and docs resolve.
+   * Throws `NO_ACTIVE_PROJECT` when no project is open.
    */
   get servedProjectFileSystem(): ProjectFileSystem {
     return this.host.servedProjectFileSystem;
@@ -472,19 +564,32 @@ export class MicrobitSimEnvironmentStore {
     return this.host.onProjectLoaded(listener);
   }
 
-  /** Registers a listener fired before the active project unloads. */
-  onProjectUnloading(listener: () => void): () => void {
+  /** Registers a listener fired before the active project unloads. It is told why the project closes. */
+  onProjectUnloading(listener: (reason: ProjectChangeReason) => void): () => void {
     return this.host.onProjectUnloading(listener);
   }
 
-  /** Creates a durable project and makes it active. */
-  async createProject(name: string): Promise<void> {
-    await this.host.createProject(name);
+  /** Creates an empty project under the next free name and opens it. Resolves once it is shown. */
+  async createProject(): Promise<void> {
+    const taken = (await this.projectManager.listProjects()).map((project) => project.name);
+    await this.host.createProject(nextProjectName(taken));
+    await this._projectRestored;
   }
 
-  /** Switches the active project within the current collection. */
+  /** Opens a project of the active collection. Resolves once it is shown. */
   async switchProject(id: string): Promise<void> {
     await this.host.switchProject(id);
+    await this._projectRestored;
+  }
+
+  /** Saves and closes the open project. Rejects, with the project still open, when it cannot be saved. */
+  async closeProject(): Promise<void> {
+    await this.host.closeProject();
+  }
+
+  /** Deletes a project that is not open. */
+  async deleteProject(id: string): Promise<void> {
+    await this.projectManager.delete(id);
   }
 
   /** Renames the active project. */
@@ -495,12 +600,7 @@ export class MicrobitSimEnvironmentStore {
     }
   }
 
-  /** Lists durable projects in the active collection. */
-  async listProjects(): Promise<ProjectManifest[]> {
-    return this.host.projectManager.listProjects();
-  }
-
-  /** Imports a `.wendoo` file as a new durable project and switches to it on success. */
+  /** Imports a `.wendoo` file as a new durable project and opens it on success. Resolves once it is shown. */
   async importProject(file: File): Promise<ImportResult> {
     const result = await importProjectDocument(file, appName, this.host.projectManager, {
       appChunkCallback: translateMicrobitSimAppChunk,
@@ -539,11 +639,7 @@ export class MicrobitSimEnvironmentStore {
     const brainDef = this.env.withServices((services) => BrainDef.emptyBrainDef(services, name));
     // Invariant: microbit-sim keys host brain storage by the brain's own id.
     const id = brainDef.id();
-    await this.host.saveBrainForKey(id, brainDef);
-    this._brainIds = [...this._brainIds, id];
-    await this.persistBrainIndex();
-    this.rebuildBrains();
-    this.notifyBrainsChanged();
+    await this.saveNewBrain(id, brainDef);
     return id;
   }
 
@@ -562,27 +658,39 @@ export class MicrobitSimEnvironmentStore {
       brainDef.appendNewPage();
     }
     const id = brainDef.id();
+    await this.saveNewBrain(id, brainDef);
+    return id;
+  }
+
+  /** Stores a brain in the open project and adds it to the brain list, unless that project has closed meanwhile. */
+  private async saveNewBrain(id: string, brainDef: IBrainDef): Promise<void> {
+    const projectId = this.activeProjectManifest?.id;
     await this.host.saveBrainForKey(id, brainDef);
-    this._brainIds = [...this._brainIds, id];
+    if (this._brainListProjectId !== projectId) {
+      return;
+    }
+    if (!this._brainIds.includes(id)) {
+      this._brainIds = [...this._brainIds, id];
+    }
     await this.persistBrainIndex();
     this.rebuildBrains();
     this.notifyBrainsChanged();
-    return id;
   }
 
   /** Removes a brain and its stored definition, unflashing any instance running it and dropping its runtime faults. */
   async removeBrain(id: string): Promise<void> {
+    const projectId = this.activeProjectManifest?.id;
     await this.host.removeBrain(id);
+    if (this._brainListProjectId !== projectId) {
+      return;
+    }
     this._brainIds = this._brainIds.filter((brainId) => brainId !== id);
     await this.persistBrainIndex();
     this.rebuildBrains();
     this.notifyBrainsChanged();
     this.simulator.unflash(id);
     if (this._runtimeFaults.delete(id)) {
-      this._runtimeFaultsRevision++;
-      for (const listener of this._runtimeFaultsListeners) {
-        listener();
-      }
+      this.notifyRuntimeFaultsChanged();
     }
   }
 
@@ -807,6 +915,10 @@ export class MicrobitSimEnvironmentStore {
         ? next.slice(next.length - MicrobitSimEnvironmentStore.RUNTIME_FAULT_CAP)
         : next;
     this._runtimeFaults.set(fault.brainId, capped);
+    this.notifyRuntimeFaultsChanged();
+  }
+
+  private notifyRuntimeFaultsChanged(): void {
     this._runtimeFaultsRevision++;
     for (const listener of this._runtimeFaultsListeners) {
       listener();
@@ -985,12 +1097,6 @@ export class MicrobitSimEnvironmentStore {
     this.host.dispose();
   }
 
-  /** Restores brain list and simulator fleet from the active project. Runs after the host loads its brain cache. */
-  private async reloadProjectState(): Promise<void> {
-    await this.reloadBrains();
-    await this.reloadSimulatorState();
-  }
-
   /**
    * Publishes the compiler-controlled file set and the installed
    * fetched-extension provenance to the folder-session host. A no-op outside
@@ -1014,40 +1120,43 @@ export class MicrobitSimEnvironmentStore {
    * simulator chunk restores the fleet.
    */
   private async refreshFromExternalManifest(): Promise<void> {
+    const projectId = this.activeProjectId();
     const { changed, removed } = await this.host.reconcileBrainsFromStore();
-    await this.reloadBrains();
+    await this.reloadBrains(projectId);
     for (const id of removed) {
       this.simulator.unflash(id);
     }
     for (const id of changed) {
       await this.reflashBrain(id);
     }
-    const raw = await this.readAppData(SIMULATOR_STATE_KEY);
+    const raw = await this.readAppData(SIMULATOR_STATE_KEY, projectId);
     const stored = parseSimulatorState(raw);
     if (stored && JSON.stringify(stored) !== JSON.stringify(this.simulatorStateSnapshot())) {
-      await this.reloadSimulatorState();
+      await this.reloadSimulatorState(projectId);
     }
   }
 
   /**
-   * Read one of the active project's app-data records. Returns undefined when
+   * Read one of a project's app-data records. Returns undefined when
    * the record is absent and when the store could not serve it, so a store
    * that cannot be read restores the same state an empty store does. The
    * failure the host recorded for the load is what withholds the writes.
    *
    * @param key - App-data key to read.
+   * @param projectId - The project the record belongs to.
    */
-  private async readAppData(key: string): Promise<string | undefined> {
+  private async readAppData(key: string, projectId: string): Promise<string | undefined> {
     try {
-      return await this.host.projectManager.loadAppData(key);
+      return await this.host.projectManager.loadAppData(key, projectId);
     } catch (error) {
       logger.warn(`Failed to read project app data "${key}":`, error);
       return undefined;
     }
   }
 
-  private async reloadBrains(): Promise<void> {
-    const raw = await this.readAppData(BRAINS_INDEX_KEY);
+  /** Restores the brain list of the project `projectId`, the open one. Runs after the host loads its brain cache. */
+  private async reloadBrains(projectId: string): Promise<void> {
+    const raw = await this.readAppData(BRAINS_INDEX_KEY, projectId);
     const indexed = parseBrainIndex(raw);
     // Reconcile against the host cache (the source of truth for which brains exist): keep the index
     // order for brains that exist, drop dangling ids, and append cached brains the index omits (e.g. an
@@ -1057,11 +1166,14 @@ export class MicrobitSimEnvironmentStore {
     const ordered = indexed.filter((id) => cachedSet.has(id));
     const orderedSet = new Set(ordered);
     this._brainIds = [...ordered, ...cached.filter((id) => !orderedSet.has(id))];
+    this._brainListProjectId = projectId;
     const changed = this._brainIds.length !== indexed.length || this._brainIds.some((id, i) => id !== indexed[i]);
     // An unreadable brain record leaves the cache empty, so the reconciled order
     // omits every stored brain; persisting it would drop the saved order.
     if (changed && !this.host.projectRecordFailure) {
-      await this.persistBrainIndex();
+      await this.persistBrainIndex().catch((error) => {
+        logger.error("[microbit-sim] saving the restored brain list failed", error);
+      });
     }
     this.rebuildBrains();
     this.notifyBrainsChanged();
@@ -1072,19 +1184,27 @@ export class MicrobitSimEnvironmentStore {
     this._brains = this._brainIds.map((id) => ({ id, name: this.host.getCachedBrain(id)?.name() ?? "" }));
   }
 
+  /** Stores the brain list with the project it belongs to. Stores nothing while it belongs to none. */
   private async persistBrainIndex(): Promise<void> {
-    await this.host.projectManager.saveAppData(BRAINS_INDEX_KEY, JSON.stringify(this._brainIds));
+    if (this._brainListProjectId === undefined) {
+      return;
+    }
+    await this.host.projectManager.saveAppData(
+      BRAINS_INDEX_KEY,
+      JSON.stringify(this._brainIds),
+      this._brainListProjectId
+    );
   }
 
   /**
-   * Restores the simulator fleet from durable state: recreates the saved instances in order and
-   * re-flashes each from its brain. An instance whose brain no longer exists is left empty. Absent or
-   * malformed state restores a single empty instance.
+   * Restores the simulator fleet of the project `projectId`, the open one, from durable state:
+   * recreates the saved instances in order and re-flashes each from its brain. An instance whose
+   * brain no longer exists is left empty. Absent or malformed state restores a single empty instance.
    */
-  private async reloadSimulatorState(): Promise<void> {
-    const raw = await this.readAppData(SIMULATOR_STATE_KEY);
+  private async reloadSimulatorState(projectId: string): Promise<void> {
+    const raw = await this.readAppData(SIMULATOR_STATE_KEY, projectId);
     const state = parseSimulatorState(raw);
-    this._restoringFleet = true;
+    this._fleetProjectId = undefined;
     try {
       if (!state || state.order.length === 0) {
         // No saved fleet: one fresh empty instance (the simulator mints its id).
@@ -1104,11 +1224,13 @@ export class MicrobitSimEnvironmentStore {
         }
       }
     } finally {
-      this._restoringFleet = false;
+      this._fleetProjectId = projectId;
     }
     if (!state || state.order.length === 0) {
       // Persist the freshly minted default fleet so its id is reused on the next load.
-      await this.persistSimulatorState();
+      await this.persistSimulatorState().catch((error) => {
+        logger.error("[microbit-sim] saving the restored simulator fleet failed", error);
+      });
     }
     // Drop any reflash the load-time compile queued.
     this._userCodeReflasher.cancelPending();
@@ -1129,16 +1251,20 @@ export class MicrobitSimEnvironmentStore {
   }
 
   /**
-   * Persists the current fleet as durable project state. Persists nothing
-   * while a restore is in flight, and nothing while the load hit a stored
-   * record the store could not serve: the fleet then holds one fresh instance
-   * and would replace the saved one.
+   * Stores the current fleet with the project it belongs to. Stores nothing
+   * while it belongs to none, and nothing while the load hit a stored record
+   * the store could not serve: the fleet then holds one fresh instance and
+   * would replace the saved one.
    */
   private async persistSimulatorState(): Promise<void> {
-    if (this._restoringFleet || this.host.projectRecordFailure) {
+    if (this._fleetProjectId === undefined || this.host.projectRecordFailure) {
       return;
     }
-    await this.host.projectManager.saveAppData(SIMULATOR_STATE_KEY, JSON.stringify(this.simulatorStateSnapshot()));
+    await this.host.projectManager.saveAppData(
+      SIMULATOR_STATE_KEY,
+      JSON.stringify(this.simulatorStateSnapshot()),
+      this._fleetProjectId
+    );
   }
 
   private notifyBrainsChanged(): void {

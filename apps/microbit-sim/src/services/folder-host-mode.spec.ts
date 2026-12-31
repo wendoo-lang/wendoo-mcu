@@ -52,6 +52,7 @@ describe("isRemovableDriveMissingError", () => {
 describe("appChromeForMode", () => {
   it("keeps the full default-mode chrome", () => {
     assert.deepStrictEqual(appChromeForMode(false), {
+      showHome: true,
       showProjectMenu: true,
       showBridgePanel: true,
       showSettings: true,
@@ -62,6 +63,7 @@ describe("appChromeForMode", () => {
 
   it("hides project-management and bridge chrome in folder host mode", () => {
     assert.deepStrictEqual(appChromeForMode(true), {
+      showHome: false,
       showProjectMenu: false,
       showBridgePanel: false,
       showSettings: false,

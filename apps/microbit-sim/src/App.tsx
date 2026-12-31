@@ -1,25 +1,37 @@
 import { DocsSidebar, DocsSidebarProvider } from "@wendoo/docs";
 import { Toaster } from "@wendoo/ui";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   createMicrobitTileVisualResolver,
   microbitDataTypeIcons,
   microbitDataTypeNames,
   microbitLiteralTypes,
 } from "./brain/editor-config";
-import { BrainList } from "./components/BrainList";
-import { BridgePanel } from "./components/BridgePanel";
-import { ProjectHeader } from "./components/ProjectHeader";
 import { useResolutionWarningsToast } from "./components/ResolutionWarningsToast";
-import { Simulator } from "./components/Simulator";
 import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import { createDocsTileCatalog, createMicrobitDocsRegistry } from "./docs/docs-registry";
+import { HomeView } from "./HomeView";
+import { useProjectActions } from "./hooks/use-project-actions";
+import { useProjectNotices } from "./hooks/use-project-notices";
+import { ProjectView } from "./ProjectView";
 
-/** Root application component for the Wendoo micro:bit target. */
+/** The app: the home screen or the open project, with the documentation panel and the toasts over both. */
 export function App() {
   const store = useMicrobitSimEnvironment();
   const chrome = store.chrome;
   useResolutionWarningsToast();
+  useProjectNotices();
+  const projectActions = useProjectActions();
+  const view = useSyncExternalStore(store.subscribeToView, store.getView);
+  const arrivalRef = useRef<HTMLHeadingElement>(null);
+  const shownViewRef = useRef(view);
+  useEffect(() => {
+    if (shownViewRef.current === view) {
+      return;
+    }
+    shownViewRef.current = view;
+    arrivalRef.current?.focus();
+  }, [view]);
   // Rebuild the registry when user tiles install so their doc entries stay current,
   // and the visual resolver when the VFS revision advances so tile icons re-resolve.
   const docRevision = useSyncExternalStore(store.subscribeToDocRevision, store.getDocRevisionSnapshot);
@@ -50,27 +62,14 @@ export function App() {
       printTransport={store.printTransport}
       resolveTileVisual={docsResolveTileVisual}
     >
-      <div className="min-h-screen">
-        <ProjectHeader />
-        <main className="p-4 sm:p-6">
-          <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-8 lg:grid-cols-2">
-            {/* On a single column the wrapper dissolves (display: contents), making all three
-                sections grid items so the bridge panel can order below the simulator. */}
-            <div className="contents lg:block lg:space-y-8">
-              <BrainList />
-              {chrome.showBridgePanel && (
-                <div className="order-last">
-                  <BridgePanel />
-                </div>
-              )}
-            </div>
-            <Simulator />
-          </div>
-        </main>
-        <Toaster />
-      </div>
+      {view === "home" ? (
+        <HomeView projectActions={projectActions} arrivalRef={arrivalRef} />
+      ) : (
+        <ProjectView projectActions={projectActions} arrivalRef={arrivalRef} />
+      )}
       {/* Docs sidebar -- fixed overlay, sibling to the main layout */}
       <DocsSidebar />
+      <Toaster />
     </DocsSidebarProvider>
   );
 }

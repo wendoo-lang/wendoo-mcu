@@ -16,7 +16,7 @@ interface ModalProps {
   children: ReactNode;
 }
 
-/** Modal panel used by the project dialogs, backed by the shared Dialog primitives. */
+/** Modal panel used by the app's dialogs, backed by the shared Dialog primitives. */
 export function Modal({ title, onClose, onCloseAutoFocus, children }: ModalProps) {
   // The dialog unmounts while still open, which skips the Dialog primitives' own
   // focus restore; return focus to the opening control explicitly.

@@ -39,3 +39,45 @@ export function deviceLedGlow(brightness: number): string | undefined {
   const alpha = (kDeviceGlowAlpha * scale).toFixed(3);
   return `0 0 ${blur}px ${kDeviceGlowSpread}px rgba(239, 68, 68, ${alpha})`;
 }
+
+/** Fill color of an unlit LED on the board drawing. */
+const kBoardLedOff = "#2b2b2b";
+
+/** Red, green and blue of the faintest lit LED on the board drawing. */
+const kBoardLedFaint = [120, 30, 24];
+
+/** Red, green and blue of a full-brightness LED on the board drawing. */
+const kBoardLedFull = [255, 205, 192];
+
+/**
+ * Fill color of an LED on the board drawing: a dark gray when unlit, and from a
+ * deep red to a pale, almost white red as the brightness rises.
+ *
+ * @param brightness - LED brightness, 0 (unlit) to 255 (full).
+ */
+export function boardLedColor(brightness: number): string {
+  if (brightness <= 0) {
+    return kBoardLedOff;
+  }
+  const channels = kBoardLedFaint.map((faint, i) =>
+    Math.round(faint + ((kBoardLedFull[i] - faint) * brightness) / 255)
+  );
+  return `rgb(${channels.join(",")})`;
+}
+
+/**
+ * Opacity of the red glow around an LED on the board drawing, 0 to 1. An unlit
+ * LED has none.
+ *
+ * @param brightness - LED brightness, 0 (unlit) to 255 (full).
+ */
+export function boardLedGlowOpacity(brightness: number): number {
+  return brightness <= 0 ? 0 : 0.3 + (0.7 * brightness) / 255;
+}
+
+/** Radial gradient stops, center to rim, of the glow around a lit LED on the board drawing. */
+export const kBoardLedGlowStops: readonly { offset: number; color: string; opacity: number }[] = [
+  { offset: 0, color: "#ff4a36", opacity: 0.95 },
+  { offset: 0.45, color: "#ff3a28", opacity: 0.5 },
+  { offset: 1, color: "#ff2a18", opacity: 0 },
+];

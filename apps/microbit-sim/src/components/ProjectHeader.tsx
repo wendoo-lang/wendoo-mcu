@@ -15,7 +15,6 @@ import {
   DropdownMenuTrigger,
   downloadTextFile,
   ExtensionBrowserDialog,
-  pickFile,
   toast,
 } from "@wendoo/ui";
 import {
@@ -24,16 +23,16 @@ import {
   ChevronDown,
   Download,
   ExternalLink,
-  FilePlus,
-  FolderOpen,
   Globe,
+  House,
   Info,
   Menu,
   Settings,
   Upload,
 } from "lucide-react";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
+import type { ProjectActions } from "@/hooks/use-project-actions";
 import { collectMicrobitLibraryUninstallImpact } from "@/services/library-uninstall-guard";
 import { microbitEmbeddedExtensions } from "@/services/microbit-embedded-extensions";
 import {
@@ -49,13 +48,11 @@ import {
 import { ConfirmDialog } from "./ConfirmDialog";
 import { GithubIcon } from "./GithubIcon";
 import { InlineRename } from "./InlineRename";
-import { NewProjectDialog } from "./NewProjectDialog";
-import { ProjectPickerDialog } from "./ProjectPickerDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { UninstallImpactMessage } from "./UninstallImpactMessage";
 import { WendooLogotype } from "./WendooLogo";
 
-type OpenDialog = "none" | "new" | "open" | "settings" | "extensions";
+type OpenDialog = "none" | "settings" | "extensions";
 
 /** An uninstall waiting on the in-use confirmation dialog. */
 interface PendingUninstall {
@@ -93,8 +90,14 @@ function projectFilename(name: string): string {
   return `${slug || "project"}.wendoo`;
 }
 
-/** Top bar showing the active project with create, open, import, and export controls. */
-export function ProjectHeader() {
+interface ProjectHeaderProps {
+  projectActions: ProjectActions;
+  /** Set to the element that takes the keyboard when the app comes to the open project. */
+  arrivalRef: RefObject<HTMLHeadingElement | null>;
+}
+
+/** Top bar of the open project: the way home, its name with its rename, and its import, export and library controls. */
+export function ProjectHeader({ projectActions, arrivalRef }: ProjectHeaderProps) {
   const store = useMicrobitSimEnvironment();
   const chrome = store.chrome;
   const projectName = useSyncExternalStore(store.subscribeToActiveProject, store.getActiveProjectName);
@@ -239,27 +242,6 @@ export function ProjectHeader() {
     await performExport();
   };
 
-  const handleImport = async () => {
-    const file = await pickFile(".wendoo,.json");
-    if (!file) {
-      return;
-    }
-    const result = await store.importProject(file);
-    if (!result.success) {
-      const error = result.diagnostics.find((diagnostic) => diagnostic.severity === "error");
-      toast.error(error?.message ?? "Import failed");
-      return;
-    }
-    const warnings = result.diagnostics.filter((diagnostic) => diagnostic.severity === "warning");
-    if (warnings.length > 0) {
-      toast.warning(`Imported with ${warnings.length} warning(s)`, {
-        description: warnings.map((warning) => warning.message).join("\n"),
-      });
-    } else {
-      toast.success("Project imported");
-    }
-  };
-
   return (
     <header className="border-b border-border bg-header">
       <div
@@ -268,7 +250,7 @@ export function ProjectHeader() {
       />
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-y-2 px-4 py-3 sm:px-6">
         <div className="flex items-baseline gap-2">
-          <h1 className="flex items-baseline gap-2 text-base font-bold">
+          <h1 ref={arrivalRef} tabIndex={-1} className="flex items-baseline gap-2 text-base font-bold outline-none">
             <span className="sr-only">Wendoo</span>
             <WendooLogotype className="h-5 w-auto translate-y-[10.5%]" />
             <span aria-hidden="true">/</span>
@@ -278,6 +260,20 @@ export function ProjectHeader() {
           <InlineRename value={projectName} ariaLabel="project name" onRename={(name) => store.renameProject(name)} />
         </div>
         <div className="flex flex-wrap gap-2">
+          {chrome.showHome && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="home-button"
+              // Not `disabled`, which would drop the keyboard while the project closes. The action itself does nothing then.
+              aria-disabled={projectActions.isChanging}
+              onClick={projectActions.goHome}
+            >
+              <House />
+              Home
+            </Button>
+          )}
           {chrome.showProjectMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -287,16 +283,11 @@ export function ProjectHeader() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem data-testid="new-project-button" onClick={() => setDialog("new")}>
-                  <FilePlus />
-                  New project...
-                </DropdownMenuItem>
-                <DropdownMenuItem data-testid="open-project-button" onClick={() => setDialog("open")}>
-                  <FolderOpen />
-                  Open...
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem data-testid="import-project-button" onClick={() => void handleImport()}>
+                <DropdownMenuItem
+                  data-testid="import-project-button"
+                  disabled={projectActions.isChanging}
+                  onClick={projectActions.importProject}
+                >
                   <Upload />
                   Import...
                 </DropdownMenuItem>
@@ -410,8 +401,6 @@ export function ProjectHeader() {
           }}
         />
       )}
-      {dialog === "new" && <NewProjectDialog onClose={() => setDialog("none")} />}
-      {dialog === "open" && <ProjectPickerDialog onClose={() => setDialog("none")} />}
       {dialog === "settings" && <SettingsDialog onClose={() => setDialog("none")} />}
       {unstableExportDependencies !== null && (
         <ConfirmDialog

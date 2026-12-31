@@ -39,11 +39,14 @@ async function bootstrap(mount: HTMLElement): Promise<void> {
     }
   });
 
-  await store.initialize();
+  const isDocsPage = window.location.pathname.startsWith("/docs");
+  if (!isDocsPage) {
+    await store.initialize();
+  }
   createRoot(mount).render(
     <StrictMode>
       <MicrobitSimEnvironmentProvider value={store}>
-        {window.location.pathname.startsWith("/docs") ? <DocsPage /> : <App />}
+        {isDocsPage ? <DocsPage /> : <App />}
       </MicrobitSimEnvironmentProvider>
     </StrictMode>
   );

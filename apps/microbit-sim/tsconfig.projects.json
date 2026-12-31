@@ -21,7 +21,9 @@
         "src/components/InstanceCard.tsx",
         "src/components/LightLevelSlider.tsx",
         "src/components/TemperatureSlider.tsx",
-        "src/components/UninstallImpactMessage.tsx"
+        "src/components/UninstallImpactMessage.tsx",
+        "src/components/microbit-board/BoardButtons.tsx",
+        "src/components/microbit-board/MicrobitBoard.tsx"
       ]
     },
     {

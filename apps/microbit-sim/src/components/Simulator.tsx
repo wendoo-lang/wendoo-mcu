@@ -9,12 +9,15 @@ export function Simulator() {
   const store = useMicrobitSimEnvironment();
   const brains = useSyncExternalStore(store.subscribeToBrains, store.getBrains);
   const instances = useSyncExternalStore(store.simulator.subscribeToInstances, store.simulator.getInstances);
+  const projectId = useSyncExternalStore(store.subscribeToActiveProject, () => store.activeProjectManifest?.id);
   const headingId = useId();
 
+  // The store stops the simulator as a project unloads, so each project starts it again.
   useEffect(() => {
+    void projectId;
     store.simulator.start();
     return () => store.simulator.stop();
-  }, [store]);
+  }, [store, projectId]);
 
   // Browsers block the Web Audio API until a user gesture; unlock sim audio on the first interaction.
   useEffect(() => {
