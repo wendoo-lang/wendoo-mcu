@@ -16,7 +16,7 @@ import {
 import { AccelerometerGesture } from "../../../../core/accelerometer";
 import { getMicroBitContextDevice } from "../context";
 import { Modifier } from "../modifiers";
-import { MicroBitV2HostActions } from "../tile-ids";
+import { MicroBitV2HostActions, MotionCapabilityBitSet } from "../tile-ids";
 
 const callDef = mkCallDef(
   bag(
@@ -83,4 +83,5 @@ export const gestureSensor: CreateHostSensorOptions = {
   isAsync: false,
   outputType: CoreTypeIds.Boolean,
   metadata: { label: "gesture" },
+  capabilities: MotionCapabilityBitSet,
 };

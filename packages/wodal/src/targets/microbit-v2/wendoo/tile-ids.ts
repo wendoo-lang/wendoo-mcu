@@ -8,7 +8,7 @@
  * `mkParameterTileId`.
  */
 
-import type { HostActionIds } from "@wendoo/core/app";
+import { APP_CAPABILITY_BIT_OFFSET, BitSet, type HostActionIds } from "@wendoo/core/app";
 
 /**
  * Stable numeric funcIds for the microbit-v2 host functions: the native
@@ -325,3 +325,28 @@ export const WodalMicroBitV2ParameterId = {
   /** Tone volume as a fraction of full, 0 to 1. */
   Volume: "microbit-v2.volume",
 } as const;
+
+/**
+ * Capability bits that say which sensors of the board a tile reads. The
+ * module's own sensor tiles have them, and so has every user tile whose code
+ * can reach a host function that reads the same. No tile requires one.
+ */
+export const MicroBitV2CapabilityBits = {
+  /** Reads the accelerometer: its values, the tilt or the gesture. */
+  Motion: APP_CAPABILITY_BIT_OFFSET + 0,
+
+  /** Reads the ambient light level. */
+  LightLevel: APP_CAPABILITY_BIT_OFFSET + 1,
+
+  /** Reads the temperature. */
+  Temperature: APP_CAPABILITY_BIT_OFFSET + 2,
+} as const;
+
+/** The capability bits of what reads the accelerometer. */
+export const MotionCapabilityBitSet = new BitSet().set(MicroBitV2CapabilityBits.Motion);
+
+/** The capability bits of what reads the ambient light level. */
+export const LightLevelCapabilityBitSet = new BitSet().set(MicroBitV2CapabilityBits.LightLevel);
+
+/** The capability bits of what reads the temperature. */
+export const TemperatureCapabilityBitSet = new BitSet().set(MicroBitV2CapabilityBits.Temperature);

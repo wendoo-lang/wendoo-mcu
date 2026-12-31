@@ -1,4 +1,4 @@
-import { type IBrainDef, mkActuatorTileId, mkSensorTileId } from "@wendoo/core/app";
+import { brainUsesAction, type IBrainDef } from "@wendoo/core/app";
 
 /** Default quiet period before a coalesced reflash runs, in milliseconds. */
 export const DEFAULT_USER_CODE_REFLASH_DEBOUNCE_MS = 250;
@@ -11,11 +11,6 @@ export interface UserCodeReflasherDeps {
   getBrainDef(brainId: string): IBrainDef | undefined;
   /** Rebuilds `brainId` from its latest definition and reflashes the instances of it whose program that changes. */
   reflashBrain(brainId: string): void;
-}
-
-/** True when `brainDef` references the user action `actionKey` as either a sensor or an actuator tile. */
-function brainUsesAction(brainDef: IBrainDef, actionKey: string): boolean {
-  return brainDef.containsTileId(mkSensorTileId(actionKey)) || brainDef.containsTileId(mkActuatorTileId(actionKey));
 }
 
 /**

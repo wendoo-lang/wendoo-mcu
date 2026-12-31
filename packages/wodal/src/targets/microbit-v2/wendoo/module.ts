@@ -80,7 +80,13 @@ import { getMicroBitContextDevice } from "./context";
 import { SCROLL_DEFAULT_DELAY_MS, scrollDurationMs } from "./display-scroll";
 import { MICROBIT_V2_MODIFIERS } from "./modifiers";
 import { MICROBIT_V2_PARAMETERS } from "./parameters";
-import { MicroBitV2HostFuncId, MicroBitV2TypeAtomId } from "./tile-ids";
+import {
+  LightLevelCapabilityBitSet,
+  MicroBitV2HostFuncId,
+  MicroBitV2TypeAtomId,
+  MotionCapabilityBitSet,
+  TemperatureCapabilityBitSet,
+} from "./tile-ids";
 
 /** Wendoo module ID for the WODAL profile. */
 export const WODAL_MICROBIT_V2_MODULE_ID = "wendoo.microbit-v2";
@@ -782,6 +788,7 @@ function registerMicroBitDisplayFunctions(api: WendooModuleApi): void {
         mkNumberValue(getDisplayReceiver(args)?.getLightLevel() ?? 0),
     },
     callDef: emptyCallDef,
+    capabilities: LightLevelCapabilityBitSet,
   });
 
   api.registerFunction({
@@ -913,6 +920,7 @@ function registerAccelerometerFunctions(api: WendooModuleApi): void {
         },
       },
       callDef: emptyCallDef,
+      capabilities: MotionCapabilityBitSet,
     });
   }
 }
@@ -929,6 +937,7 @@ function registerThermometerFunctions(api: WendooModuleApi): void {
         mkNumberValue(getThermometerReceiver(args)?.getTemperature() ?? 0),
     },
     callDef: emptyCallDef,
+    capabilities: TemperatureCapabilityBitSet,
   });
 }
 

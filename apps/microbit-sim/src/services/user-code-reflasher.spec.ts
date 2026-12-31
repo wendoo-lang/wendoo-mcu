@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CompiledActionBundle } from "@wendoo/core";
-import { BrainDef, type IBrainDef } from "@wendoo/core/app";
+import { BrainDef, type IBrainDef, mkSensorTileId } from "@wendoo/core/app";
+import type { IBrainTileDef } from "@wendoo/core/brain";
 import { linkedBrainProgramToJson } from "@wendoo/core/runtime";
 import { type AmbientFile, buildCompiledActionBundle, UserTileProject } from "@wendoo/ts-compiler";
 import { TEST_PROJECT_NAMESPACE } from "@wendoo/ts-compiler/testing";
@@ -92,6 +93,25 @@ function linkedProgramJson(environment: MicroBitV2Environment, brainDef: IBrainD
   return JSON.stringify(linkedBrainProgramToJson(built.image.program));
 }
 
+const SHAPER_ID = "shaDelayedPass000";
+
+/** A shaper that passes a signal on from its `passes`-th think in a row. */
+function shaperSource(passes: number): string {
+  return `import { Shaper, type Context } from "wendoo";
+
+let seen = 0;
+
+export default Shaper({
+  id: "${SHAPER_ID}",
+  name: "held",
+  onSignal(ctx: Context, signal: boolean): boolean {
+    seen = signal ? seen + 1 : 0;
+    return seen >= ${passes};
+  },
+});
+`;
+}
+
 /** A brain whose single rule runs `actuatorTile`, with nothing on its `when` side. */
 function brainUsingActuator(environment: MicroBitV2Environment, bundle: CompiledActionBundle): IBrainDef {
   const actuatorTile = bundle.tiles.find((tile) => tile.kind === "actuator");
@@ -144,6 +164,37 @@ describe("user-code edits reflash flashed instances", () => {
 
     assert.deepEqual(reflashCalls, [brainId]);
     assert.notEqual(reflashedPrograms[0], programBeforeEdit, "the reflashed program should reflect the edited code");
+  });
+
+  it("reflashes a flashed brain when a shaper it uses changes", () => {
+    const environment = createMicroBitV2Environment();
+    const compile = (passes: number) =>
+      environment.replaceActionBundle(compileBundle(environment, new Map([["held.ts", shaperSource(passes)]])));
+    compile(1);
+    const brainDef = BrainDef.emptyBrainDef(environment.brainServices, "uses the shaper");
+    const when = brainDef.pages().get(0)!.children().get(0)!.when();
+    const tiles = environment.tileCatalogs().flatMap((catalog) => catalog.getAll().toArray());
+    for (const isPlaced of [
+      ({ tileId }: IBrainTileDef) => tileId === mkSensorTileId("microbit-v2.button-a"),
+      ({ tileId }: IBrainTileDef) => tileId.endsWith(SHAPER_ID),
+    ]) {
+      when.appendTile(tiles.find(isPlaced)!);
+    }
+    const programBeforeEdit = linkedProgramJson(environment, brainDef);
+
+    const reflashedPrograms: string[] = [];
+    const reflasher = new UserCodeReflasher({
+      flashedBrainIds: () => [brainDef.id()],
+      getBrainDef: () => brainDef,
+      reflashBrain: () => {
+        reflashedPrograms.push(linkedProgramJson(environment, brainDef));
+      },
+    });
+    reflasher.onActionsChanged(compile(3).changedActionKeys);
+    reflasher.flush();
+
+    assert.equal(reflashedPrograms.length, 1);
+    assert.notEqual(reflashedPrograms[0], programBeforeEdit);
   });
 
   it("does not reflash a flashed brain that references no user-code action", () => {

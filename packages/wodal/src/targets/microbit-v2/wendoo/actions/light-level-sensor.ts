@@ -8,7 +8,7 @@ import {
   type Value,
 } from "@wendoo/core/app";
 import { getMicroBitContextDevice } from "../context";
-import { MicroBitV2HostActions } from "../tile-ids";
+import { LightLevelCapabilityBitSet, MicroBitV2HostActions } from "../tile-ids";
 
 const callDef = mkCallDef({ type: "bag", items: [] });
 
@@ -30,4 +30,5 @@ export const lightLevelSensor: CreateHostSensorOptions = {
   isAsync: false,
   outputType: CoreTypeIds.Number,
   metadata: { label: "light level" },
+  capabilities: LightLevelCapabilityBitSet,
 };

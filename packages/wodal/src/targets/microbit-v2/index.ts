@@ -71,6 +71,7 @@ export {
   type MicroBitV2TileDocEntry,
 } from "./wendoo/tile-docs";
 export {
+  MicroBitV2CapabilityBits,
   MicroBitV2HostActions,
   WodalMicroBitV2ModifierId,
   WodalMicroBitV2ParameterId,

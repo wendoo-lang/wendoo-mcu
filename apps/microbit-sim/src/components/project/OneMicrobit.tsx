@@ -37,6 +37,7 @@ export function OneMicrobit({ instance, deploy, rulesTakeKeyboard, onShowAll }: 
       {area && (
         <BrainEditor
           brainId={instance.brainId}
+          deploy={deploy}
           area={area}
           leavesKeyboard={!rulesTakeKeyboard}
           onEditedBrain={setEditedBrain}

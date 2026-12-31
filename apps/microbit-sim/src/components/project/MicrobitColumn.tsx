@@ -57,7 +57,7 @@ export function MicrobitColumn({ instance, deploy, takesKeyboard, onShowAll, chi
             data-testid="show-all-microbits"
             onClick={onShowAll}
           />
-          <MicrobitMenu key={instance.id} instance={instance} brainName={brainName} deploy={deploy} />
+          <MicrobitMenu key={instance.id} instance={instance} />
         </div>
         <div className="mx-auto mb-1.5 w-59 shrink-0 drop-shadow-[0_8px_0_var(--color-band-shade)] @min-[1100px]/project:w-86">
           <LiveBoard key={instance.id} instance={instance} label={microbitLabel(instance, ofBrain, brainName)} />

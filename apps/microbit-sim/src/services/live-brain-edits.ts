@@ -4,14 +4,15 @@ import { LiveBrainEdits } from "@wendoo/ui/brain-editor/live-brain-edits";
 
 type EditsHost = Pick<
   AppEnvironmentHost,
-  "env" | "getCachedBrain" | "saveBrainForKey" | "onProjectSaving" | "onProjectUnloading"
+  "env" | "getCachedBrain" | "saveBrainForKey" | "subscribeToDocRevision" | "onProjectSaving" | "onProjectUnloading"
 >;
 
 /**
- * The live edits of the brains of the project `host` has open, by brain id: what
- * waits is handed over as the project is saved, and everything is forgotten and
- * the assistant stopped as it unloads. `onSaving` is called as each edited brain
- * goes to be stored, once `host` has it cached.
+ * The live edits of the brains of the project `host` has open, by brain id: they
+ * hold the tiles of the latest compile, what waits is handed over as the project
+ * is saved, and everything is forgotten and the assistant stopped as it unloads.
+ * `onSaving` is called as each edited brain goes to be stored, once `host` has it
+ * cached.
  */
 export function createLiveBrainEdits(host: EditsHost, onSaving: () => void): LiveBrainEdits<string> {
   const edits = new LiveBrainEdits<string>({
@@ -23,6 +24,7 @@ export function createLiveBrainEdits(host: EditsHost, onSaving: () => void): Liv
       return saving;
     },
   });
+  host.subscribeToDocRevision(() => edits.resolveTiles());
   host.onProjectSaving(() => void edits.flush());
   host.onProjectUnloading((reason) => {
     // Edits made since the save began are handed over here.

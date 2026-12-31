@@ -3,6 +3,7 @@ import { type BrainEditingState, BrainEditorDialog, BrainEditorProvider, type Ed
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { buildMicrobitBrainEditorConfig } from "@/brain/editor-config";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
+import type { BrainDeploy } from "@/services/brain-deploy";
 
 /**
  * Gives the open project's tiles, libraries and documentation to the brain editor
@@ -58,6 +59,8 @@ export function ProjectBrainEditorProvider({ children }: { children: ReactNode }
 
 interface BrainEditorProps {
   brainId: string;
+  /** What exports the brain as the files its menu offers beside the editor's own. */
+  deploy: BrainDeploy;
   /** The element of the page that the editor covers. */
   area: HTMLElement;
   /** Whether the keyboard stays where it is as the editor opens. */
@@ -78,7 +81,7 @@ function openingZoom(): number {
  * whatever the assistant is still doing and sends what waits live. Render it in a
  * {@link ProjectBrainEditorProvider}.
  */
-export function BrainEditor({ brainId, area, leavesKeyboard, onEditedBrain }: BrainEditorProps) {
+export function BrainEditor({ brainId, deploy, area, leavesKeyboard, onEditedBrain }: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
   const { assistant } = store;
   const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
@@ -109,6 +112,10 @@ export function BrainEditor({ brainId, area, leavesKeyboard, onEditedBrain }: Br
         editingState={editingState}
         zoom={{ value: zoom, onChange: setZoom }}
         onEditedBrain={onEditedBrain}
+        brainExports={[
+          { label: "Export .hex", run: () => deploy.downloadHex(brainId) },
+          { label: "Export .mcprogram", run: () => deploy.downloadProgram(brainId) },
+        ]}
       />
     )
   );
