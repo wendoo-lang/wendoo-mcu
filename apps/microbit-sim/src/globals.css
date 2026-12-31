@@ -40,9 +40,25 @@
 /* A low window with room for two columns, such as a phone held sideways. */
 @custom-variant low (@media (width >= 35rem) and (height < 560px));
 
+/*
+ * The layouts of the open project, by the `data-layout` around it; see `project-layout.ts`.
+ * `small` is every one but the wide one.
+ */
+@custom-variant wide (&:where([data-layout="wide"] *));
+@custom-variant small (&:where([data-layout]:not([data-layout="wide"]) *));
+@custom-variant upright (&:where([data-layout="upright"] *));
+@custom-variant phone (&:where([data-layout="phone"] *));
+@custom-variant sideways (&:where([data-layout="sideways"] *));
+
 /* Toasts carry a font of their own. */
 [data-sonner-toaster][data-sonner-theme] {
   font-family: var(--font-sans);
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+/* On a phone held upright they stand above its bar of tabs. */
+body:has([data-layout="phone"] [data-tab]) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: 5.25rem;
 }
 
 @layer base {

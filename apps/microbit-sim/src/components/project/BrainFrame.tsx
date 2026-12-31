@@ -9,16 +9,20 @@ import type { SimulatorInstance } from "@/services/simulator";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { NameField } from "../NameField";
 import { BrainMenu } from "./BrainMenu";
-import { type FramePlace, kFrameMeasures } from "./boards-layout";
+import { type FramePlace, kFrameMeasures, kPhoneFrameMeasures } from "./boards-layout";
 import { DeployButton } from "./DeployButton";
 import { MicrobitCell } from "./MicrobitCell";
 import { ProblemMark, useBrainTrouble } from "./ProblemMark";
+import { RoundIconButton } from "./RoundIconButton";
 
 /** From this width on, in CSS pixels, a frame has room for the words on Flash and Edit beside a name of eight letters. */
 const kRoomForWords = 440;
 
 /** A frame narrower than this, in CSS pixels, has no room for a Flash button beside such a name. */
 const kRoomForFlash = 315;
+
+/** What the button that adds a micro:bit takes of the room beside the name, on a phone, in CSS pixels. */
+const kAddButton = 45;
 
 /** What Edit says of what troubles its brain. */
 const kEditNotes = { stopped: "A problem stops this brain", warned: "This brain has a warning" } as const;
@@ -28,8 +32,8 @@ interface BrainFrameProps {
   /** Every micro:bit of the brain, in order. */
   microbits: readonly SimulatorInstance[];
   place: FramePlace;
-  /** The width of each board, in CSS pixels. */
-  boardWidth: number;
+  /** Whether it stands on a phone, whose frames add a micro:bit by a button beside the name. */
+  isPhone: boolean;
   deploy: BrainDeploy;
   onEdit: () => void;
   /** Asked for the micro:bit `id` beside the brain. */
@@ -43,7 +47,7 @@ export function BrainFrame({
   brain,
   microbits,
   place,
-  boardWidth,
+  isPhone,
   deploy,
   onEdit,
   onOpenMicrobit,
@@ -53,11 +57,13 @@ export function BrainFrame({
   const [isRenaming, setIsRenaming] = useState(false);
   const [asksToDelete, setAsksToDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const { border, paddingTop, padding, nameRow, cellGap, cellPadding, addRow } = kFrameMeasures;
+  const { border, paddingTop, padding, nameRow, cellGap, cellPadding, addRow } = isPhone
+    ? kPhoneFrameMeasures
+    : kFrameMeasures;
   const { id, name } = brain;
   const trouble = useBrainTrouble(id);
   const hasWords = place.width >= kRoomForWords;
-  const hasFlash = place.width >= kRoomForFlash;
+  const hasFlash = place.width - (isPhone ? kAddButton : 0) >= kRoomForFlash;
   // The field of a name takes the place of the buttons where they leave it too little.
   const hasButtons = hasWords || !isRenaming;
   const hasFreePlace = microbits.length % place.columns !== 0;
@@ -65,7 +71,7 @@ export function BrainFrame({
     <section
       aria-label={name}
       data-testid="brain-frame"
-      className="shrink-0 rounded-[1.625rem] border-band-frame-edge bg-band-frame"
+      className={`shrink-0 border-band-frame-edge bg-band-frame ${isPhone ? "rounded-[1.375rem]" : "rounded-[1.625rem]"}`}
       style={{
         width: place.width,
         height: place.height,
@@ -89,23 +95,36 @@ export function BrainFrame({
             }}
           />
         ) : (
-          <h3 title={name} className="min-w-0 truncate text-[1.1875rem] font-semibold">
+          <h3
+            title={name}
+            className={`min-w-0 text-[1.1875rem] font-semibold ${isPhone ? "line-clamp-2 leading-5.5 wrap-anywhere" : "truncate"}`}
+          >
             {name}
           </h3>
         )}
-        {hasButtons && hasFlash && (
+        {hasButtons && isPhone && (
           <span className="ml-auto flex">
+            <RoundIconButton
+              icon={Plus}
+              label={`Add a micro:bit to ${name}`}
+              data-testid="add-microbit"
+              onClick={() => void store.addMicrobit(id)}
+            />
+          </span>
+        )}
+        {hasButtons && hasFlash && (
+          <span className={isPhone ? "flex" : "ml-auto flex"}>
             <DeployButton deploy={deploy} brain={brain} look={hasWords ? "both" : "icon"} />
           </span>
         )}
         {hasButtons && (
-          <span className={`relative shrink-0 ${hasFlash ? "" : "ml-auto"}`}>
+          <span className={`relative shrink-0 ${hasFlash || isPhone ? "" : "ml-auto"}`}>
             <button
               type="button"
               data-testid="brain-edit"
               aria-label={`Edit ${name}${trouble ? `. ${kEditNotes[trouble]}` : ""}`}
               title={trouble ? kEditNotes[trouble] : `Edit ${name}`}
-              className={`inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.75 rounded-full bg-white text-[0.9375rem] font-semibold text-band-shade transition-colors hover:bg-white/85 ${hasWords ? "pr-4 pl-3" : ""}`}
+              className={`inline-flex min-h-10 min-w-10 pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer items-center justify-center gap-1.75 rounded-full bg-white text-[0.9375rem] font-semibold text-band-shade transition-colors hover:bg-white/85 ${hasWords ? "pr-4 pl-3" : ""}`}
               onClick={onEdit}
             >
               <Pencil aria-hidden="true" className="size-4.25" />
@@ -125,31 +144,39 @@ export function BrainFrame({
       </div>
       <ul
         className="grid"
-        style={{ gridTemplateColumns: `repeat(${place.columns}, ${boardWidth + 2 * cellPadding}px)`, gap: cellGap }}
+        style={{
+          gridTemplateColumns: isPhone
+            ? `repeat(${place.columns}, minmax(0, 1fr))`
+            : `repeat(${place.columns}, ${place.boardWidth + 2 * cellPadding}px)`,
+          gap: cellGap,
+        }}
       >
         {microbits.map((instance) => (
           <MicrobitCell
             key={instance.id}
             instance={instance}
             label={microbitLabelParts(instance, microbits, name)}
-            boardWidth={boardWidth}
+            boardWidth={place.boardWidth}
+            isPhone={isPhone}
             onOpen={() => onOpenMicrobit(instance.id)}
             onDeleted={onDeleted}
           />
         ))}
         {/* One element in both places, so that the button keeps the keyboard as it moves. */}
-        <li key="add" className={hasFreePlace ? "flex" : "col-span-full flex"} style={{ minHeight: addRow }}>
-          <button
-            type="button"
-            data-testid="add-microbit"
-            aria-label={`Add a micro:bit to ${name}`}
-            className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-[1.125rem] border-2 border-dashed border-band-dash text-[0.9375rem] font-semibold transition-colors hover:bg-white/8 ${hasFreePlace ? "flex-col" : ""}`}
-            onClick={() => void store.addMicrobit(id)}
-          >
-            <Plus aria-hidden="true" className="size-5" />
-            Add a micro:bit
-          </button>
-        </li>
+        {!isPhone && (
+          <li key="add" className={hasFreePlace ? "flex" : "col-span-full flex"} style={{ minHeight: addRow }}>
+            <button
+              type="button"
+              data-testid="add-microbit"
+              aria-label={`Add a micro:bit to ${name}`}
+              className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-[1.125rem] border-2 border-dashed border-band-dash text-[0.9375rem] font-semibold transition-colors hover:bg-white/8 ${hasFreePlace ? "flex-col" : ""}`}
+              onClick={() => void store.addMicrobit(id)}
+            >
+              <Plus aria-hidden="true" className="size-5" />
+              Add a micro:bit
+            </button>
+          </li>
+        )}
       </ul>
       {asksToDelete && (
         <ConfirmDialog

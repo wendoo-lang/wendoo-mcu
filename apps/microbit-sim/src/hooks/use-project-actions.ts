@@ -86,7 +86,9 @@ function createActions(store: MicrobitSimEnvironmentStore, runChange: RunChange)
           return;
         }
         try {
-          store.showBrain(await store.importBrain(file));
+          const brainId = await store.importBrain(file);
+          store.phoneTab = "brain";
+          store.showBrain(brainId);
           toast.success("Brain imported");
         } catch {
           toast.error("Could not import brain");

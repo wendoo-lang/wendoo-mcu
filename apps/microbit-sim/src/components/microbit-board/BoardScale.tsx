@@ -19,6 +19,16 @@ const kLength = kBottom - kTop;
 /** Where a scale takes a press, in board units: around its middle, from its number to its foot. */
 const kHitArea = { top: 108, width: 60, height: 203.5 };
 
+/**
+ * Where a finger takes hold of a scale: from its thumb, or beside it where button A
+ * or B ends further in, toward the middle of the board. It is 44 px wide on a board
+ * that has room for two of these and both buttons.
+ */
+const kTouchArea = {
+  left: "pointer-coarse:left-[min(2%+44px,21.4%)]!",
+  right: "pointer-coarse:right-[min(1.8%+44px,21%)] pointer-coarse:left-auto!",
+} as const;
+
 /** What stands on every scale, the light one and the thermometer. */
 interface ScaleProps {
   value: number;
@@ -34,6 +44,8 @@ interface ReadingScaleProps extends ScaleProps {
   valueText: string;
   /** What is printed above the scale. */
   printed: string;
+  /** The side of the board it stands on. */
+  side: "left" | "right";
   /** Middle of the scale across the board, in board units. */
   cx: number;
   color: string;
@@ -45,7 +57,7 @@ interface ReadingScaleProps extends ScaleProps {
 
 /** A vertical scale printed on the board, and the slider over it. Lay it over a board drawing. */
 function ReadingScale(props: ReadingScaleProps) {
-  const { value, onChange, range, name, valueText, printed, cx, color, foot, footY } = props;
+  const { value, onChange, range, name, valueText, printed, side, cx, color, foot, footY } = props;
   const level = shareOfValue(range, value) * kLength;
   const set = (next: number) => {
     if (next !== value) {
@@ -94,7 +106,7 @@ function ReadingScale(props: ReadingScaleProps) {
         aria-valuenow={value}
         aria-valuetext={valueText}
         title={name}
-        className="absolute cursor-ns-resize touch-none rounded-xl outline-hidden focus-visible:ring-3 focus-visible:ring-white"
+        className={`absolute cursor-ns-resize touch-none rounded-xl outline-hidden focus-visible:ring-3 focus-visible:ring-white pointer-coarse:min-w-[min(44px,28.6%)] ${kTouchArea[side]}`}
         style={{
           left: `${((cx - kHitArea.width / 2) / kBoardWidth) * 100}%`,
           top: `${(kHitArea.top / kBoardHeight) * 100}%`,
@@ -133,6 +145,7 @@ export function LightScale(props: ScaleProps) {
       name="Light level"
       valueText={String(props.value)}
       printed={String(props.value)}
+      side="left"
       cx={119}
       color="#ffd95a"
       footY={302}
@@ -162,6 +175,7 @@ export function Thermometer(props: ScaleProps) {
       name="Temperature"
       valueText={temperatureText(props.value)}
       printed={`${props.value}°`}
+      side="right"
       cx={382}
       color={color}
       footY={298}

@@ -12,6 +12,8 @@ const kSteps: Readonly<Record<AssistantSize, { readonly to: AssistantSize; reado
 
 interface AssistantSizeArrowProps {
   size: AssistantSize;
+  /** Whether there is a `full` size to step to. */
+  hasFullSize: boolean;
   onSizeChange: (size: AssistantSize) => void;
   /** What a dot on it tells of. */
   news: AssistantNews | undefined;
@@ -22,8 +24,8 @@ interface AssistantSizeArrowProps {
   wasPressedRef: RefObject<boolean>;
 }
 
-/** The arrow that steps the assistant's panel through its sizes: folded, open, full and folded again. */
-export function AssistantSizeArrow({ size, onSizeChange, news, wasPressedRef }: AssistantSizeArrowProps) {
+/** The arrow that steps the assistant's panel through its sizes: folded, open, `full` where there is one, and folded again. */
+export function AssistantSizeArrow({ size, hasFullSize, onSizeChange, news, wasPressedRef }: AssistantSizeArrowProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change of size is what the keyboard is taken for.
   useLayoutEffect(() => {
@@ -32,7 +34,7 @@ export function AssistantSizeArrow({ size, onSizeChange, news, wasPressedRef }: 
     }
     wasPressedRef.current = false;
   }, [size, wasPressedRef]);
-  const { to, label } = kSteps[size];
+  const { to, label } = kSteps[size === "open" && !hasFullSize ? "full" : size];
   const Arrow = to === "folded" ? ChevronDown : ChevronUp;
   return (
     <button

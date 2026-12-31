@@ -7,7 +7,14 @@
 export class StandInNode {
   readonly attributes = new Map<string, string>();
   readonly childNodes: StandInNode[] = [];
-  readonly style: Record<string, unknown> = { setProperty: () => {} };
+  readonly style: Record<string, unknown> = {
+    setProperty(name: string, value: string) {
+      this[name] = value;
+    },
+    removeProperty(name: string) {
+      delete this[name];
+    },
+  };
   readonly namespaceURI: string;
   readonly nodeName: string;
   readonly nodeType: number;

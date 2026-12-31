@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { type BoardsLayout, kFrameMeasures, layOutBoards, type PageArea } from "./boards-layout";
+import {
+  type BoardsLayout,
+  kFrameMeasures,
+  kPhoneFrameMeasures,
+  layOutBoards,
+  layOutPhoneBoards,
+  type PageArea,
+} from "./boards-layout";
 
 /** The smallest and the largest board. */
 const [kSmallest, kLargest] = [190, 420];
@@ -50,7 +57,7 @@ function extentOf({ frames, gap }: BoardsLayout) {
   const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, gap * (sizes.length - 1));
   return {
     width: Math.max(...lines.map((line) => sum(line.map(({ width }) => width)))),
-    height: sum(lines.map((line) => Math.max(...line.map(({ height }) => height)))),
+    height: sum(lines.map((line) => Math.max(...line.map(({ height }) => height!)))),
   };
 }
 
@@ -86,7 +93,12 @@ describe("the layout of all micro:bits", () => {
         const room = roomIn(area, layout);
         const extent = extentOf(layout);
         const where = `${area.width}x${area.height}`;
-        const { boardWidth, gap } = layout;
+        const { gap } = layout;
+        const { boardWidth } = layout.frames[0]!;
+        assert.ok(
+          layout.frames.every((frame) => frame.boardWidth === boardWidth),
+          `${where} has boards of one width`
+        );
 
         assert.ok(extent.width <= room.width, `${where} is not wider than its area`);
         assert.ok(boardWidth >= kSmallest && boardWidth <= kLargest, `${where} has boards of ${boardWidth}`);
@@ -116,7 +128,7 @@ describe("the layout of all micro:bits", () => {
     for (const counts of Object.values(kProjects)) {
       for (const height of [704, 836]) {
         const widths = Array.from({ length: 80 }, (_, i) => 1100 + 10 * i).map(
-          (width) => layOutBoards({ width, height }, counts).boardWidth
+          (width) => layOutBoards({ width, height }, counts).frames[0]!.boardWidth
         );
         assert.deepEqual(
           widths,
@@ -127,9 +139,55 @@ describe("the layout of all micro:bits", () => {
   });
 
   test("shrinks the boards of an area too narrow for one of the smallest, and stands without brains", () => {
-    const { boardWidth, frames } = layOutBoards({ width: 200, height: 600 }, [2, 1]);
-    assert.ok(boardWidth < kSmallest);
+    const { frames } = layOutBoards({ width: 200, height: 600 }, [2, 1]);
+    assert.ok(frames.every(({ boardWidth }) => boardWidth < kSmallest));
     assert.ok(frames.every(({ width }) => width <= 200));
     assert.deepEqual(layOutBoards({ width: 1440, height: 836 }, []).frames, []);
+  });
+});
+
+describe("the layout of all micro:bits on a phone", () => {
+  const kPhones: readonly (readonly [name: string, area: PageArea, isSideways: boolean])[] = [
+    ["360 px wide", { width: 360, height: 584 }, false],
+    ["390 px wide", { width: 390, height: 788 }, false],
+    ["639 px wide", { width: 639, height: 900 }, false],
+    ["held sideways", { width: 844, height: 334 }, true],
+    ["held sideways, a small one", { width: 667, height: 319 }, true],
+    ["held sideways beside the documentation", { width: 480, height: 334 }, true],
+  ];
+
+  for (const [name, area, isSideways] of kPhones) {
+    test(`fits every board into its frame and every line into the page: ${name}`, () => {
+      const m = kPhoneFrameMeasures;
+      for (const counts of Object.values(kProjects)) {
+        const layout = layOutPhoneBoards(area, counts, isSideways);
+        const { width: taken } = extentOf({
+          ...layout,
+          frames: layout.frames.map((frame) => ({ ...frame, height: 0 })),
+        });
+        assert.ok(taken <= area.width - 2 * layout.padding.side);
+        for (const { columns, width, boardWidth } of layout.frames) {
+          const boards = columns * (boardWidth + 2 * m.cellPadding) + (columns - 1) * m.cellGap;
+          assert.ok(boards + 2 * (m.border + m.padding) <= width);
+        }
+      }
+    });
+  }
+
+  test("has the only board of a frame larger than those of a frame of several, which stand two abreast", () => {
+    const { frames } = layOutPhoneBoards({ width: 390, height: 788 }, [1, 2, 5], false);
+    assert.deepEqual(
+      frames.map(({ columns }) => columns),
+      [1, 2, 2]
+    );
+    assert.ok(frames[0]!.boardWidth > frames[1]!.boardWidth);
+  });
+
+  test("has a frame to a line held upright, and two held sideways where they have room", () => {
+    const startsOf = (width: number, isSideways: boolean) =>
+      layOutPhoneBoards({ width, height: 334 }, [1, 5, 1], isSideways).frames.map(({ startsLine }) => startsLine);
+    assert.deepEqual(startsOf(390, false), [false, true, true]);
+    assert.deepEqual(startsOf(844, true), [false, false, true]);
+    assert.deepEqual(startsOf(480, true), [false, true, true]);
   });
 });

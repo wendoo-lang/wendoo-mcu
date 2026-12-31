@@ -40,7 +40,8 @@ export interface DeployAction {
  * it or to its drive, or downloaded. `teller` tells of a flash begun by the control.
  */
 export function useDeployAction(deploy: BrainDeploy, { id, name }: BrainRecord, teller: FlashTeller): DeployAction {
-  const { simulator } = useMicrobitSimEnvironment();
+  const store = useMicrobitSimEnvironment();
+  const { simulator } = store;
   const flash = useSyncExternalStore(deploy.subscribe, deploy.getFlashState);
   const reason = useSyncExternalStore(
     simulator.subscribeToInstances,
@@ -48,7 +49,10 @@ export function useDeployAction(deploy: BrainDeploy, { id, name }: BrainRecord, 
   );
   const isStopped = reason !== undefined;
   const refuse = () => {
-    toast.error(`A problem stops ${name}, so a micro:bit cannot run it.`, { description: reason });
+    const isMarked = store.getBrainDiagnostics(id).some(({ severity, pageId }) => severity === "error" && pageId);
+    toast.error(`A problem stops ${name}, so a micro:bit cannot run it.`, {
+      description: isMarked ? "The red mark in its rules says what is wrong." : reason,
+    });
   };
   if (deploy.route === "download") {
     return {

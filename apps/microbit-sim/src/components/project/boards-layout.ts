@@ -20,8 +20,22 @@ export const kFrameMeasures = {
   addRow: 48,
 } as const;
 
+/** The same for a phone, whose frames have no button under the boards. The only cell of a frame has no label row. */
+export const kPhoneFrameMeasures = {
+  ...kFrameMeasures,
+  paddingTop: 4,
+  padding: 10,
+  cellPadding: 6,
+  cellPaddingBottom: 12,
+  onlyCellPaddingTop: 14,
+  cellGap: 8,
+} as const;
+
 /** The smallest width of a board that shows its controls well enough to use them. The page scrolls before a board gets smaller. */
 const kSmallestBoard = 190;
+
+/** The same on an upright tablet, whose width then holds three boards beside each other in two frames. */
+export const kSmallestUprightBoard = 180;
 
 /** The largest width of a board, which fills a frame of 480 px. */
 const kLargestBoard = 420;
@@ -40,7 +54,10 @@ export interface FramePlace {
   /** How many micro:bits stand side by side in it. */
   readonly columns: number;
   readonly width: number;
-  readonly height: number;
+  /** Undefined for a frame that is as high as what it holds. */
+  readonly height: number | undefined;
+  /** The width of every board in it. */
+  readonly boardWidth: number;
   /** Whether it begins a new line under the frames before it. */
   readonly startsLine: boolean;
 }
@@ -51,13 +68,11 @@ export interface BoardsLayout {
   readonly padding: { readonly top: number; readonly side: number; readonly bottom: number };
   /** Between two frames, and between two lines of them. */
   readonly gap: number;
-  /** The width of every board. */
-  readonly boardWidth: number;
   /** The place of each brain's frame, in the order of the brains. */
   readonly frames: readonly FramePlace[];
 }
 
-type FrameShape = Omit<FramePlace, "startsLine">;
+type FrameShape = Omit<FramePlace, "startsLine" | "height"> & { readonly height: number };
 
 /** Frames that stand side by side, or lines of them one under another, with the space that they take. */
 interface Arrangement {
@@ -78,6 +93,7 @@ function frameShape(count: number, columns: number, boardWidth: number): FrameSh
   const addHeight = count % columns === 0 ? m.cellGap + m.addRow : 0;
   return {
     columns,
+    boardWidth,
     width: columns * cellWidth + (columns - 1) * m.cellGap + 2 * (m.padding + m.border),
     height:
       2 * m.border + m.paddingTop + m.nameRow + rows * cellHeight + (rows - 1) * m.cellGap + addHeight + m.padding,
@@ -148,18 +164,22 @@ function arrange(counts: readonly number[], boardWidth: number, width: number, g
 }
 
 /**
- * How the view of all stands in `area` for brains with `counts` micro:bits, one or
- * more each. All boards have one width: the largest with which every frame fits
- * into the area, or the smallest that is of use, with which the page scrolls.
+ * How the view of all stands in `area` on a screen larger than a phone's, for brains
+ * with `counts` micro:bits, one or more each. All boards have one width: the largest with which every frame fits
+ * into the area, or `smallestBoard`, with which the page scrolls.
  */
-export function layOutBoards(area: PageArea, counts: readonly number[]): BoardsLayout {
+export function layOutBoards(
+  area: PageArea,
+  counts: readonly number[],
+  smallestBoard: number = kSmallestBoard
+): BoardsLayout {
   const isWide = area.width >= kWidePage;
   const padding = isWide ? { top: 16, side: 32, bottom: 24 } : { top: 14, side: 20, bottom: 20 };
   const gap = isWide ? 24 : 16;
   const width = area.width - 2 * padding.side;
   const height = area.height - padding.top - padding.bottom - kFrameMeasures.heading - kFrameMeasures.headingGap;
   const widest = Math.max(0, Math.min(kLargestBoard, width - kAroundBoard));
-  let boardWidth = Math.min(kSmallestBoard, widest);
+  let boardWidth = Math.min(smallestBoard, widest);
   let arrangement = arrange(counts, boardWidth, width, gap);
   if (arrangement.height <= height) {
     // Every width up to `boardWidth` fits, and none from `tooWide` on.
@@ -175,5 +195,55 @@ export function layOutBoards(area: PageArea, counts: readonly number[]): BoardsL
       }
     }
   }
-  return { padding, gap, boardWidth, frames: arrangement.frames };
+  return { padding, gap, frames: arrangement.frames };
+}
+
+/** The width of a board, beside others, from which on a phone's frame has room for one more. */
+const kRoomyPhoneBoard = 190;
+
+/** The largest width of the only board of a frame on a phone held upright, and what it takes of the room beside it. */
+const kLargestPhoneBoard = 340;
+const kPhoneBoardShare = 0.84;
+
+/** From this width on a phone held sideways has room for two frames abreast. An open documentation panel can take it. */
+const kRoomForTwoFrames = 600;
+
+/** The widest frame of a single board on a phone held sideways. */
+const kWidestPhoneFrame = 480;
+
+/**
+ * How the view of all stands in `area` on a phone, for brains with `counts`
+ * micro:bits, one or more each. Held upright, the frames stand below each other, with
+ * a single board large and several two abreast. Held sideways, as `isSideways` says,
+ * two frames stand abreast where they fit, their boards no higher than fits.
+ */
+export function layOutPhoneBoards(area: PageArea, counts: readonly number[], isSideways: boolean): BoardsLayout {
+  const m = kPhoneFrameMeasures;
+  const padding = isSideways ? { top: 10, side: 12, bottom: 14 } : { top: 8, side: 12, bottom: 66 };
+  const gap = 12;
+  const perLine = isSideways && counts.length > 1 && area.width >= kRoomForTwoFrames ? 2 : 1;
+  const widest = (area.width - 2 * padding.side - (perLine - 1) * gap) / perLine;
+  const around = 2 * (m.border + m.padding);
+  const heightOfCell = area.height - padding.top - padding.bottom - 2 * m.border - m.paddingTop - m.nameRow - m.padding;
+  const frames = counts.map((count, i): FramePlace => {
+    const isOnly = count === 1;
+    const width = Math.floor(isSideways && isOnly ? Math.min(widest, kWidestPhoneFrame) : widest);
+    const inner = width - around;
+    const fitting = Math.floor((inner + m.cellGap) / (kRoomyPhoneBoard + 2 * m.cellPadding + m.cellGap));
+    const columns = isOnly ? 1 : Math.max(2, Math.min(count, fitting));
+    const room = (inner - (columns - 1) * m.cellGap) / columns - 2 * m.cellPadding;
+    const aboveBoard = isOnly ? m.onlyCellPaddingTop : m.labelRow;
+    let most = isOnly ? Math.min(kLargestPhoneBoard, room * kPhoneBoardShare) : room;
+    if (isSideways) {
+      most = Math.min(room, ((heightOfCell - aboveBoard - m.cellPaddingBottom) * kBoardWidth) / kBoardHeight);
+    }
+    return {
+      columns,
+      width,
+      height: undefined,
+      boardWidth: Math.floor(Math.max(most, Math.min(room, kSmallestBoard))),
+      startsLine: i > 0 && i % perLine === 0,
+    };
+  });
+  return { padding, gap, frames };
 }

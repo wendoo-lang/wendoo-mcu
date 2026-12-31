@@ -50,8 +50,16 @@ export function Content({ onCloseAutoFocus, align, sideOffset, collisionPadding,
   return createElement("div", { "data-popup": "", ...props });
 }
 
-export function Item({ disabled, onClick, ...props }: ComponentProps<"div"> & { disabled?: boolean }) {
+export function Item({
+  disabled,
+  onClick,
+  asChild,
+  ...props
+}: ComponentProps<"div"> & { disabled?: boolean; asChild?: boolean }) {
   const { trigger, onClose } = useContext(Popup)!;
+  if (asChild) {
+    return props.children;
+  }
   return createElement("div", {
     role: "menuitem",
     ...props,

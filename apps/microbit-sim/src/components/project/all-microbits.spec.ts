@@ -20,6 +20,7 @@ import type { InstanceFiberFault } from "@/services/simulator";
 import { openBrowser } from "@/services/test-only-browser";
 import { name as appName } from "../../../package.json";
 import { closeStandInPage, openStandInPage, type StandInNode } from "../test-only-dom";
+import type { ProjectLayout } from "./project-layout";
 
 const { createRoot } = await import("react-dom/client");
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("@/services/microbit-sim-environment-store");
@@ -40,6 +41,7 @@ describe("the view of all micro:bits", () => {
   let changes: Promise<unknown>[];
   /** Reports the size of the page to the view. */
   let measure: () => void;
+  let area: { readonly clientWidth: number; readonly clientHeight: number };
 
   beforeEach(async () => {
     mock.method(logger, "warn", () => {});
@@ -49,11 +51,12 @@ describe("the view of all micro:bits", () => {
         measure = callback;
       }
       observe(element: Element) {
-        Object.assign(element, { clientWidth: 1440, clientHeight: 836 });
+        Object.assign(element, area);
       }
       disconnect() {}
       unobserve() {}
     } as unknown as typeof ResizeObserver;
+    area = { clientWidth: 1440, clientHeight: 836 };
     page = openStandInPage();
     store = await StoreClass.create();
     await store.initialize();
@@ -94,13 +97,14 @@ describe("the view of all micro:bits", () => {
 
   /** Show the view, in a browser with or without WebUSB, and with a micro:bit chosen as `pair` says. */
   async function show({
+    layout = "wide" as ProjectLayout,
     webUsb = true,
     pair = async () => false,
     flashHex = async (_hex: string, _onProgress?: (percentage: number) => void) => {},
   } = {}) {
     const deploy = new BrainDeploy(store, { isPaired: () => false, pair, flashHex }, webUsb);
     root = createRoot(page as unknown as HTMLElement);
-    const view = createElement(AllMicrobits, { deploy, onEditBrain, onOpenMicrobit });
+    const view = createElement(AllMicrobits, { deploy, layout, onEditBrain, onOpenMicrobit });
     await act(async () => root.render(createElement(MicrobitSimEnvironmentProvider, { value: store }, view)));
     await act(async () => measure());
     return deploy;
@@ -159,6 +163,47 @@ describe("the view of all micro:bits", () => {
   it("takes the keyboard to its heading as it comes", async () => {
     await show();
     assert.ok(keyboardIsOn(heading()));
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => {
+      area = { clientWidth: 390, clientHeight: 788 };
+    });
+
+    it("adds a micro:bit by the one button in its frame's header, which keeps the keyboard", async () => {
+      await setBrains(["Host", 1], ["Buzzer", 2]);
+      await show({ layout: "phone" });
+      const button = all("add-microbit", frame(1))[0]!;
+      assert.deepEqual([all("add-microbit").length, button.closest("ul")], [2, null]);
+      button.focus();
+      await press(button);
+      assert.deepEqual([microbitsOf(0).length, microbitsOf(1).length], [1, 3]);
+      assert.ok(keyboardIsOn(button));
+    });
+
+    it("has a label and a menu for each of several micro:bits, and for the only one of a brain its board alone", async () => {
+      await setBrains(["Host", 1], ["Buzzer", 2]);
+      await show({ layout: "phone" });
+      const partsOf = (place: number) =>
+        ["open-microbit", "microbit-actions"].map((testId) => all(testId, frame(place)).length);
+      assert.deepEqual(
+        [partsOf(0), partsOf(1)],
+        [
+          [0, 0],
+          [2, 2],
+        ]
+      );
+      assert.equal(frame(0).buttons("A").length, 1);
+    });
+
+    it("leaves adding a brain to the page's header while it is held sideways, but for a project without brains", async () => {
+      area = { clientWidth: 844, clientHeight: 334 };
+      await show({ layout: "sideways" });
+      assert.equal(all("add-brain").length, 0);
+      assert.ok(keyboardIsOn(heading()));
+      await act(() => store.removeBrain(brainId(0)));
+      assert.equal(all("add-brain").length, 1);
+    });
   });
 
   it("labels the micro:bits of a brain that has several, and closes the numbers up after a deletion", async () => {
@@ -598,6 +643,12 @@ describe("the view of all micro:bits", () => {
         assert.deepEqual(entries().map(isDisabled), [true, ...new Array(9).fill(false)]);
         await press(entries()[0]!);
         assert.deepEqual([take.mock.callCount(), told.mock.callCount()], [0, 1]);
+        const { message } = store.simulator.flashDiagnosticsForBrain(brainId(0))[0]!;
+        const { description } = (told.mock.calls[0]!.arguments as unknown[])[1] as { description: string };
+        assert.ok(
+          description && !description.includes(message),
+          "a problem with a mark is not told in the build's words"
+        );
 
         await act(async () => setBrains(["Stopped", 1], ["Well", 1]));
         await act(() => addTile(0, RuleSide.When, CLEAR_TILE));

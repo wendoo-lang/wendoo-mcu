@@ -181,6 +181,9 @@ export type MicrobitView = "one" | "all";
  */
 export type AssistantSize = "folded" | "open" | "full";
 
+/** The part of the view of one that a phone shows: the micro:bit, its brain, or the assistant. */
+export type PhoneTab = "microbit" | "brain" | "assistant";
+
 /**
  * Owns the long-lived microbit-sim app state: the caller-owned Wendoo
  * environment, the durable project lifecycle, and the user-managed brain list.
@@ -240,6 +243,9 @@ export class MicrobitSimEnvironmentStore {
 
   /** The size the person gave the assistant's panel. One for every brain and project, held for as long as this store runs and stored nowhere. */
   assistantSize: AssistantSize = "folded";
+
+  /** What a phone shows of the view of one. Held for as long as this store runs and stored nowhere. */
+  phoneTab: PhoneTab = "microbit";
 
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
   private readonly _uiPreferencesListeners = new Set<() => void>();

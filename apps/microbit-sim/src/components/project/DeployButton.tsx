@@ -59,7 +59,7 @@ export function DeployButton({ deploy, brain, look }: DeployButtonProps) {
         // Not `disabled`, which would drop the keyboard while a brain is flashed, and the press that asks why.
         aria-disabled={isUnavailable}
         onClick={run}
-        className={`relative inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-full text-[0.9375rem] font-semibold whitespace-nowrap transition-colors aria-disabled:cursor-default ${kPhaseClasses[phase]} ${classes.button}`}
+        className={`relative inline-flex min-h-10 shrink-0 pointer-coarse:min-h-11 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-full text-[0.9375rem] font-semibold whitespace-nowrap transition-colors aria-disabled:cursor-default ${kPhaseClasses[phase]} ${classes.button}`}
       >
         {percentage === undefined ? (
           <>

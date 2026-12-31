@@ -1,12 +1,12 @@
-import { Plus } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { BrainDeploy } from "@/services/brain-deploy";
-import { newBrainName } from "@/services/project-microbits";
+import { AddBrainButton } from "./AddBrainButton";
 import { BrainFrame } from "./BrainFrame";
-import { kFrameMeasures, layOutBoards, type PageArea } from "./boards-layout";
+import { kFrameMeasures, kSmallestUprightBoard, layOutBoards, layOutPhoneBoards, type PageArea } from "./boards-layout";
 import { Mat } from "./Mat";
+import { hasTabs, type ProjectLayout } from "./project-layout";
 
 /** The room inside the element that is given the returned ref, without its scrollbar. Undefined until it is measured. */
 function usePageArea() {
@@ -30,6 +30,8 @@ function usePageArea() {
 
 interface AllMicrobitsProps {
   deploy: BrainDeploy;
+  /** In a window that is `sideways`, the button that adds a brain is for the page's header to stand. */
+  layout: ProjectLayout;
   /** Asked for a brain's rules, those of one just added among them. */
   onEditBrain: (brainId: string) => void;
   /** Asked for a micro:bit beside its brain. */
@@ -40,7 +42,7 @@ interface AllMicrobitsProps {
  * The view of all micro:bits: a frame for each brain with its micro:bits, all
  * live. Its heading takes the keyboard as it comes, and after a deletion.
  */
-export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobitsProps) {
+export function AllMicrobits({ deploy, layout: pageLayout, onEditBrain, onOpenMicrobit }: AllMicrobitsProps) {
   const store = useMicrobitSimEnvironment();
   const brains = useSyncExternalStore(store.subscribeToBrains, store.getBrains);
   const instances = useSyncExternalStore(store.simulator.subscribeToInstances, store.simulator.getInstances);
@@ -57,24 +59,12 @@ export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobi
     brain,
     microbits: instances.filter(({ brainId }) => brainId === brain.id),
   }));
+  const counts = groups.map(({ microbits }) => microbits.length);
+  const isPhone = hasTabs(pageLayout);
+  const isSideways = pageLayout === "sideways";
+  const smallestBoard = pageLayout === "upright" ? kSmallestUprightBoard : undefined;
   const layout =
-    area &&
-    layOutBoards(
-      area,
-      groups.map(({ microbits }) => microbits.length)
-    );
-  const addBrain = (
-    <button
-      type="button"
-      data-testid="add-brain"
-      disabled={recordFailure !== undefined}
-      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border-2 border-dashed border-band-dash pr-4.5 pl-3.25 text-[0.9375rem] font-semibold transition-colors hover:bg-white/8 disabled:cursor-default disabled:opacity-50"
-      onClick={async () => onEditBrain(await store.addBrain(newBrainName(brains.map(({ name }) => name))))}
-    >
-      <Plus aria-hidden="true" className="size-5" />
-      Add brain
-    </button>
-  );
+    area && (isPhone ? layOutPhoneBoards(area, counts, isSideways) : layOutBoards(area, counts, smallestBoard));
   const isEmpty = brains.length === 0 && !recordFailure;
 
   return (
@@ -86,8 +76,8 @@ export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobi
           style={layout && { padding: `${layout.padding.top}px ${layout.padding.side}px ${layout.padding.bottom}px` }}
         >
           <div
-            className="flex items-center justify-between gap-3"
-            style={{ height: kFrameMeasures.heading, marginBottom: kFrameMeasures.headingGap }}
+            className={isSideways ? "sr-only" : "flex items-center justify-between gap-3"}
+            style={isSideways ? undefined : { height: kFrameMeasures.heading, marginBottom: kFrameMeasures.headingGap }}
           >
             <h2
               ref={headingRef}
@@ -97,7 +87,7 @@ export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobi
             >
               All micro:bits
             </h2>
-            {!isEmpty && addBrain}
+            {!isEmpty && !isSideways && <AddBrainButton onAdded={onEditBrain} />}
           </div>
           {recordFailure && (
             <div
@@ -117,7 +107,7 @@ export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobi
           {isEmpty && (
             <div data-testid="no-brains" className="flex flex-col items-center gap-4 px-6 pt-16 text-center">
               <p>Brains are programs for your micro:bits. Create one to get started.</p>
-              {addBrain}
+              <AddBrainButton onAdded={onEditBrain} />
             </div>
           )}
           {layout && (
@@ -131,7 +121,7 @@ export function AllMicrobits({ deploy, onEditBrain, onOpenMicrobit }: AllMicrobi
                       brain={brain}
                       microbits={microbits}
                       place={place}
-                      boardWidth={layout.boardWidth}
+                      isPhone={isPhone}
                       deploy={deploy}
                       onEdit={() => onEditBrain(brain.id)}
                       onOpenMicrobit={onOpenMicrobit}

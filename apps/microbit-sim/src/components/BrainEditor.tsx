@@ -4,6 +4,7 @@ import {
   BrainEditorDialog,
   BrainEditorProvider,
   type EditedBrain,
+  type OpenTilePicker,
   useBrainEditorConfig,
 } from "@wendoo/ui";
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -70,11 +71,18 @@ interface BrainEditorProps {
   deploy: BrainDeploy;
   /** The element of the page that the editor covers. */
   area: HTMLElement;
+  /** Whether something of the view stands over the editor, which is then out of reach, its tile picker closed. */
+  isCovered: boolean;
   /** Whether the keyboard stays where it is as the editor opens. */
   leavesKeyboard: boolean;
   /** Called with the brain being edited as the editor shows it, and with undefined as the editor goes. */
   onEditedBrain: (editedBrain: EditedBrain | undefined) => void;
+  /** Called with the tile picker as it opens, and with undefined as it closes. */
+  onTilePicker: (picker: OpenTilePicker | undefined) => void;
 }
+
+/** What stands over a covered editor. Escape leaves it where it is. */
+const kCover = { isModal: true, onClose: () => {} } as const;
 
 /** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
 function openingZoom(): number {
@@ -89,7 +97,15 @@ function openingZoom(): number {
  * stands under the rules where the project has one. Render it in a
  * {@link ProjectBrainEditorProvider}.
  */
-export function BrainEditor({ brainId, deploy, area, leavesKeyboard, onEditedBrain }: BrainEditorProps) {
+export function BrainEditor({
+  brainId,
+  deploy,
+  area,
+  isCovered,
+  leavesKeyboard,
+  onEditedBrain,
+  onTilePicker,
+}: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
   const { assistant } = store;
   const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
@@ -121,11 +137,13 @@ export function BrainEditor({ brainId, deploy, area, leavesKeyboard, onEditedBra
           isOpen
           onOpenChange={() => {}}
           area={area}
+          surfaceOver={isCovered ? kCover : undefined}
           leavesKeyboard={leavesKeyboard}
           editingState={editingState}
           zoom={{ value: zoom, onChange: setZoom }}
           panelUnderRules={brainConsole?.panel}
           onEditedBrain={onEditedBrain}
+          onTilePicker={onTilePicker}
           brainExports={[
             { label: "Export .hex", run: () => deploy.downloadHex(brainId) },
             { label: "Export .mcprogram", run: () => deploy.downloadProgram(brainId) },
