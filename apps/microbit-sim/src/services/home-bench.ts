@@ -7,7 +7,7 @@ import { MicroBitV2HostActions } from "@wendoo/wodal/targets/microbit-v2";
 import type { BoardInput } from "@/components/microbit-board/board-holds";
 import { ledsOfArt } from "@/components/microbit-board/led-art";
 import { name as appName } from "../../package.json";
-import { type MicrobitSimFleet, SIMULATOR_STATE_KEY, translateMicrobitSimAppChunk } from "./project-io";
+import { BRAIN_LIST_KEY, parseBrainList, translateMicrobitSimAppChunk } from "./project-io";
 import { MicrobitSimulator, type SimulatorInstance } from "./simulator";
 
 /** The input each button sensor's tile reads, by tile id. */
@@ -48,15 +48,14 @@ export interface BenchProgram {
   readonly rules: readonly BenchRule[];
 }
 
-/** Reads the brain on the first micro:bit of a `.wendoo` document, given as text. Throws when there is none. */
+/** Reads the first brain of a `.wendoo` document, given as text. Throws when there is none. */
 export function readBenchProgram(document: string): BenchProgram {
   const { content } = readProjectDocument(document, appName, { appChunkCallback: translateMicrobitSimAppChunk });
-  const { order, flash } = JSON.parse(content?.appData[SIMULATOR_STATE_KEY] ?? "{}") as Partial<MicrobitSimFleet>;
-  const brainId = flash?.[order?.[0] ?? ""];
+  const brainId = parseBrainList(content?.appData[BRAIN_LIST_KEY]).brains[0]?.id;
   const brains = JSON.parse(content?.appData.brains ?? "{}") as Record<string, { pages: { rules: StoredRule[] }[] }>;
   const brain = brainId === undefined ? undefined : brains[brainId];
   if (brainId === undefined || !brain) {
-    throw new Error("the document has no micro:bit with a brain");
+    throw new Error("the document lists no brain");
   }
   const rules = brain.pages[0]?.rules ?? [];
   return {
@@ -108,12 +107,12 @@ export class HomeBench {
   constructor(environment: WendooEnvironment, deviceProfile: WodalDeviceProfile, program: BenchProgram) {
     this.program = program;
     this.simulator = new MicrobitSimulator(environment);
-    const [device] = this.simulator.getInstances();
-    this.device = device!;
+    // The screen draws the board in a color of its own.
+    this.device = this.simulator.addInstance(program.brainId, "blue");
     // Deserializing migrates the JSON it is given in place.
     const brainDef = environment.deserializeBrainJsonFromPlain(structuredClone(program.brain), "home-bench");
     this.pictures = picturesOf(brainDef);
-    this.simulator.flash(this.device.id, { brainDef, environment, deviceProfile }, program.brainId);
+    this.simulator.flash(this.device.id, { brainDef, environment, deviceProfile });
     const { flashState } = this.device;
     if (flashState.status !== "loaded") {
       throw new Error(

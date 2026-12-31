@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { brainSelectStateClass } from "./InstanceCard";
 
 /**
  * Reads the InstanceCard source. The card renders its recovery controls behind a
@@ -26,62 +25,26 @@ function buttonBlock(source: string, testId: string): string {
   return source.slice(open, close);
 }
 
-describe("InstanceCard recovery controls gate on brain assignment", () => {
+describe("InstanceCard controls", () => {
   const source = instanceCardSource();
 
-  // Reset and edit-brain are how a user recovers a brain that failed to build; a
-  // failed flash keeps its brain association (flashedBrainId), so these must gate on
-  // assignment, not on the program having loaded.
+  // Reset and edit-brain are how a user recovers a brain that failed to build.
   for (const testId of ["instance-reset", "instance-edit-brain"]) {
-    test(`${testId} is disabled by absence of an assigned brain`, () => {
-      const block = buttonBlock(source, testId);
-      assert.match(block, /disabled=\{!assigned\}/, `${testId} must gate on assigned`);
-      assert.doesNotMatch(block, /disabled=\{!loaded\}/, `${testId} must not gate on loaded`);
+    test(`${testId} is always available`, () => {
+      assert.doesNotMatch(buttonBlock(source, testId), /disabled=/);
     });
   }
 
-  test("no control gates on a loaded program", () => {
-    assert.doesNotMatch(source, /!loaded/, "recovery controls must not depend on a loaded program");
-  });
-
-  test("assignment derives from the retained brain id, which survives a failed flash", () => {
-    assert.match(source, /const assigned = instance\.flashedBrainId != null/);
-  });
-
-  test("remove stays ungated: a device can be removed in any flash state", () => {
-    const block = buttonBlock(source, "instance-remove");
-    assert.doesNotMatch(block, /disabled=/, "remove must not carry a disabled gate");
+  test("remove is unavailable for the only micro:bit of a brain, and gates on nothing else", () => {
+    assert.match(buttonBlock(source, "instance-remove"), /disabled=\{isOnlyOfBrain\}/);
   });
 });
 
-describe("the brain selector colors by the assigned brain's error status", () => {
-  test("an assigned brain with errors carries the red destructive tokens", () => {
-    const className = brainSelectStateClass(true, true);
-    assert.match(className, /border-destructive/);
-    assert.match(className, /text-destructive/);
-    assert.doesNotMatch(className, /warning/);
-  });
-
-  test("an assigned, clean brain uses the plain foreground token, neither destructive nor warning", () => {
-    const className = brainSelectStateClass(true, false);
-    assert.match(className, /text-foreground/);
-    assert.doesNotMatch(className, /destructive/);
-    assert.doesNotMatch(className, /warning/);
-  });
-
-  test("an unassigned selector keeps the amber warning tokens and is never destructive", () => {
-    const className = brainSelectStateClass(false, false);
-    assert.match(className, /border-warning/);
-    assert.match(className, /text-warning/);
-    assert.doesNotMatch(className, /destructive/);
-  });
-});
-
-describe("the brain selector reflects only error status and updates live", () => {
+describe("the label reflects only error status and updates live", () => {
   const source = instanceCardSource();
 
   test("the card reads the brainHasErrors status boolean, not any diagnostic detail", () => {
-    assert.match(source, /store\.brainHasErrors\(/, "the selector's red must derive from the brainHasErrors boolean");
+    assert.match(source, /store\.brainHasErrors\(/, "the label's red must derive from the brainHasErrors boolean");
   });
 
   test("the card subscribes to the brain-diagnostics revision so the color re-renders on change", () => {
@@ -106,6 +69,6 @@ describe("the actions popover closes when a gesture is picked or the device is r
 
   test("the reset control clears that open state before resetting", () => {
     const block = buttonBlock(source, "instance-reset");
-    assert.match(block, /setActionsOpen\(false\);\s*void store\.resetInstance\(instance\.id\)/);
+    assert.match(block, /setActionsOpen\(false\);\s*store\.resetInstance\(instance\.id\)/);
   });
 });

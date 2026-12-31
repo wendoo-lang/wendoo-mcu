@@ -9,10 +9,10 @@ import { BrainDef, coreModule } from "@wendoo/core/app";
 import { createWodalSharedModule, getWodalDeviceProfile, WodalDeviceProfileId } from "@wendoo/wodal";
 import { name as appName } from "../../package.json";
 import {
-  BRAINS_INDEX_KEY,
+  BRAIN_LIST_KEY,
   buildMicrobitSimExportDocument,
+  type ListedBrain,
   parseMicrobitSimAppChunk,
-  SIMULATOR_STATE_KEY,
   translateMicrobitSimAppChunk,
 } from "./project-io";
 
@@ -64,6 +64,15 @@ const globalShim = globalThis as unknown as { localStorage?: Storage; sessionSto
 globalShim.localStorage ??= memoryStorage();
 globalShim.sessionStorage ??= memoryStorage();
 
+/** The micro:bits of the sample project's first and second brain. */
+const FIXTURE_MICROBITS: readonly ListedBrain["microbits"][] = [
+  [{ id: "microbit-1", color: "blue" }],
+  [
+    { id: "microbit-2", color: "yellow" },
+    { id: "microbit-3", color: "green" },
+  ],
+];
+
 let storeCounter = 0;
 
 /** Deterministic [0,1) generator so seeded brain and page ids are reproducible. */
@@ -111,8 +120,7 @@ async function generateFixtureDocument(): Promise<string> {
   await host.saveBrainForKey(button.id(), button);
 
   const document = await buildMicrobitSimExportDocument(host.projectManager, {
-    brainOrder: [blink.id(), button.id()],
-    simulator: { order: ["microbit-1", "microbit-2"], flash: { "microbit-1": blink.id() } },
+    brains: [blink, button].map((brain, i) => ({ id: brain.id(), microbits: FIXTURE_MICROBITS[i]! })),
   });
   host.dispose();
   return document;
@@ -155,13 +163,15 @@ describe("sample .wendoo fixture", () => {
     );
 
     const appChunk = parseMicrobitSimAppChunk(document.manifest.app[appName]);
-    assert.equal(appChunk.brainOrder.length, 2);
-    assert.deepEqual(appChunk.simulator?.order, ["microbit-1", "microbit-2"]);
+    assert.deepEqual(
+      appChunk.brains.map(({ microbits }) => microbits),
+      FIXTURE_MICROBITS
+    );
 
     assert.deepEqual(document.manifest.extensions, FIXTURE_EXTENSIONS);
   });
 
-  it("imports through the real seam, seeding brains and the flashed fleet", async () => {
+  it("imports through the real seam, seeding brains and their micro:bits", async () => {
     const projectStore = await createIdbProjectStore(`fixture-import-${storeCounter++}`);
     const projectManager = new ProjectManager(projectStore);
     await projectManager.init();
@@ -186,16 +196,12 @@ describe("sample .wendoo fixture", () => {
       ["Blink", "Button"]
     );
 
-    const brainsIndex = JSON.parse((await projectStore.loadAppData(projectId, BRAINS_INDEX_KEY))!) as string[];
-    assert.deepEqual([...brainsIndex].sort(), Object.keys(brains).sort());
-
-    const fleet = JSON.parse((await projectStore.loadAppData(projectId, SIMULATOR_STATE_KEY))!) as {
-      order: string[];
-      flash: Record<string, string>;
-    };
-    assert.deepEqual(fleet.order, ["microbit-1", "microbit-2"]);
-    assert.equal(Object.keys(fleet.flash).length, 1);
-    assert.equal(fleet.flash["microbit-1"], brainsIndex[0]);
+    const list = JSON.parse((await projectStore.loadAppData(projectId, BRAIN_LIST_KEY))!) as { brains: ListedBrain[] };
+    assert.deepEqual(list.brains.map(({ id }) => id).sort(), Object.keys(brains).sort());
+    assert.deepEqual(
+      list.brains.map(({ microbits }) => microbits),
+      FIXTURE_MICROBITS
+    );
 
     const manifest = await projectStore.getProject(projectId);
     assert.ok(manifest);

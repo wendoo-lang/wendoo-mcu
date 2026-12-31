@@ -9,16 +9,14 @@ import { WendooLogotype } from "./components/WendooLogo";
 import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import type { ProjectActions } from "./hooks/use-project-actions";
 import { useProjectList } from "./hooks/use-project-list";
-import { cardBoardColorOf, cardBoardsOf, cardGroundOf } from "./services/card-boards";
+import { cardBoardsOf, cardGroundOf } from "./services/card-boards";
 import { exampleWords, shippedExamples } from "./services/shipped-examples";
 
 const EXAMPLE_CARDS = shippedExamples.map(
   (example): ExampleCardItem => ({
     id: example.id,
     ...exampleWords(example),
-    drawing: (
-      <BoardsDrawing {...cardBoardsOf(example.boards)} ground={example.ground} firstColor={example.firstColor} />
-    ),
+    drawing: <BoardsDrawing {...cardBoardsOf(example.boards)} ground={example.ground} />,
   })
 );
 
@@ -50,7 +48,7 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
           id,
           title: name,
           lastUsedAt: updatedAt,
-          drawing: <BoardsDrawing {...boards} ground={cardGroundOf(id)} firstColor={cardBoardColorOf(id)} />,
+          drawing: <BoardsDrawing {...boards} ground={cardGroundOf(id)} />,
         })
       ),
     [projects]

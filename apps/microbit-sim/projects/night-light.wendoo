@@ -92,17 +92,16 @@
     },
     "app": {
       "@wendoo/microbit-sim": {
-        "brainOrder": [
-          "nheIJU1SXxfa6jaT"
-        ],
-        "simulator": {
-          "order": [
-            "8732475d-8e50-4c4d-b61f-1029272adb5c"
-          ],
-          "flash": {
-            "8732475d-8e50-4c4d-b61f-1029272adb5c": "nheIJU1SXxfa6jaT"
+        "brains": [
+          {
+            "id": "nheIJU1SXxfa6jaT",
+            "microbits": [
+              {
+                "id": "8732475d-8e50-4c4d-b61f-1029272adb5c"
+              }
+            ]
           }
-        }
+        ]
       }
     }
   },

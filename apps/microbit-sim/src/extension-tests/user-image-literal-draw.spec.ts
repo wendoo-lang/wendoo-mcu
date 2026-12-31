@@ -117,8 +117,7 @@ function zeroDurationLiteral(environment: WendooEnvironment, brainDef: IBrainDef
  */
 function paintedFrames(environment: WendooEnvironment, brainDef: IBrainDef): number[][] {
   const simulator = new MicrobitSimulator(environment);
-  const instance = simulator.getInstances()[0];
-  assert.ok(instance, "a fresh simulator stands one instance");
+  const instance = simulator.addInstance(brainDef.id(), "blue");
   const frames: number[][] = [];
   const display = instance.microbit.display;
   const paintFrame = display.paintFrame.bind(display);
@@ -126,15 +125,11 @@ function paintedFrames(environment: WendooEnvironment, brainDef: IBrainDef): num
     frames.push([...image.frame]);
     paintFrame(image);
   };
-  simulator.flash(
-    instance.id,
-    {
-      brainDef,
-      environment,
-      deviceProfile: getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2),
-    },
-    brainDef.id()
-  );
+  simulator.flash(instance.id, {
+    brainDef,
+    environment,
+    deviceProfile: getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2),
+  });
   assert.equal(instance.flashState.status, "loaded", JSON.stringify(instance.flashState));
   instance.tick(kTickMs);
   return frames;

@@ -1,5 +1,4 @@
 import type { CardBoards, CardGround } from "@/services/card-boards";
-import { type BoardColor, kBoardColors } from "./microbit-board/board-colors";
 import { MicrobitBoard } from "./microbit-board/MicrobitBoard";
 
 /** The class that paints each ground. */
@@ -14,24 +13,17 @@ const GROUND_CLASSES: Readonly<Record<CardGround, string>> = {
 
 /**
  * The micro:bits of a project side by side on a colored ground, filling its
- * container. The first is `firstColor`, and each after it takes the next color.
- * Those of `total` that are not drawn stand as a number in a corner.
+ * container. Those of `total` that are not drawn stand as a number in a corner.
  */
-export function BoardsDrawing({
-  total,
-  boards,
-  ground,
-  firstColor,
-}: CardBoards & { ground: CardGround; firstColor: BoardColor }) {
-  const first = kBoardColors.indexOf(firstColor);
+export function BoardsDrawing({ total, boards, ground }: CardBoards & { ground: CardGround }) {
   const undrawn = total - boards.length;
   return (
     <div className={`relative flex size-full items-center justify-center gap-[3%] px-[8%] ${GROUND_CLASSES[ground]}`}>
-      {boards.map((leds, i) => {
+      {boards.map(({ leds, color }, i) => {
         const place = `board-${i}`;
         return (
           <div key={place} className="min-w-0 flex-[0_1_76%]">
-            <MicrobitBoard leds={leds} color={kBoardColors[(first + i) % kBoardColors.length]} label="micro:bit" />
+            <MicrobitBoard leds={leds} color={color} label="micro:bit" />
           </div>
         );
       })}

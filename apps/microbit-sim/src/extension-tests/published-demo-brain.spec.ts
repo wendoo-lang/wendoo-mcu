@@ -216,8 +216,7 @@ describe("published extension demo brain", () => {
       await host.saveBrainForKey(brainId, brain);
 
       const documentText = await buildMicrobitSimExportDocument(projectManager, {
-        brainOrder: [brainId],
-        simulator: undefined,
+        brains: [{ id: brainId, microbits: [{ id: "microbit-1" }] }],
       });
       host.dispose();
 

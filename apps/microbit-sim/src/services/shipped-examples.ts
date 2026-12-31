@@ -1,12 +1,11 @@
 import { readProjectDocument } from "@wendoo/app-host";
-import type { BoardColor } from "@/components/microbit-board/board-colors";
 import { ledsOfArt } from "@/components/microbit-board/led-art";
 import { name as appName } from "../../package.json";
 import coinTossDocument from "../../projects/coin-toss.wendoo?raw";
 import heartbeatDocument from "../../projects/heartbeat.wendoo?raw";
 import nightLightDocument from "../../projects/night-light.wendoo?raw";
 import radioDoorbellDocument from "../../projects/radio-doorbell.wendoo?raw";
-import type { CardGround } from "./card-boards";
+import type { CardBoard, CardGround } from "./card-boards";
 
 /** A project the app ships as an example. Its document holds its name and the description its card shows. */
 export interface ShippedExample {
@@ -14,16 +13,10 @@ export interface ShippedExample {
   readonly id: string;
   /** Text of its `.wendoo` document. */
   readonly document: string;
-  /**
-   * What its card shows on each of its micro:bits, in the order of the fleet:
-   * the brightness of the 25 LEDs, 0 (unlit) to 255 (full), row by row from the
-   * top left.
-   */
-  readonly boards: readonly (readonly number[])[];
+  /** What its card shows of each of its micro:bits, in the order of the project. */
+  readonly boards: readonly CardBoard[];
   /** The color they stand on. */
   readonly ground: CardGround;
-  /** The color of the first of them. */
-  readonly firstColor: BoardColor;
 }
 
 /** The examples the app ships, in the order the home screen shows them. */
@@ -31,30 +24,29 @@ export const shippedExamples: readonly ShippedExample[] = [
   {
     id: "heartbeat",
     document: heartbeatDocument,
-    boards: [ledsOfArt(".#.#. ##### ##### .###. ..#..")],
+    boards: [{ leds: ledsOfArt(".#.#. ##### ##### .###. ..#.."), color: "blue" }],
     ground: "rose",
-    firstColor: "blue",
   },
   {
     id: "coin-toss",
     document: coinTossDocument,
-    boards: [ledsOfArt("..... .#.#. ..... #...# .###.")],
+    boards: [{ leds: ledsOfArt("..... .#.#. ..... #...# .###."), color: "yellow" }],
     ground: "indigo",
-    firstColor: "yellow",
   },
   {
     id: "radio-doorbell",
     document: radioDoorbellDocument,
-    boards: [ledsOfArt("..... ..... ..... ..... ....."), ledsOfArt("..#.. .###. .###. ##### ..#..")],
+    boards: [
+      { leds: ledsOfArt("..... ..... ..... ..... ....."), color: "red" },
+      { leds: ledsOfArt("..#.. .###. .###. ##### ..#.."), color: "blue" },
+    ],
     ground: "teal",
-    firstColor: "red",
   },
   {
     id: "night-light",
     document: nightLightDocument,
-    boards: [ledsOfArt("##### ##### ##### ##### #####")],
+    boards: [{ leds: ledsOfArt("##### ##### ##### ##### #####"), color: "green" }],
     ground: "violet",
-    firstColor: "green",
   },
 ];
 

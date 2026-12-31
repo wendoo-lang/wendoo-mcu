@@ -24,7 +24,7 @@ import {
   MicroBitV2HostActions,
   WodalMicroBitV2ModifierId,
 } from "@wendoo/wodal/targets/microbit-v2";
-import { type InstanceFiberFault, MicrobitSimulator } from "./simulator";
+import { type InstanceFiberFault, type InstanceIdentity, MicrobitSimulator } from "./simulator";
 
 /**
  * Hand-authors a minimal program image whose single root rule throws an
@@ -130,18 +130,31 @@ function radioReceiverInput(env: WendooEnvironment): WodalBuildInput {
   return { brainDef, environment: env, deviceProfile: getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2) };
 }
 
+/** An instance for each of `ids`, each of a brain of its own. */
+function identities(...ids: readonly string[]): InstanceIdentity[] {
+  return ids.map((id) => ({ id, brainId: `brain-of-${id}`, color: "blue" }));
+}
+
 describe("MicrobitSimulator instance lifecycle", () => {
-  it("starts with one instance registered in the shared medium", () => {
+  it("starts with no instance", () => {
     const sim = new MicrobitSimulator(microbitEnvironment());
-    assert.equal(sim.getInstances().length, 1);
-    assert.equal(sim.sharedMedium().has(sim.getInstances()[0]!.id), true);
-    assert.equal(sim.sharedMedium().size(), 1);
+    assert.equal(sim.getInstances().length, 0);
+    assert.equal(sim.sharedMedium().size(), 0);
+  });
+
+  it("stands an added instance after the others of its brain", () => {
+    const sim = new MicrobitSimulator(microbitEnvironment());
+    const first = sim.addInstance("brain-1", "blue");
+    const ofOther = sim.addInstance("brain-2", "red");
+    const second = sim.addInstance("brain-1", "green");
+    assert.deepEqual(sim.getInstances(), [first, second, ofOther]);
+    assert.deepEqual([second.brainId, second.color], ["brain-1", "green"]);
   });
 
   it("add and remove update the list and medium registration", () => {
     const sim = new MicrobitSimulator(microbitEnvironment());
-    const first = sim.getInstances()[0]!;
-    const second = sim.addInstance();
+    const first = sim.addInstance("brain-1", "blue");
+    const second = sim.addInstance("brain-2", "blue");
 
     assert.equal(sim.getInstances().length, 2);
     assert.equal(sim.sharedMedium().has(second.id), true);
@@ -159,32 +172,43 @@ describe("MicrobitSimulator instance lifecycle", () => {
     const unsubscribe = sim.subscribeToInstances(() => {
       notifications++;
     });
-    const created = sim.addInstance();
+    const created = sim.addInstance("brain-1", "blue");
     sim.removeInstance(created.id);
     unsubscribe();
     assert.equal(notifications, 2);
   });
 
-  it("setInstances rebuilds the fleet with the given ids and re-registers the medium", () => {
-    const sim = new MicrobitSimulator(microbitEnvironment());
-    const original = sim.getInstances()[0]!;
+  it("setInstances makes the fleet the given instances, keeps those it has, and re-registers the medium", () => {
+    const env = microbitEnvironment();
+    const sim = new MicrobitSimulator(env);
+    const [kept, dropped, moved] = sim.setInstances(identities("kept", "dropped", "moved"));
+    sim.flash("kept", buttonDisplayInput(env));
 
-    const fleet = sim.setInstances(["a", "b", "c"]);
+    const next: InstanceIdentity[] = [
+      ...identities("new"),
+      { ...identities("moved")[0]!, brainId: "another" },
+      ...identities("kept"),
+    ];
+    const fleet = sim.setInstances(next);
 
-    assert.equal(sim.getInstances().length, 3);
     assert.deepEqual(
-      fleet.map((instance) => instance.id),
-      ["a", "b", "c"]
+      fleet.map(({ id, brainId, color }) => ({ id, brainId, color })),
+      next
     );
-    assert.equal(sim.sharedMedium().has(original.id), false);
+    assert.equal(sim.getInstances(), fleet);
+    assert.equal(fleet[2], kept);
+    assert.equal(kept!.flashState.status, "loaded");
+    assert.notEqual(fleet[1], moved);
+    assert.equal(sim.sharedMedium().has(dropped!.id), false);
     assert.equal(sim.sharedMedium().size(), 3);
-    for (const id of ["a", "b", "c"]) {
+    for (const { id } of next) {
       assert.equal(sim.sharedMedium().has(id), true);
     }
   });
 
   it("setInstances to an empty list leaves an empty fleet", () => {
     const sim = new MicrobitSimulator(microbitEnvironment());
+    sim.addInstance("brain-1", "blue");
     sim.setInstances([]);
     assert.equal(sim.getInstances().length, 0);
     assert.equal(sim.sharedMedium().size(), 0);
@@ -194,7 +218,7 @@ describe("MicrobitSimulator instance lifecycle", () => {
 describe("MicrobitSimulator tick driver", () => {
   it("ticks the list with unloaded instances without throwing or advancing their time", () => {
     const sim = new MicrobitSimulator(microbitEnvironment());
-    sim.addInstance();
+    sim.addInstance("brain-1", "blue");
     sim.tick(16);
     for (const instance of sim.getInstances()) {
       assert.equal(instance.snapshot().time, 0);
@@ -204,8 +228,8 @@ describe("MicrobitSimulator tick driver", () => {
   it("advances each loaded instance's time independently with no cross-instance leakage", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const a = sim.getInstances()[0]!;
-    const b = sim.addInstance();
+    const a = sim.addInstance("brain-1", "blue");
+    const b = sim.addInstance("brain-2", "blue");
 
     assert.deepEqual(a.runtime.loadWodalProgramImage(buildMinimalImage(env)), { ok: true });
     assert.deepEqual(b.runtime.loadWodalProgramImage(buildMinimalImage(env)), { ok: true });
@@ -224,12 +248,11 @@ describe("MicrobitSimulator flash", () => {
   it("flashes the selected brain onto an instance and runs it", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-1");
+    sim.flash(instance.id, buttonDisplayInput(env));
 
-    assert.deepEqual(instance.flashState, { status: "loaded", brainId: "brain-1" });
-    assert.equal(instance.flashedBrainId, "brain-1");
+    assert.deepEqual(instance.flashState, { status: "loaded" });
 
     instance.tick(16);
     assert.equal(instance.microbit.display.getPixelValue(0, 0), 0);
@@ -242,10 +265,10 @@ describe("MicrobitSimulator flash", () => {
   it("flashes one instance without affecting another", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const a = sim.getInstances()[0]!;
-    const b = sim.addInstance();
+    const a = sim.addInstance("brain-1", "blue");
+    const b = sim.addInstance("brain-2", "blue");
 
-    sim.flash(a.id, buttonDisplayInput(env), "brain-1");
+    sim.flash(a.id, buttonDisplayInput(env));
     assert.equal(a.flashState.status, "loaded");
     assert.deepEqual(b.flashState, { status: "empty" });
 
@@ -259,63 +282,54 @@ describe("MicrobitSimulator flash", () => {
   it("re-flashing replaces the loaded program on that instance", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-1");
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-2");
-    assert.deepEqual(instance.flashState, { status: "loaded", brainId: "brain-2" });
+    sim.flash(instance.id, buttonDisplayInput(env));
+    const before = instance.flashState;
+    sim.flash(instance.id, buttonDisplayInput(env));
+    assert.notEqual(instance.flashState, before);
+    assert.deepEqual(instance.flashState, { status: "loaded" });
   });
 
   it("classifies a build/link failure into the failed flash state without throwing", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     // Build the brain against the microbit env, then link it in a core-only env (missing the
     // microbit actions) to force a link failure.
     const input = buttonDisplayInput(env);
     const coreOnly = createWendooEnvironment({ modules: [coreModule()] });
-    sim.flash(instance.id, { ...input, environment: coreOnly }, "brain-1");
+    sim.flash(instance.id, { ...input, environment: coreOnly });
 
     assert.equal(instance.flashState.status, "failed");
     if (instance.flashState.status !== "failed") {
       assert.fail("expected a failed flash state");
     }
     assert.ok(instance.flashState.errors.length > 0);
-    assert.equal(instance.flashState.brainId, "brain-1");
-    assert.equal(instance.flashedBrainId, "brain-1");
   });
 
-  it("a failed flash keeps the association: reflash heals it and unflash clears it", () => {
+  it("reflash heals an instance whose brain could not be built", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     // A link failure (core-only env lacks the microbit actions) leaves the instance failed.
     const coreOnly = createWendooEnvironment({ modules: [coreModule()] });
-    sim.flash(instance.id, { ...buttonDisplayInput(env), environment: coreOnly }, "brain-1");
+    sim.flash(instance.id, { ...buttonDisplayInput(env), environment: coreOnly });
     assert.equal(instance.flashState.status, "failed");
-    assert.equal(instance.flashedBrainId, "brain-1");
 
-    // A successful rebuild re-flashes the associated instance back to loaded.
     sim.reflash("brain-1", buttonDisplayInput(env));
-    assert.deepEqual(instance.flashState, { status: "loaded", brainId: "brain-1" });
-
-    // A failed association is cleared by unflash (the brain-deletion path).
-    sim.flash(instance.id, { ...buttonDisplayInput(env), environment: coreOnly }, "brain-1");
-    assert.equal(instance.flashState.status, "failed");
-    sim.unflash("brain-1");
-    assert.deepEqual(instance.flashState, { status: "empty" });
-    assert.equal(instance.flashedBrainId, undefined);
+    assert.deepEqual(instance.flashState, { status: "loaded" });
   });
 
   it("a failed reflash unloads the previously loaded program and blanks the device", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     // Load a good program and light a pixel so a running program is observable.
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-1");
+    sim.flash(instance.id, buttonDisplayInput(env));
     instance.tick(16);
     instance.microbit.setButtonPressed("A", true);
     instance.tick(32);
@@ -336,10 +350,10 @@ describe("MicrobitSimulator flash", () => {
   it("surfaces a failed flash's diagnostics under its brain, verbatim and deduplicated", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     const coreOnly = createWendooEnvironment({ modules: [coreModule()] });
-    sim.flash(instance.id, { ...buttonDisplayInput(env), environment: coreOnly }, "brain-1");
+    sim.flash(instance.id, { ...buttonDisplayInput(env), environment: coreOnly });
 
     const failed = instance.flashState;
     if (failed.status !== "failed") {
@@ -355,10 +369,10 @@ describe("MicrobitSimulator flash", () => {
   it("a thrown link error fails the flash and unloads, surfacing the thrown message verbatim", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     // Load a good program first so there is a running program to unload.
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-1");
+    sim.flash(instance.id, buttonDisplayInput(env));
     instance.tick(16);
     instance.microbit.setButtonPressed("A", true);
     instance.tick(32);
@@ -384,25 +398,25 @@ describe("MicrobitSimulator flash", () => {
   it("notifies instance-list subscribers when flash state changes", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
     let notifications = 0;
     const unsubscribe = sim.subscribeToInstances(() => {
       notifications++;
     });
-    sim.flash(instance.id, buttonDisplayInput(env), "brain-1");
+    sim.flash(instance.id, buttonDisplayInput(env));
     unsubscribe();
     assert.equal(notifications, 1);
   });
 
-  it("reflash re-flashes only the instances associated with the given brain", () => {
+  it("reflash re-flashes only the instances of the given brain", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const a = sim.getInstances()[0]!;
-    const b = sim.addInstance();
-    const c = sim.addInstance();
+    const a = sim.addInstance("brain-1", "blue");
+    const b = sim.addInstance("brain-2", "blue");
+    const c = sim.addInstance("brain-3", "blue");
 
-    sim.flash(a.id, buttonDisplayInput(env), "brain-1");
-    sim.flash(b.id, buttonDisplayInput(env), "brain-2");
+    sim.flash(a.id, buttonDisplayInput(env));
+    sim.flash(b.id, buttonDisplayInput(env));
     // c is left unloaded.
 
     const aBefore = a.flashState;
@@ -413,52 +427,22 @@ describe("MicrobitSimulator flash", () => {
 
     // a (brain-1) was re-flashed: a fresh flash-state object with the same content.
     assert.notEqual(a.flashState, aBefore);
-    assert.deepEqual(a.flashState, { status: "loaded", brainId: "brain-1" });
+    assert.deepEqual(a.flashState, { status: "loaded" });
     // b (brain-2) and c (unloaded) are untouched: same state objects.
     assert.equal(b.flashState, bBefore);
     assert.equal(c.flashState, cBefore);
   });
-
-  it("unflash unloads and clears only the instances associated with the given brain", () => {
-    const env = microbitEnvironment();
-    const sim = new MicrobitSimulator(env);
-    const a = sim.getInstances()[0]!;
-    const b = sim.addInstance();
-
-    sim.flash(a.id, buttonDisplayInput(env), "brain-1");
-    sim.flash(b.id, buttonDisplayInput(env), "brain-2");
-
-    // Run a's button-display program so its display is lit.
-    a.tick(16);
-    a.microbit.setButtonPressed("A", true);
-    a.tick(32);
-    assert.equal(a.microbit.display.getPixelValue(0, 0), 255);
-
-    const bBefore = b.flashState;
-    sim.unflash("brain-1");
-
-    // a is unflashed: empty state, device reset (display cleared, time back to zero), tick now a no-op.
-    assert.deepEqual(a.flashState, { status: "empty" });
-    assert.equal(a.microbit.display.getPixelValue(0, 0), 0);
-    assert.equal(a.snapshot().time, 0);
-    a.tick(16);
-    assert.equal(a.snapshot().time, 0);
-    // b (brain-2) untouched.
-    assert.equal(b.flashState, bBefore);
-  });
 });
 
 describe("MicrobitSimulator fiber faults", () => {
-  it("routes a runtime fiber fault to subscribers tagged with the flashed brain id and verbatim message", () => {
+  it("routes a runtime fiber fault to subscribers tagged with its brain id and verbatim message", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     const faults: InstanceFiberFault[] = [];
     sim.subscribeToFiberFaults((fault) => faults.push(fault));
 
-    // Associate the instance with a brain, then run a program that faults at runtime.
-    instance.flashState = { status: "loaded", brainId: "brain-1" };
     instance.runtime.loadWodalProgramImage(buildFaultingImage("boom"));
     sim.tick(1);
 
@@ -471,7 +455,7 @@ describe("MicrobitSimulator fiber faults", () => {
   it("stops delivering faults after unsubscribe", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    const instance = sim.getInstances()[0]!;
+    const instance = sim.addInstance("brain-1", "blue");
 
     let count = 0;
     const unsubscribe = sim.subscribeToFiberFaults(() => {
@@ -495,10 +479,10 @@ describe("MicrobitSimulator radio virtual ether", () => {
   it("routes a send to a same-group instance (read next think) and not to a different group", () => {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    sim.setInstances(["sender", "same", "other"]);
-    sim.flash("sender", radioSenderInput(env, 5), "sender");
-    sim.flash("same", radioReceiverInput(env), "receiver");
-    sim.flash("other", radioReceiverInput(env), "receiver");
+    sim.setInstances(identities("sender", "same", "other"));
+    sim.flash("sender", radioSenderInput(env, 5));
+    sim.flash("same", radioReceiverInput(env));
+    sim.flash("other", radioReceiverInput(env));
     // Groups are device state, set after the flash that resets the device.
     instanceById(sim, "sender").microbit.radio.setGroup(1);
     instanceById(sim, "same").microbit.radio.setGroup(1);
@@ -524,9 +508,9 @@ describe("MicrobitSimulator radio virtual ether", () => {
   function twoSenderRun(order: readonly string[]): number[] {
     const env = microbitEnvironment();
     const sim = new MicrobitSimulator(env);
-    sim.setInstances(order);
-    sim.flash("a", radioSenderInput(env, 10), "sender-a");
-    sim.flash("c", radioSenderInput(env, 20), "sender-c");
+    sim.setInstances(identities(...order));
+    sim.flash("a", radioSenderInput(env, 10));
+    sim.flash("c", radioSenderInput(env, 20));
     for (const id of ["a", "b", "c"]) {
       instanceById(sim, id).microbit.radio.setGroup(1);
     }

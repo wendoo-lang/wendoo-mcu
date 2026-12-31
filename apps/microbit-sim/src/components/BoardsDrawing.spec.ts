@@ -5,9 +5,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { type CardGround, cardBoardColorOf, cardGroundOf, darkCardBoards } from "../services/card-boards";
 import { BoardsDrawing } from "./BoardsDrawing";
+import type { BoardColor } from "./microbit-board/board-colors";
 
-function draw(total: number, ground: CardGround = "blue"): string {
-  return renderToStaticMarkup(createElement(BoardsDrawing, { ...darkCardBoards(total), ground, firstColor: "red" }));
+function draw(colors: readonly BoardColor[], ground: CardGround = "blue"): string {
+  return renderToStaticMarkup(createElement(BoardsDrawing, { ...darkCardBoards(colors), ground }));
 }
 
 describe("the boards on a card", () => {
@@ -18,16 +19,16 @@ describe("the boards on a card", () => {
     [5, 3, "2"],
   ] as const) {
     test(`of ${total} micro:bits draws ${drawn}${undrawn ? `, and the number ${undrawn} for the rest` : ""}`, () => {
-      const markup = draw(total);
+      const markup = draw(new Array(total).fill("red"));
       assert.equal(markup.split('role="img"').length - 1, drawn);
       assert.equal(markup.match(/data-undrawn="(\d+)"/)?.[1], undrawn);
       assert.doesNotMatch(markup, /<button/);
     });
   }
 
-  test("take the colors in turn, from the one given", () => {
-    const colors = [...draw(3).matchAll(/data-board-color="([a-z]+)"/g)].map((match) => match[1]);
-    assert.deepEqual(colors, ["red", "blue", "yellow"]);
+  test("have each its own color", () => {
+    const colors = [...draw(["red", "green", "red"]).matchAll(/data-board-color="([a-z]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(colors, ["red", "green", "red"]);
   });
 
   test("begin with a color that follows from the project's id, whatever the ground", () => {
@@ -44,7 +45,7 @@ describe("the boards on a card", () => {
     assert.deepEqual(ids.map(cardGroundOf), ids.map(cardGroundOf));
     assert.equal(grounds.size, 6);
     for (const ground of grounds) {
-      const name = draw(1, ground).match(/bg-(card-ground-[a-z]+)/)?.[1];
+      const name = draw(["red"], ground).match(/bg-(card-ground-[a-z]+)/)?.[1];
       assert.ok(name && theme.includes(`--color-${name}:`));
     }
   });

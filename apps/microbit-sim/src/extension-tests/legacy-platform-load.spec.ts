@@ -636,14 +636,10 @@ function cuterbotDocumentText(): string {
       brains: legacyBrainsRecord(),
       app: {
         [MICROBIT_SIM_APP_CHUNK_KEY]: {
-          brainOrder: [REMOTE_BRAIN_KEY, DRIVE_BRAIN_KEY],
-          simulator: {
-            order: ["1bc5a8a8-097c-488f-a3fa-45422f0f98a1", "00897593-2fd3-4281-8e86-ff88909d570a"],
-            flash: {
-              "1bc5a8a8-097c-488f-a3fa-45422f0f98a1": REMOTE_BRAIN_KEY,
-              "00897593-2fd3-4281-8e86-ff88909d570a": DRIVE_BRAIN_KEY,
-            },
-          },
+          brains: [
+            { id: REMOTE_BRAIN_KEY, microbits: [{ id: "1bc5a8a8-097c-488f-a3fa-45422f0f98a1" }] },
+            { id: DRIVE_BRAIN_KEY, microbits: [{ id: "00897593-2fd3-4281-8e86-ff88909d570a" }] },
+          ],
         },
       },
     },

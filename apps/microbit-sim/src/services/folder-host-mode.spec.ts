@@ -15,7 +15,7 @@ import {
   isRemovableDriveMissingError,
   microbitSimFolderAppDataCodec,
 } from "./folder-host-mode";
-import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY } from "./project-io";
+import { BRAIN_LIST_KEY } from "./project-io";
 
 describe("isFolderHostMode", () => {
   it("is true only for the folder host-mode bootstrap flag", () => {
@@ -74,19 +74,19 @@ describe("appChromeForMode", () => {
 });
 
 describe("microbitSimFolderAppDataCodec", () => {
-  it("round-trips brain order and simulator fleet through the app chunk", () => {
-    const appData = new Map<string, string>([
-      [BRAINS_INDEX_KEY, JSON.stringify(["brain-1", "brain-2"])],
-      [SIMULATOR_STATE_KEY, JSON.stringify({ order: ["sim-1"], flash: { "sim-1": "brain-1" } })],
-    ]);
+  it("round-trips the brain list through the app chunk, in one shape", () => {
+    const list = {
+      brains: [
+        { id: "brain-1", microbits: [{ id: "one", color: "red" }, { id: "two" }] },
+        { id: "brain-2", microbits: [{ id: "three", color: "blue" }] },
+      ],
+    };
+    const appData = { [BRAIN_LIST_KEY]: JSON.stringify(list) };
 
-    const chunk = microbitSimFolderAppDataCodec.chunkFromAppData(appData);
-    const restored = microbitSimFolderAppDataCodec.appDataFromChunk(chunk);
+    const chunk = microbitSimFolderAppDataCodec.chunkFromAppData(new Map(Object.entries(appData)));
 
-    assert.deepStrictEqual(restored, {
-      [BRAINS_INDEX_KEY]: JSON.stringify(["brain-1", "brain-2"]),
-      [SIMULATOR_STATE_KEY]: JSON.stringify({ order: ["sim-1"], flash: { "sim-1": "brain-1" } }),
-    });
+    assert.deepStrictEqual(chunk, list);
+    assert.deepStrictEqual(microbitSimFolderAppDataCodec.appDataFromChunk(chunk), appData);
   });
 
   it("produces no chunk when the app data carries no session state", () => {

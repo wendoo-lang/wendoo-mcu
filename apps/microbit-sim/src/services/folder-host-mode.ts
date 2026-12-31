@@ -8,12 +8,7 @@ import {
   FolderSessionErrorCode,
 } from "@wendoo/bridge-app";
 import { name as appName } from "../../package.json";
-import {
-  BRAINS_INDEX_KEY,
-  parseMicrobitSimAppChunk,
-  SIMULATOR_STATE_KEY,
-  translateMicrobitSimAppChunk,
-} from "./project-io";
+import { BRAIN_LIST_KEY, parseBrainList, translateMicrobitSimAppChunk } from "./project-io";
 
 /**
  * True when the page carries the folder host-mode bootstrap flag -- as the
@@ -76,34 +71,17 @@ export function appChromeForMode(folderHostMode: boolean): AppChrome {
       };
 }
 
-function parseJson(raw: string | undefined): unknown {
-  if (!raw) {
-    return undefined;
-  }
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * Translates microbit-sim's app-data entries (brain order and simulator
- * fleet) to and from its session chunk in the manifest's `app` map.
+ * Translates microbit-sim's brain list in app data to and from its session
+ * chunk in the manifest's `app` map.
  */
 export const microbitSimFolderAppDataCodec: FolderAppDataCodec = {
   chunkFromAppData(appData: ReadonlyMap<string, string>): unknown {
-    const chunk = parseMicrobitSimAppChunk({
-      brainOrder: parseJson(appData.get(BRAINS_INDEX_KEY)),
-      simulator: parseJson(appData.get(SIMULATOR_STATE_KEY)),
-    });
-    if (chunk.brainOrder.length === 0 && chunk.simulator === undefined) {
-      return undefined;
-    }
-    return chunk;
+    const chunk = parseBrainList(appData.get(BRAIN_LIST_KEY));
+    return chunk.brains.length > 0 ? chunk : undefined;
   },
   appDataFromChunk(chunk: unknown): Record<string, string> {
-    return translateMicrobitSimAppChunk(chunk).appData ?? {};
+    return translateMicrobitSimAppChunk(chunk).appData;
   },
 };
 

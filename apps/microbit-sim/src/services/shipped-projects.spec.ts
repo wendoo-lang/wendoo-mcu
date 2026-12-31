@@ -19,7 +19,7 @@ import { AccelerometerGesture } from "@wendoo/wodal/targets/microbit-v2";
 import { name as appName } from "../../package.json";
 import { MICROBIT_V2_TARGET_COORDINATE, MICROBIT_V2_TARGET_REFERENCE } from "./microbit-extension-coordinates";
 import type { MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
-import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY, translateMicrobitSimAppChunk } from "./project-io";
+import { BRAIN_LIST_KEY, type ListedBrain, translateMicrobitSimAppChunk } from "./project-io";
 import type { SimulatorInstance } from "./simulator";
 import { openBrowser } from "./test-only-browser";
 
@@ -35,8 +35,8 @@ const DOCUMENTS: Readonly<Record<string, string>> = Object.fromEntries(
   ])
 );
 
-/** The records in which a project keeps its brains, their order and its fleet. */
-const RECORD_KEYS = ["brains", BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY] as const;
+/** The records in which a project keeps its brains, their order and their micro:bits. */
+const RECORD_KEYS = ["brains", BRAIN_LIST_KEY] as const;
 
 /** Simulated time of one tick, near a browser's frame. */
 const FRAME_MS = 20;
@@ -106,7 +106,7 @@ describe("the shipped projects", () => {
         });
       rule.children().forEach(visit);
     };
-    const brain = store.host.getCachedBrain(device.flashedBrainId!)!;
+    const brain = store.host.getCachedBrain(device.brainId)!;
     brain.pages().forEach((page) => {
       page.children().forEach(visit);
     });
@@ -117,15 +117,20 @@ describe("the shipped projects", () => {
     return Promise.all(RECORD_KEYS.map((key) => stored.loadAppData(id, key)));
   }
 
-  /** What `file`'s document stores in a project: its brains, their order and its fleet. */
+  /** What `file`'s document stores in a project: its brains, their order and their micro:bits. */
   function contentOf(file: string): unknown[] {
     const { manifest } = JSON.parse(DOCUMENTS[file]!);
-    const { brainOrder, simulator } = manifest.app[appName];
-    return [manifest.brains, brainOrder, simulator];
+    return [manifest.brains, manifest.app[appName]];
   }
 
+  /** What the project `id` has stored of that, without the colors, which no document has. */
   async function storedContentOf(id: string): Promise<unknown[]> {
-    return (await recordsOf(id)).map((record) => record && JSON.parse(record));
+    const [brains, list] = (await recordsOf(id)).map((record) => JSON.parse(record!));
+    const withoutColors = (list.brains as ListedBrain[]).map(({ id, microbits }) => ({
+      id,
+      microbits: microbits.map((microbit) => ({ id: microbit.id })),
+    }));
+    return [brains, { brains: withoutColors }];
   }
 
   async function projectNames(): Promise<string[]> {
@@ -151,8 +156,8 @@ describe("the shipped projects", () => {
 
       assert.ok(fleet.length > 0);
       assert.deepEqual(
-        fleet.map(({ flashState }) => flashState),
-        brainIds.map((brainId) => ({ status: "loaded", brainId }))
+        fleet.map(({ brainId, flashState }) => [brainId, flashState.status]),
+        brainIds.map((brainId) => [brainId, "loaded"])
       );
       for (const id of brainIds) {
         assert.deepEqual(store.getBrainDiagnostics(id), []);
@@ -292,9 +297,9 @@ describe("the shipped projects", () => {
 
         assert.equal(example.boards.length, fleet.length);
         for (const [i, device] of fleet.entries()) {
-          assert.ok([DARK, ...picturesOfBrainOn(device)].includes(example.boards[i]!.join()), example.id);
+          assert.ok([DARK, ...picturesOfBrainOn(device)].includes(example.boards[i]!.leds.join()), example.id);
         }
-        assert.ok(example.boards.some((leds) => leds.join() !== DARK));
+        assert.ok(example.boards.some(({ leds }) => leds.join() !== DARK));
       }
     });
   });
@@ -346,7 +351,7 @@ describe("the shipped projects", () => {
       const brain = (await store.getBrain(brainId))!;
       brain.appendNewPage();
       await store.saveBrain(brainId, brain);
-      store.simulator.addInstance();
+      await store.addMicrobit(brainId);
       await store.closeProject();
 
       assert.notEqual(second.id, first.id);

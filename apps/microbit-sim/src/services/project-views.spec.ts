@@ -25,9 +25,10 @@ import {
 import { logger } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { name as appName } from "../../package.json";
-import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards } from "./card-boards";
+import { CARD_BOARDS_KEY, type CardBoards, cardBoardColorOf, cardBoardsOf, darkCardBoards } from "./card-boards";
 import type { AppView, MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
-import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY } from "./project-io";
+import { BRAIN_LIST_KEY, type ListedBrain } from "./project-io";
+import { microbitColorsOf } from "./project-microbits";
 import type { InstanceFiberFault } from "./simulator";
 import { heldLocks, openBrowser, waitingFrames } from "./test-only-browser";
 
@@ -36,8 +37,8 @@ const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim
 const BUTTON_A_TILE = "tile.sensor->microbit-v2.button-a";
 const BUTTON_B_TILE = "tile.sensor->microbit-v2.button-b";
 
-/** The records in which a project keeps its brains, their order and its fleet. */
-const RECORD_KEYS = ["brains", BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY] as const;
+/** The records in which a project keeps its brains, their order and their micro:bits. */
+const RECORD_KEYS = ["brains", BRAIN_LIST_KEY] as const;
 
 describe("the app's store", () => {
   let store: MicrobitSimEnvironmentStore;
@@ -76,11 +77,11 @@ describe("the app's store", () => {
     return Promise.all(RECORD_KEYS.map((key) => stored.loadAppData(id, key)));
   }
 
-  /** The open project as the store holds it: its brains by name, and the brain on each micro:bit by its id. */
+  /** The open project as the store holds it: its brains by name, and each micro:bit with its brain and color. */
   function held() {
     return {
       brains: store.getBrains().map(({ name }) => name),
-      fleet: store.simulator.getInstances().map(({ id, flashedBrainId }) => [id, flashedBrainId]),
+      fleet: store.simulator.getInstances().map(({ id, brainId, color }) => [id, brainId, color]),
     };
   }
 
@@ -112,15 +113,13 @@ describe("the app's store", () => {
     readonly records: readonly (string | undefined)[];
   }
 
-  /** Create a project with a micro:bit for each of `brains`, running it, and one more without a brain; then go home. */
+  /** Create a project with `brains` beside the starter's, the first of them on two micro:bits; then go home. */
   async function makeProject(brains: Readonly<Record<string, string>>): Promise<ProjectState> {
     await store.createProject();
     for (const [name, whenTile] of Object.entries(brains)) {
-      const brainId = await addBrain(name, whenTile);
-      const instances = store.simulator.getInstances();
-      await store.flashBrainToInstance(instances[instances.length - 1]!.id, brainId);
-      store.simulator.addInstance();
+      await addBrain(name, whenTile);
     }
+    await store.addMicrobit(store.getBrains()[1]!.id);
     const state = { id: openId(), held: held() };
     await store.closeProject();
     return { ...state, records: await recordsOf(state.id) };
@@ -130,8 +129,8 @@ describe("the app's store", () => {
   async function makeTwoProjects(): Promise<[ProjectState, ProjectState]> {
     const first = await makeProject({ Zebra: BUTTON_A_TILE, Ant: BUTTON_B_TILE });
     const second = await makeProject({ Owl: BUTTON_B_TILE });
-    assert.equal(first.held.fleet.length, 3);
-    assert.equal(second.held.fleet.length, 2);
+    assert.equal(first.held.fleet.length, 4);
+    assert.equal(second.held.fleet.length, 3);
     assert.ok([...first.records, ...second.records].every((record) => record !== undefined));
     return [first, second];
   }
@@ -280,15 +279,16 @@ describe("the app's store", () => {
           assertShown(second);
         }
         await assertStoredAsBefore(second);
-        assert.equal(await stored.loadAppData(first.id, BRAINS_INDEX_KEY), first.records[1]);
+        assert.equal(await stored.loadAppData(first.id, BRAIN_LIST_KEY), first.records[1]);
         await store.switchProject(first.id);
-        assert.deepEqual(held(), { ...first.held, brains: [...first.held.brains, "Late"] });
+        assert.deepEqual(held().brains, [...first.held.brains, "Late"]);
+        assert.deepEqual(held().fleet.slice(0, -1), first.held.fleet);
       });
     }
 
     it("stores no micro:bit added while no project is open", async () => {
       const [first, second] = await makeTwoProjects();
-      store.simulator.addInstance();
+      await store.addMicrobit(first.held.fleet[0]![1]!);
       await store.switchProject(second.id);
 
       assertShown(second);
@@ -349,12 +349,12 @@ describe("the app's store", () => {
   describe("the card of a project", () => {
     /** Light the micro:bits of the open project's fleet, each at one LED of its own, at `brightness`. */
     function light(brightness: number): CardBoards {
-      const displays = store.simulator.getInstances().map(({ microbit }, i) => {
+      const boards = store.simulator.getInstances().map(({ microbit, color }, i) => {
         microbit.display.clear();
         microbit.display.setPixelValue(i, 0, brightness);
-        return Array.from({ length: 25 }, (_, led) => (led === i ? brightness : 0));
+        return { leds: Array.from({ length: 25 }, (_, led) => (led === i ? brightness : 0)), color };
       });
-      return cardBoardsOf(displays);
+      return cardBoardsOf(boards);
     }
 
     it("shows each project's own boards as they were last seen, by way of home and without it", async () => {
@@ -365,8 +365,8 @@ describe("the app's store", () => {
       const ofSecond = light(100);
       await store.closeProject();
 
-      assert.equal(ofFirst.total, 3);
-      assert.equal(ofSecond.total, 2);
+      assert.equal(ofFirst.total, 4);
+      assert.equal(ofSecond.total, 3);
       assert.deepEqual(await store.loadCardBoards(first.id), ofFirst);
       assert.deepEqual(await store.loadCardBoards(second.id), ofSecond);
       await loadPage("new tab");
@@ -403,7 +403,7 @@ describe("the app's store", () => {
       await store.createProject();
       const id = openId();
       while (store.simulator.getInstances().length < 5) {
-        store.simulator.addInstance();
+        await store.addMicrobit(store.getBrains()[0]!.id);
       }
       light(255);
       await store.closeProject();
@@ -411,31 +411,43 @@ describe("the app's store", () => {
       const { total, boards } = await store.loadCardBoards(id);
       assert.equal(total, 5);
       assert.deepEqual(
-        boards.map((leds) => leds.indexOf(255)),
+        boards.map(({ leds }) => leds.indexOf(255)),
         [0, 1, 2]
       );
     });
 
-    it("shows the stored fleet dark without a record or with a malformed one, and one dark board without a fleet", async () => {
+    it("shows the stored micro:bits dark in their colors without a readable record, by the rule where none is stored, and one where there is none", async () => {
       const [first] = await makeTwoProjects();
       await stored.deleteAppData(first.id, CARD_BOARDS_KEY);
-      assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards(3));
+      const list = JSON.parse(first.records[1]!) as { brains: ListedBrain[] };
+      const repainted = list.brains.map(({ id, microbits }) => ({
+        id,
+        microbits: microbits.map((microbit) => ({ ...microbit, color: "red" })),
+      }));
+      await stored.saveAppData(first.id, BRAIN_LIST_KEY, JSON.stringify({ brains: repainted }));
+      const dark = darkCardBoards(["red", "red", "red", "red"]);
+      assert.deepEqual(await store.loadCardBoards(first.id), dark);
 
-      const board = Array(25).fill(0);
+      const board = { leds: Array(25).fill(0), color: "red" };
       const malformed = [
-        { total: 1, boards: [[0]] },
-        { total: 1, boards: [[256, ...board.slice(1)]] },
+        { total: 1, boards: [{ ...board, leds: [0] }] },
+        { total: 1, boards: [{ ...board, leds: [256, ...board.leds.slice(1)] }] },
+        { total: 1, boards: [{ ...board, color: "pink" }] },
         { total: 2, boards: [board] },
+        { total: 0, boards: [] },
       ];
       for (const record of ["{", "null", ...malformed.map((value) => JSON.stringify(value))]) {
         await stored.saveAppData(first.id, CARD_BOARDS_KEY, record);
-        assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards(3), record);
+        assert.deepEqual(await store.loadCardBoards(first.id), dark, record);
       }
 
-      await stored.deleteAppData(first.id, SIMULATOR_STATE_KEY);
-      const { total, boards } = await store.loadCardBoards(first.id);
-      assert.equal(total, 1);
-      assert.deepEqual(boards, [board]);
+      const uncolored = [{ id: "one", microbits: [{ id: "a" }, { id: "b", color: "red" }, { id: "c" }] }];
+      await stored.saveAppData(first.id, BRAIN_LIST_KEY, JSON.stringify({ brains: uncolored }));
+      const [ofFirst, , ofThird] = microbitColorsOf(first.id, [{}, {}, {}]);
+      assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards([ofFirst!, "red", ofThird!]));
+
+      await stored.deleteAppData(first.id, BRAIN_LIST_KEY);
+      assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards([cardBoardColorOf(first.id)]));
     });
 
     it("is not part of an export", async () => {
@@ -446,7 +458,134 @@ describe("the app's store", () => {
 
       const { app } = JSON.parse(await store.exportProject()).manifest;
       assert.deepEqual(Object.keys(app), [appName]);
-      assert.deepEqual(Object.keys(app[appName]).sort(), ["brainOrder", "simulator"]);
+      assert.deepEqual(Object.keys(app[appName]), ["brains"]);
+    });
+  });
+
+  describe("the brains and micro:bits of an open project", () => {
+    const listOf = async (id: string) =>
+      (JSON.parse((await stored.loadAppData(id, BRAIN_LIST_KEY))!) as { brains: ListedBrain[] }).brains;
+    const microbitsOf = (brainId: string) =>
+      store.simulator.getInstances().filter((instance) => instance.brainId === brainId);
+
+    /** What the brain list of the open project should be, from what is held. */
+    const heldList = () =>
+      store.getBrains().map(({ id }) => ({ id, microbits: microbitsOf(id).map(({ id, color }) => ({ id, color })) }));
+
+    /** Open a new project whose stored list is replaced by what `change` makes of it, with its brains "A" and "B". */
+    async function openWithList(change: (brains: ListedBrain[]) => unknown): Promise<string> {
+      await store.createProject();
+      const id = openId();
+      await store.removeBrain(store.getBrains()[0]!.id);
+      await store.addBrain("A");
+      await store.addBrain("B");
+      await store.closeProject();
+      await stored.saveAppData(id, BRAIN_LIST_KEY, JSON.stringify({ brains: change(await listOf(id)) }));
+      await store.switchProject(id);
+      return id;
+    }
+
+    it("runs an added and an imported brain on a micro:bit of its own", async () => {
+      await store.createProject();
+      const added = await store.addBrain("Added");
+      const file = new File([(await store.exportBrainSource(added))!], "added.brain");
+      const imported = await store.importBrain(file);
+
+      assert.notEqual(imported, added);
+      for (const id of [added, imported]) {
+        assert.deepEqual(
+          microbitsOf(id).map(({ flashState }) => flashState.status),
+          ["loaded"]
+        );
+      }
+      assert.deepEqual(await listOf(openId()), heldList());
+    });
+
+    it("adds a micro:bit to a brain, running it, and deletes it, but never the last one of a brain", async () => {
+      await store.createProject();
+      const first = store.getBrains()[0]!.id;
+      const second = await store.addBrain("Second");
+      await store.addMicrobit(first);
+      assert.deepEqual(
+        store.simulator.getInstances().map(({ brainId, flashState }) => [brainId, flashState.status]),
+        [first, first, second].map((id) => [id, "loaded"])
+      );
+      assert.deepEqual(await listOf(openId()), heldList());
+
+      const [one, other] = microbitsOf(first);
+      await store.removeMicrobit(one!.id);
+      await store.removeMicrobit(other!.id);
+      assert.deepEqual(microbitsOf(first), [other]);
+      assert.deepEqual(await listOf(openId()), heldList());
+    });
+
+    it("deletes a brain with its micro:bits, down to none at all", async () => {
+      await store.createProject();
+      const id = openId();
+      const first = store.getBrains()[0]!.id;
+      const second = await store.addBrain("Second");
+      await store.addMicrobit(first);
+      const [ofSecond] = microbitsOf(second);
+
+      await store.removeBrain(first);
+      assert.deepEqual(store.simulator.getInstances(), [ofSecond]);
+      await store.removeBrain(second);
+      assert.deepEqual(held(), NOTHING_HELD);
+      await store.closeProject();
+      await store.switchProject(id);
+      assert.deepEqual(held(), NOTHING_HELD);
+      assert.deepEqual(await listOf(id), []);
+    });
+
+    it("gives an added micro:bit the color it has least of, and keeps the colors as others are deleted", async () => {
+      await store.createProject();
+      const brainId = store.getBrains()[0]!.id;
+      for (let i = 0; i < 3; i++) {
+        await store.addMicrobit(brainId);
+      }
+      const [first, second, third, fourth] = store.simulator.getInstances();
+      assert.equal(new Set([first, second, third, fourth].map((instance) => instance!.color)).size, 4);
+
+      await store.removeMicrobit(second!.id);
+      await store.addMicrobit(brainId);
+      const colors = store.simulator.getInstances().map(({ color }) => color);
+      assert.deepEqual(colors, [first!.color, third!.color, fourth!.color, second!.color]);
+    });
+
+    it("gives a micro:bit to a listed brain without one and to a brain not listed, and stores that", async () => {
+      const id = await openWithList(([a]) => [{ id: a!.id, microbits: [] }]);
+
+      assert.deepEqual(held().brains, ["A", "B"]);
+      assert.deepEqual(
+        heldList().map(({ microbits }) => microbits.length),
+        [1, 1]
+      );
+      assert.deepEqual(
+        store.simulator.getInstances().map(({ color }) => color),
+        microbitColorsOf(id, [{}, {}])
+      );
+      assert.deepEqual(await listOf(id), heldList());
+    });
+
+    it("drops the entry of a brain that does not exist, with its micro:bits, and stores that", async () => {
+      let listed: ListedBrain[] = [];
+      const id = await openWithList((brains) => {
+        listed = brains;
+        return [{ id: "gone", microbits: [{ id: "of-gone", color: "red" }] }, ...brains];
+      });
+
+      assert.deepEqual(heldList(), listed);
+      assert.deepEqual(await listOf(id), listed);
+    });
+
+    it("stores nothing it repaired when a stored record could not be read", async () => {
+      const [first] = await makeTwoProjects();
+      await stored.saveAppData(first.id, "brains", "{");
+      await store.switchProject(first.id);
+
+      assert.ok(store.host.projectRecordFailure);
+      assert.deepEqual(held(), NOTHING_HELD);
+      assert.equal(await stored.loadAppData(first.id, BRAIN_LIST_KEY), first.records[1]);
     });
   });
 
@@ -455,7 +594,7 @@ describe("the app's store", () => {
       await store.createProject();
       assert.equal(store.getView(), "project");
       assert.deepEqual(
-        store.simulator.getInstances().map(({ flashedBrainId }) => flashedBrainId),
+        store.simulator.getInstances().map(({ brainId }) => brainId),
         store.getBrains().map(({ id }) => id)
       );
       assert.equal(store.getBrains().length, 1);
@@ -591,6 +730,7 @@ describe("the app's store in folder host mode", () => {
     const views: AppView[] = [store.getView()];
     store.subscribeToView(() => views.push(store.getView()));
     await store.initialize();
+    assert.equal(store.simulator.getInstances().length, 0);
     await store.addBrain("Only");
 
     assert.equal(store.activeProjectManifest?.id, "folder-project");
@@ -608,25 +748,76 @@ describe("the app's store in folder host mode", () => {
     assert.ok(saving.mock.calls.every(({ arguments: [key] }) => key !== CARD_BOARDS_KEY));
   });
 
-  it("takes up a fleet written into the folder from outside without writing back a part of it", async () => {
-    await store.initialize();
-    const brainId = await store.addBrain("Only");
-    const manifest = JSON.parse(manifestWrites[manifestWrites.length - 1]!);
-    const fleet = { order: ["one", "two"], flash: { one: brainId, two: brainId } };
-    manifest.app[appName].simulator = fleet;
+  /** Write the folder's manifest from outside, with the app chunk's brain list replaced, and wait for the app. */
+  async function writeFromOutside(manifest: { app: Record<string, unknown> }, brains: ListedBrain[]): Promise<void> {
+    manifest.app[appName] = { brains };
     manifestWrites = [];
     send({
       type: "folder:externalChange",
       payload: { action: "write", path: WENDOO_JSON_PATH, content: JSON.stringify(manifest), newEtag: "disk-2" },
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  const lastManifest = () => JSON.parse(manifestWrites[manifestWrites.length - 1]!);
+  const listedBrains = (manifest: { app: Record<string, unknown> }) =>
+    (manifest.app[appName] as { brains: ListedBrain[] }).brains;
+
+  it("takes up micro:bits written into the folder from outside without writing back a part of them", async () => {
+    await store.initialize();
+    const first = await store.addBrain("First");
+    const second = await store.addBrain("Second");
+    const kept = store.simulator.getInstances().find(({ brainId }) => brainId === first)!;
+    const flashState = kept.flashState;
+    const manifest = lastManifest();
+    const brains: ListedBrain[] = [
+      {
+        id: second,
+        microbits: [
+          { id: "one", color: "green" },
+          { id: "two", color: "red" },
+        ],
+      },
+      listedBrains(manifest).find(({ id }) => id === first)!,
+    ];
+    await writeFromOutside(manifest, brains);
 
     assert.deepEqual(
-      store.simulator.getInstances().map(({ id, flashedBrainId }) => [id, flashedBrainId]),
-      Object.entries(fleet.flash)
+      store.simulator.getInstances().map(({ id, brainId, color }) => [id, brainId, color]),
+      brains.flatMap(({ id: brainId, microbits }) => microbits.map(({ id, color }) => [id, brainId, color]))
     );
+    assert.ok(store.simulator.getInstances().every((instance) => instance.flashState.status === "loaded"));
+    // The unchanged micro:bit of the unchanged brain runs on.
+    assert.equal(store.simulator.getInstances()[2], kept);
+    assert.equal(kept.flashState, flashState);
     for (const content of manifestWrites) {
-      assert.deepEqual(JSON.parse(content).app[appName].simulator, fleet);
+      assert.deepEqual(listedBrains(JSON.parse(content)), brains);
     }
+  });
+
+  it("restarts the micro:bits of a brain changed from outside, and drops those of a deleted one", async () => {
+    await store.initialize();
+    const [changed, deleted, untouched] = [
+      await store.addBrain("Changed"),
+      await store.addBrain("Deleted"),
+      await store.addBrain("Untouched"),
+    ];
+    const before = store.simulator.getInstances().map(({ flashState }) => flashState);
+    const manifest = lastManifest();
+    manifest.brains[changed].name = "Renamed";
+    delete manifest.brains[deleted];
+    await writeFromOutside(manifest, listedBrains(manifest));
+
+    const instances = store.simulator.getInstances();
+    assert.deepEqual(
+      instances.map(({ brainId }) => brainId),
+      [changed, untouched]
+    );
+    assert.notEqual(instances[0]!.flashState, before[0]);
+    assert.equal(instances[1]!.flashState, before[2]);
+    assert.deepEqual(
+      listedBrains(lastManifest()).map(({ id }) => id),
+      [changed, untouched]
+    );
   });
 });

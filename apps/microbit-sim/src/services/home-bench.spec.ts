@@ -13,7 +13,7 @@ import { logger } from "@wendoo/core/app";
 import type { BoardInput } from "@/components/microbit-board/board-holds";
 import type { HomeBench } from "./home-bench";
 import type { MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
-import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY } from "./project-io";
+import { BRAIN_LIST_KEY } from "./project-io";
 import { openBrowser, waitingFrames } from "./test-only-browser";
 
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim-environment-store");
@@ -171,9 +171,7 @@ describe("the bench of the home screen", () => {
     await store.createProject();
     const id = store.activeProjectManifest!.id;
     const records = () =>
-      Promise.all(
-        ["brains", BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY].map((key) => store.projectManager.loadAppData(key, id))
-      );
+      Promise.all(["brains", BRAIN_LIST_KEY].map((key) => store.projectManager.loadAppData(key, id)));
     const before = await records();
     const fleet = store.simulator.getInstances();
     const displays = () => store.simulator.getInstances().map((device) => device.snapshot().display.pixels);

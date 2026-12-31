@@ -38,7 +38,7 @@ import {
   YAHBOOM_GAMEPAD_EXT_COORDINATE,
 } from "../services/microbit-extension-coordinates";
 import type { MicrobitSimEnvironmentStore } from "../services/microbit-sim-environment-store";
-import { SIMULATOR_STATE_KEY } from "../services/project-io";
+import { BRAIN_LIST_KEY, parseBrainList } from "../services/project-io";
 import { memoryStorage } from "../services/test-only-browser";
 import { POSITION_IDENTITY } from "./extension-test-harness";
 import {
@@ -114,17 +114,10 @@ function makePositionVariable(
   return variable;
 }
 
-/** The persisted simulator fleet record: ordered instance ids and the brain each instance is flashed with. */
-interface PersistedFleet {
-  readonly order: readonly string[];
-  readonly flash: Readonly<Record<string, string>>;
-}
-
-/** Parse the durable simulator-state app-data record of the active project. */
-async function loadPersistedFleet(projectManager: ProjectManager): Promise<PersistedFleet> {
-  const raw = await projectManager.loadAppData(SIMULATOR_STATE_KEY);
-  assert.ok(raw, "the project persisted a simulator-state record");
-  return JSON.parse(raw) as PersistedFleet;
+/** The brain that the active project's durable brain list has the micro:bit `instanceId` under. */
+async function loadPersistedBrainOf(projectManager: ProjectManager, instanceId: string): Promise<string | undefined> {
+  const { brains } = parseBrainList(await projectManager.loadAppData(BRAIN_LIST_KEY));
+  return brains.find(({ microbits }) => microbits.some(({ id }) => id === instanceId))?.id;
 }
 
 let storeCounter = 0;
@@ -199,10 +192,10 @@ async function makeProductionShapedStore(
  * initializes onto the default project, installs Cutebot from the
  * library-browser offer, saves a brain whose rule is DO [cutebot steer,
  * position variable] (the filled anonymous slot references the Position
- * library's anonymous parameter tile -- the user-observed brain shape), and
- * flashes that brain onto the simulator instance. Session two reopens the
+ * library's anonymous parameter tile -- the user-observed brain shape), which
+ * runs on its simulator instance. Session two reopens the
  * same durable store as an app reload: the brain deserializes into the cache
- * and the fleet restore re-flashes it from the persisted mapping.
+ * and the restored fleet runs it again.
  */
 async function seedRestartedFlashedProject(): Promise<{
   store: MicrobitSimEnvironmentStore;
@@ -240,7 +233,7 @@ async function seedRestartedFlashedProject(): Promise<{
   doClause.appendTile(makePositionVariable(first.store, brainDef, first.lastCompile));
   await first.store.saveBrain(brainId, brainDef);
 
-  // A second Cutebot brain that is never flashed and never touched again: it
+  // A second Cutebot brain that is never touched again: it
   // sits in the brain list from project load on.
   const untouchedBrainId = await first.store.addBrain("robot drive parked");
   const untouchedDef = first.store.host.getCachedBrain(untouchedBrainId) as BrainDef | undefined;
@@ -253,14 +246,16 @@ async function seedRestartedFlashedProject(): Promise<{
   // A bystander brain using no Cutebot tile at all.
   const bystanderBrainId = await first.store.addBrain("bystander");
 
-  const seededInstance = first.store.simulator.getInstances()[0];
-  assert.ok(seededInstance, "the restored fleet holds one instance");
-  await first.store.flashBrainToInstance(seededInstance.id, brainId);
+  const seededInstance = first.store.simulator.getInstances().find((candidate) => candidate.brainId === brainId);
+  assert.ok(seededInstance, "the added brain has an instance");
   assert.equal(seededInstance.flashState.status, "loaded", "the seeded flash loads");
   const instanceId = seededInstance.id;
   await settle(100);
-  const seededFleet = await loadPersistedFleet(first.store.projectManager);
-  assert.equal(seededFleet.flash[instanceId], brainId, "the seeded flash mapping persisted");
+  assert.equal(
+    await loadPersistedBrainOf(first.store.projectManager, instanceId),
+    brainId,
+    "the seeded instance persisted with its brain"
+  );
   first.store.dispose();
 
   // The app restart: a fresh store over the same durable store.
@@ -270,7 +265,7 @@ async function seedRestartedFlashedProject(): Promise<{
   const restored = second.store.simulator.getInstances().find((candidate) => candidate.id === instanceId);
   assert.ok(restored, "the reload restored the persisted instance");
   assert.equal(restored.flashState.status, "loaded", "the reload re-flashed the persisted brain");
-  assert.equal(restored.flashedBrainId, brainId, "the restored instance runs the seeded brain");
+  assert.equal(restored.brainId, brainId, "the restored instance runs the seeded brain");
   return {
     store: second.store,
     host: second.host,
@@ -458,7 +453,7 @@ describe("library uninstall -> offer reinstall -- production store wiring", () =
       const healed = store.simulator.getInstances().find((candidate) => candidate.id === instanceId);
       assert.ok(healed, "the instance persists through the flow");
       assert.equal(healed.flashState.status, "loaded", "the reinstall's recompile re-flashes the instance");
-      assert.equal(healed.flashedBrainId, brainId, "the healed instance runs the same brain");
+      assert.equal(healed.brainId, brainId, "the healed instance runs the same brain");
       assert.deepEqual(store.getBrainDiagnostics(brainId), [], "the reinstall clears the brain's error-badge state");
 
       // The brain record persisted through the whole flow.
@@ -468,11 +463,10 @@ describe("library uninstall -> offer reinstall -- production store wiring", () =
       assert.ok(brainId in brains, "the brain record persists through uninstall and reinstall");
       assert.ok(store.host.getCachedBrain(brainId), "the brain stays in the live cache");
 
-      const fleet = await loadPersistedFleet(store.projectManager);
       assert.equal(
-        fleet.flash[instanceId],
+        await loadPersistedBrainOf(store.projectManager, instanceId),
         brainId,
-        "the flash mapping app-data entry must survive while the brain exists"
+        "the instance must stay with its brain in app data while the brain exists"
       );
     } finally {
       store.dispose();

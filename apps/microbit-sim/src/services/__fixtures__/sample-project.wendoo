@@ -71,19 +71,30 @@
     },
     "app": {
       "@wendoo/microbit-sim": {
-        "brainOrder": [
-          "owFRdwWIbNpAKZo8",
-          "K2ub6oZbxcviYzjL"
-        ],
-        "simulator": {
-          "order": [
-            "microbit-1",
-            "microbit-2"
-          ],
-          "flash": {
-            "microbit-1": "owFRdwWIbNpAKZo8"
+        "brains": [
+          {
+            "id": "owFRdwWIbNpAKZo8",
+            "microbits": [
+              {
+                "id": "microbit-1",
+                "color": "blue"
+              }
+            ]
+          },
+          {
+            "id": "K2ub6oZbxcviYzjL",
+            "microbits": [
+              {
+                "id": "microbit-2",
+                "color": "yellow"
+              },
+              {
+                "id": "microbit-3",
+                "color": "green"
+              }
+            ]
           }
-        }
+        ]
       }
     }
   },

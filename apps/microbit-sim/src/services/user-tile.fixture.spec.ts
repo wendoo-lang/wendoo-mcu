@@ -169,8 +169,7 @@ describe("user-tile source round-trips through .wendoo", () => {
     });
 
     const document = await buildMicrobitSimExportDocument(host.projectManager, {
-      brainOrder: [],
-      simulator: undefined,
+      brains: [],
     });
     host.dispose();
 

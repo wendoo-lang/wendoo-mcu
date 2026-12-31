@@ -508,7 +508,7 @@ export function BrainList() {
       {dialog?.kind === "remove" && (
         <ConfirmDialog
           title="Delete brain"
-          message={`Delete "${dialog.name}"? This cannot be undone.`}
+          message={`Delete "${dialog.name}" and its micro:bits? This cannot be undone.`}
           confirmLabel="Delete"
           destructive
           onConfirm={() => store.removeBrain(dialog.id)}

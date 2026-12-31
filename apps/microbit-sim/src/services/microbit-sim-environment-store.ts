@@ -76,12 +76,13 @@ import {
   microbitLibraryCatalogMoves,
 } from "./microbit-extension-browser";
 import {
-  BRAINS_INDEX_KEY,
+  BRAIN_LIST_KEY,
   buildMicrobitSimExportDocument,
-  type MicrobitSimFleet,
-  SIMULATOR_STATE_KEY,
+  type MicrobitSimAppChunk,
+  parseBrainList,
   translateMicrobitSimAppChunk,
 } from "./project-io";
+import { colorOfAddedMicrobit, completeBrainList, microbitColorsOf } from "./project-microbits";
 import type { ShippedExample } from "./shipped-examples";
 import { type InstanceFiberFault, MicrobitSimulator } from "./simulator";
 import { SpeakerAudio } from "./speaker-audio";
@@ -98,51 +99,10 @@ const microbitMounts: readonly Mount[] = [];
 /** Volume name a micro:bit in mass-storage mode mounts as. */
 const MICROBIT_VOLUME_NAME = "MICROBIT";
 
-/** Parses the persisted simulator fleet; returns undefined when absent or malformed. */
-function parseSimulatorState(raw: string | undefined): MicrobitSimFleet | undefined {
-  if (!raw) {
-    return undefined;
-  }
-  try {
-    const parsed = JSON.parse(raw) as { order?: unknown; flash?: unknown };
-    if (!Array.isArray(parsed.order)) {
-      return undefined;
-    }
-    const order = parsed.order.filter((id): id is string => typeof id === "string");
-    const flash: Record<string, string> = {};
-    if (parsed.flash && typeof parsed.flash === "object") {
-      for (const [id, brainId] of Object.entries(parsed.flash as Record<string, unknown>)) {
-        if (typeof brainId === "string") {
-          flash[id] = brainId;
-        }
-      }
-    }
-    return { order, flash };
-  } catch {
-    return undefined;
-  }
-}
-
 /** A brain's id and current display name, read from its definition, for the brain-list UI. */
 export interface BrainRecord {
   readonly id: string;
   readonly name: string;
-}
-
-/** Parses the persisted brain index: an ordered JSON array of brain ids. Non-string entries are ignored. */
-function parseBrainIndex(raw: string | undefined): string[] {
-  if (!raw) {
-    return [];
-  }
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter((entry): entry is string => typeof entry === "string");
-  } catch {
-    return [];
-  }
 }
 
 type AppSettingsListener = (settings: AppSettings, prev: AppSettings) => void;
@@ -227,15 +187,11 @@ export class MicrobitSimEnvironmentStore {
   private _brainIds: readonly string[] = [];
   private _brains: readonly BrainRecord[] = [];
   /**
-   * The project {@link _brainIds} belongs to, which every write of the brain index goes to.
-   * Undefined while no project is open and until the open one's list has been restored.
+   * The project {@link _brainIds} and the simulator's fleet belong to, which every write of the
+   * brain list goes to. Undefined while no project is open and until the open one's list has been
+   * restored.
    */
   private _brainListProjectId: string | undefined;
-  /**
-   * The project the simulator's fleet belongs to, which every write of the fleet goes to.
-   * Undefined while no project is open and while the open one's fleet is being restored.
-   */
-  private _fleetProjectId: string | undefined;
   private readonly _brainsListeners = new Set<() => void>();
   private readonly _activeProjectListeners = new Set<() => void>();
 
@@ -338,23 +294,13 @@ export class MicrobitSimEnvironmentStore {
       activity,
     });
     this.simulator = new MicrobitSimulator(host.env);
-    this.simulator.setInstances([]);
     this._userCodeReflasher = new UserCodeReflasher({
-      flashedBrainIds: () =>
-        this.simulator
-          .getInstances()
-          .map((instance) => instance.flashedBrainId)
-          .filter((id): id is string => id !== undefined),
+      flashedBrainIds: () => this._brainIds,
       getBrainDef: (brainId) => this.host.getCachedBrain(brainId),
-      reflashBrain: (brainId) => {
-        void this.reflashBrain(brainId);
-      },
+      reflashBrain: (brainId) => this.reflashBrain(brainId),
     });
     // The instance-list listener fires on fleet changes (add/remove/flash), not on per-tick device updates.
     this.simulator.subscribeToInstances(() => {
-      this.persistSimulatorState().catch((error) => {
-        logger.error("[microbit-sim] saving the simulator fleet failed", error);
-      });
       this._speakerAudio.retain(new Set(this.simulator.getInstances().map((instance) => instance.id)));
     });
     // Route each instance's VM fiber faults into the faulting brain's runtime-fault buffer.
@@ -494,8 +440,9 @@ export class MicrobitSimEnvironmentStore {
    */
   private async restoreProject(id: string): Promise<void> {
     await this.host.projectManager.whileOpen(id, async () => {
-      await this.reloadBrains(id);
-      await this.reloadSimulatorState(id);
+      await this.restoreBrainList(id);
+      // Drop any reflash the load-time compile queued.
+      this._userCodeReflasher.cancelPending();
       this.setView("project");
     });
   }
@@ -504,7 +451,6 @@ export class MicrobitSimEnvironmentStore {
   private letGoOfProject(): void {
     // Without an owner the brain list and the fleet are not written, so emptying them stores nothing.
     this._brainListProjectId = undefined;
-    this._fleetProjectId = undefined;
     this._stopWatchingFiles?.();
     this._stopWatchingFiles = undefined;
     this._uiPreferences = { ...DEFAULT_UI_PREFS };
@@ -646,16 +592,20 @@ export class MicrobitSimEnvironmentStore {
    * Stores what the open project's card shows, from its displays as they are
    * now. The write is handed to the store before this returns, so a later
    * {@link loadCardBoards} reads it. Never rejects. Stores nothing while no
-   * fleet has been restored, after a load that could not read a stored record,
+   * brain list has been restored, after a load that could not read a stored record,
    * and in folder host mode.
    */
   async saveCardBoards(): Promise<void> {
-    if (this._folderSession || this._fleetProjectId === undefined || this.host.projectRecordFailure) {
+    if (this._folderSession || this._brainListProjectId === undefined || this.host.projectRecordFailure) {
       return;
     }
-    const boards = cardBoardsOf(this.simulator.getInstances().map((instance) => instance.snapshot().display.pixels));
+    const boards = cardBoardsOf(
+      this.simulator
+        .getInstances()
+        .map((instance) => ({ leds: instance.snapshot().display.pixels, color: instance.color }))
+    );
     try {
-      await this.projectManager.saveAppData(CARD_BOARDS_KEY, JSON.stringify(boards), this._fleetProjectId);
+      await this.projectManager.saveAppData(CARD_BOARDS_KEY, JSON.stringify(boards), this._brainListProjectId);
     } catch (error) {
       logger.error("[microbit-sim] saving what the project's card shows failed", error);
     }
@@ -663,14 +613,17 @@ export class MicrobitSimEnvironmentStore {
 
   /**
    * What the card of the project `id`, open or not, shows. A project with no
-   * readable record of it shows the micro:bits of its stored fleet dark, or one
-   * where it has none.
+   * readable record of it shows its stored micro:bits dark, or one where it has
+   * none.
    */
   async loadCardBoards(id: string): Promise<CardBoards> {
-    return (
-      parseCardBoards(await this.readAppData(CARD_BOARDS_KEY, id)) ??
-      darkCardBoards(parseSimulatorState(await this.readAppData(SIMULATOR_STATE_KEY, id))?.order.length ?? 0)
-    );
+    const shown = parseCardBoards(await this.readAppData(CARD_BOARDS_KEY, id));
+    if (shown) {
+      return shown;
+    }
+    const { brains } = parseBrainList(await this.readAppData(BRAIN_LIST_KEY, id));
+    const microbits = brains.flatMap((brain) => brain.microbits);
+    return darkCardBoards(microbitColorsOf(id, microbits.length > 0 ? microbits : [{}]));
   }
 
   /** Renames the active project. */
@@ -694,10 +647,7 @@ export class MicrobitSimEnvironmentStore {
 
   /** Exports the active project as a shared `.wendoo` document string. */
   async exportProject(): Promise<string> {
-    return buildMicrobitSimExportDocument(this.host.projectManager, {
-      brainOrder: [...this._brainIds],
-      simulator: this.simulatorStateSnapshot(),
-    });
+    return buildMicrobitSimExportDocument(this.host.projectManager, this.brainListSnapshot());
   }
 
   /** Subscribes to active-project changes for `useSyncExternalStore`. */
@@ -715,7 +665,7 @@ export class MicrobitSimEnvironmentStore {
     return this.host.activeProjectManifest?.name ?? "(no project)";
   };
 
-  /** Creates a brain seeded from an empty definition. */
+  /** Creates a brain seeded from an empty definition, running on a micro:bit of its own. */
   async addBrain(name: string): Promise<string> {
     const brainDef = this.env.withServices((services) => BrainDef.emptyBrainDef(services, name));
     // Invariant: microbit-sim keys host brain storage by the brain's own id.
@@ -725,9 +675,9 @@ export class MicrobitSimEnvironmentStore {
   }
 
   /**
-   * Imports a brain from a serialized `.brain` file and adds it to the brain list.
-   * A file id already used by an existing brain is replaced with a fresh one.
-   * Returns the imported brain's id. Throws when the file is not a valid brain.
+   * Imports a brain from a serialized `.brain` file and adds it to the brain list,
+   * running on a micro:bit of its own. A file id already used by an existing brain
+   * is replaced with a fresh one. Returns the imported brain's id. Throws when the file is not a valid brain.
    */
   async importBrain(file: File): Promise<string> {
     const plain = JSON.parse(await file.text()) as { id?: unknown };
@@ -743,7 +693,10 @@ export class MicrobitSimEnvironmentStore {
     return id;
   }
 
-  /** Stores a brain in the open project and adds it to the brain list, unless that project has closed meanwhile. */
+  /**
+   * Stores a brain in the open project, adds it to the brain list and runs it on
+   * a micro:bit of its own, unless that project has closed meanwhile.
+   */
   private async saveNewBrain(id: string, brainDef: IBrainDef): Promise<void> {
     const projectId = this.activeProjectManifest?.id;
     await this.host.saveBrainForKey(id, brainDef);
@@ -752,13 +705,14 @@ export class MicrobitSimEnvironmentStore {
     }
     if (!this._brainIds.includes(id)) {
       this._brainIds = [...this._brainIds, id];
+      this.startMicrobit(id);
     }
-    await this.persistBrainIndex();
     this.rebuildBrains();
     this.notifyBrainsChanged();
+    await this.persistBrainList();
   }
 
-  /** Removes a brain and its stored definition, unflashing any instance running it and dropping its runtime faults. */
+  /** Removes a brain and its stored definition, with its micro:bits and its runtime faults. */
   async removeBrain(id: string): Promise<void> {
     const projectId = this.activeProjectManifest?.id;
     await this.host.removeBrain(id);
@@ -766,13 +720,13 @@ export class MicrobitSimEnvironmentStore {
       return;
     }
     this._brainIds = this._brainIds.filter((brainId) => brainId !== id);
-    await this.persistBrainIndex();
+    this.simulator.setInstances(this.simulator.getInstances().filter(({ brainId }) => brainId !== id));
     this.rebuildBrains();
     this.notifyBrainsChanged();
-    this.simulator.unflash(id);
     if (this._runtimeFaults.delete(id)) {
       this.notifyRuntimeFaultsChanged();
     }
+    await this.persistBrainList();
   }
 
   /** Renames a brain by updating its definition. */
@@ -806,12 +760,12 @@ export class MicrobitSimEnvironmentStore {
     return JSON.stringify(this.host.serializeBrainForStorage(brainDef), null, 2);
   }
 
-  /** Persists an edited brain definition (replacing the cached instance) and re-flashes instances running it. */
+  /** Persists an edited brain definition (replacing the cached instance) and restarts its micro:bits. */
   async saveBrain(id: string, brainDef: BrainDef): Promise<void> {
     await this.host.saveBrainForKey(id, brainDef);
     this.rebuildBrains();
     this.notifyBrainsChanged();
-    await this.reflashBrain(id);
+    this.reflashBrain(id);
   }
 
   /**
@@ -822,53 +776,63 @@ export class MicrobitSimEnvironmentStore {
     return this.buildInputForBrain(brainId);
   }
 
-  /** Assembles the WODAL build input for a specific brain, or undefined when it cannot be loaded. */
-  private async buildInputForBrain(brainId: string): Promise<WodalBuildInput | undefined> {
+  /** Assembles the WODAL build input for a specific brain, or undefined when it is not loaded. */
+  private buildInputForBrain(brainId: string): WodalBuildInput | undefined {
     const brainDef = this.host.getCachedBrain(brainId);
-    if (!brainDef) {
-      return undefined;
-    }
-    return {
-      brainDef,
-      environment: this.env,
-      deviceProfile: this.activeDeviceProfile,
-    };
+    return brainDef && { brainDef, environment: this.env, deviceProfile: this.activeDeviceProfile };
   }
 
-  /** Builds the given brain and flashes it onto the given simulator instance. A no-op when the brain cannot be loaded. */
-  async flashBrainToInstance(instanceId: string, brainId: string): Promise<void> {
-    const input = await this.buildInputForBrain(brainId);
-    if (!input) {
-      return;
+  /** Builds the brain `brainId` and runs it on its micro:bit `instanceId`. */
+  private runBrainOn(instanceId: string, brainId: string): void {
+    const input = this.buildInputForBrain(brainId);
+    if (input) {
+      this.simulator.flash(instanceId, input);
     }
-    this.simulator.flash(instanceId, input, brainId);
   }
 
-  /** Restarts the instance's associated brain from a fresh build. A no-op when no brain is associated. */
-  async resetInstance(instanceId: string): Promise<void> {
-    const instance = this.simulator.getInstances().find((candidate) => candidate.id === instanceId);
-    const brainId = instance?.flashedBrainId;
-    if (!brainId) {
+  /**
+   * Adds a micro:bit to a brain of the open project and runs the brain on it.
+   * Resolves once it is stored. Does nothing when the project has no such brain.
+   */
+  async addMicrobit(brainId: string): Promise<void> {
+    if (!this._brainIds.includes(brainId)) {
       return;
     }
-    const input = await this.buildInputForBrain(brainId);
-    if (!input) {
-      return;
-    }
-    this.simulator.flash(instanceId, input, brainId);
+    this.startMicrobit(brainId);
+    await this.persistBrainList();
   }
 
-  /** Re-flashes every instance associated with `brainId` -- loaded or failed -- from the brain's latest definition. */
-  async reflashBrain(brainId: string): Promise<void> {
-    const hasTargets = this.simulator.getInstances().some((instance) => instance.flashedBrainId === brainId);
-    if (!hasTargets) {
+  /** Makes a micro:bit for the brain `brainId`, in the color the project has least of, and runs the brain on it. */
+  private startMicrobit(brainId: string): void {
+    const color = colorOfAddedMicrobit(this.simulator.getInstances().map((instance) => instance.color));
+    this.runBrainOn(this.simulator.addInstance(brainId, color).id, brainId);
+  }
+
+  /** Deletes a micro:bit. Resolves once that is stored. Does nothing for the last one of its brain. */
+  async removeMicrobit(instanceId: string): Promise<void> {
+    const instances = this.simulator.getInstances();
+    const brainId = instances.find(({ id }) => id === instanceId)?.brainId;
+    if (instances.filter((instance) => instance.brainId === brainId).length < 2) {
       return;
     }
-    const input = await this.buildInputForBrain(brainId);
-    if (!input) {
-      return;
+    this.simulator.removeInstance(instanceId);
+    await this.persistBrainList();
+  }
+
+  /** Restarts the brain of a micro:bit from a fresh build. */
+  resetInstance(instanceId: string): void {
+    const instance = this.simulator.getInstances().find(({ id }) => id === instanceId);
+    if (instance) {
+      this.runBrainOn(instanceId, instance.brainId);
     }
-    this.simulator.reflash(brainId, input);
+  }
+
+  /** Restarts every micro:bit of the brain `brainId` from the brain's latest definition. */
+  reflashBrain(brainId: string): void {
+    const input = this.buildInputForBrain(brainId);
+    if (input) {
+      this.simulator.reflash(brainId, input);
+    }
   }
 
   /** True when brains flash to a physical micro:bit by writing the built hex onto its USB drive. */
@@ -934,7 +898,7 @@ export class MicrobitSimEnvironmentStore {
    * The verbatim error diagnostics a brain surfaces: the stored per-rule
    * typecheck errors, the compile diagnostics of any broken user tile the brain
    * uses (deduplicated per distinct tile key), and the latest build/link/load
-   * failure of any instance flashed from the brain. These are the persistent
+   * failure of any of its micro:bits. These are the persistent
    * compile/flash problems that drive the brain-list badge. Empty when the brain
    * is not cached or is clean. Transient runtime faults are not included here;
    * see {@link getBrainRuntimeFaults}.
@@ -1195,26 +1159,13 @@ export class MicrobitSimEnvironmentStore {
   }
 
   /**
-   * Applies an external `wendoo.json` edit to the live app state: the
-   * brain cache reconciles against the stored brains chunk (changed brains
-   * re-flash, removed brains unflash), the brain list reloads, and a changed
-   * simulator chunk restores the fleet.
+   * Applies an external `wendoo.json` edit to the live app state: the brain
+   * cache reconciles against the stored brains, then the brain list and the
+   * micro:bits. Only new micro:bits and those of changed brains start anew.
    */
   private async refreshFromExternalManifest(): Promise<void> {
-    const projectId = this.activeProjectId();
-    const { changed, removed } = await this.host.reconcileBrainsFromStore();
-    await this.reloadBrains(projectId);
-    for (const id of removed) {
-      this.simulator.unflash(id);
-    }
-    for (const id of changed) {
-      await this.reflashBrain(id);
-    }
-    const raw = await this.readAppData(SIMULATOR_STATE_KEY, projectId);
-    const stored = parseSimulatorState(raw);
-    if (stored && JSON.stringify(stored) !== JSON.stringify(this.simulatorStateSnapshot())) {
-      await this.reloadSimulatorState(projectId);
-    }
+    const { changed } = await this.host.reconcileBrainsFromStore();
+    await this.restoreBrainList(this.activeProjectId(), changed);
   }
 
   /**
@@ -1235,29 +1186,30 @@ export class MicrobitSimEnvironmentStore {
     }
   }
 
-  /** Restores the brain list of the project `projectId`, the open one. Runs after the host loads its brain cache. */
-  private async reloadBrains(projectId: string): Promise<void> {
-    const raw = await this.readAppData(BRAINS_INDEX_KEY, projectId);
-    const indexed = parseBrainIndex(raw);
-    // Reconcile against the host cache (the source of truth for which brains exist): keep the index
-    // order for brains that exist, drop dangling ids, and append cached brains the index omits (e.g. an
-    // imported or payload-less document), so no brain is unreachable.
-    const cached = this.host.getCachedBrainKeys();
-    const cachedSet = new Set(cached);
-    const ordered = indexed.filter((id) => cachedSet.has(id));
-    const orderedSet = new Set(ordered);
-    this._brainIds = [...ordered, ...cached.filter((id) => !orderedSet.has(id))];
+  /**
+   * Restores the brain list and the micro:bits of the project `projectId`, the
+   * open one, from its stored list as {@link completeBrainList} completes it,
+   * and stores what that changed. Runs after the host loads its brain cache. A
+   * micro:bit held already runs on, unless its brain is one of `changedBrainIds`.
+   */
+  private async restoreBrainList(projectId: string, changedBrainIds: readonly string[] = []): Promise<void> {
+    const stored = parseBrainList(await this.readAppData(BRAIN_LIST_KEY, projectId));
+    const brains = completeBrainList(stored.brains, this.host.getCachedBrainKeys(), projectId);
+    this._brainIds = brains.map(({ id }) => id);
+    const instances = this.simulator.setInstances(
+      brains.flatMap(({ id: brainId, microbits }) => microbits.map((microbit) => ({ ...microbit, brainId })))
+    );
     this._brainListProjectId = projectId;
-    const changed = this._brainIds.length !== indexed.length || this._brainIds.some((id, i) => id !== indexed[i]);
-    // An unreadable brain record leaves the cache empty, so the reconciled order
-    // omits every stored brain; persisting it would drop the saved order.
-    if (changed && !this.host.projectRecordFailure) {
-      await this.persistBrainIndex().catch((error) => {
-        logger.error("[microbit-sim] saving the restored brain list failed", error);
-      });
+    for (const { id, brainId, flashState } of instances) {
+      if (flashState.status === "empty" || changedBrainIds.includes(brainId)) {
+        this.runBrainOn(id, brainId);
+      }
     }
     this.rebuildBrains();
     this.notifyBrainsChanged();
+    if (JSON.stringify(stored) !== JSON.stringify(this.brainListSnapshot())) {
+      await this.persistBrainList();
+    }
   }
 
   /** Rebuilds the derived brain-list snapshot from the host's brain cache. Names are read live from the defs. */
@@ -1265,87 +1217,37 @@ export class MicrobitSimEnvironmentStore {
     this._brains = this._brainIds.map((id) => ({ id, name: this.host.getCachedBrain(id)?.name() ?? "" }));
   }
 
-  /** Stores the brain list with the project it belongs to. Stores nothing while it belongs to none. */
-  private async persistBrainIndex(): Promise<void> {
-    if (this._brainListProjectId === undefined) {
-      return;
-    }
-    await this.host.projectManager.saveAppData(
-      BRAINS_INDEX_KEY,
-      JSON.stringify(this._brainIds),
-      this._brainListProjectId
-    );
-  }
-
-  /**
-   * Restores the simulator fleet of the project `projectId`, the open one, from durable state:
-   * recreates the saved instances in order and re-flashes each from its brain. An instance whose
-   * brain no longer exists is left empty. Absent or malformed state restores a single empty instance.
-   */
-  private async reloadSimulatorState(projectId: string): Promise<void> {
-    const raw = await this.readAppData(SIMULATOR_STATE_KEY, projectId);
-    const state = parseSimulatorState(raw);
-    this._fleetProjectId = undefined;
-    try {
-      if (!state || state.order.length === 0) {
-        // No saved fleet: one fresh empty instance (the simulator mints its id).
-        this.simulator.setInstances([]);
-        this.simulator.addInstance();
-      } else {
-        const instances = this.simulator.setInstances(state.order);
-        for (const instance of instances) {
-          const brainId = state.flash[instance.id];
-          if (!brainId) {
-            continue;
-          }
-          const input = await this.buildInputForBrain(brainId);
-          if (input) {
-            this.simulator.flash(instance.id, input, brainId);
-          }
-        }
-      }
-    } finally {
-      this._fleetProjectId = projectId;
-    }
-    if (!state || state.order.length === 0) {
-      // Persist the freshly minted default fleet so its id is reused on the next load.
-      await this.persistSimulatorState().catch((error) => {
-        logger.error("[microbit-sim] saving the restored simulator fleet failed", error);
-      });
-    }
-    // Drop any reflash the load-time compile queued.
-    this._userCodeReflasher.cancelPending();
-  }
-
-  /** The current fleet as a persistable snapshot: ordered instance ids and the brain each is associated with. */
-  private simulatorStateSnapshot(): MicrobitSimFleet {
+  /** The brains in order, each with its micro:bits, as the project stores them. */
+  private brainListSnapshot(): MicrobitSimAppChunk {
     const instances = this.simulator.getInstances();
-    const order = instances.map((instance) => instance.id);
-    const flash: Record<string, string> = {};
-    for (const instance of instances) {
-      const brainId = instance.flashedBrainId;
-      if (brainId) {
-        flash[instance.id] = brainId;
-      }
-    }
-    return { order, flash };
+    return {
+      brains: this._brainIds.map((id) => ({
+        id,
+        microbits: instances.filter(({ brainId }) => brainId === id).map(({ id, color }) => ({ id, color })),
+      })),
+    };
   }
 
   /**
-   * Stores the current fleet with the project it belongs to. Stores nothing
-   * while it belongs to none, and nothing while the load hit a stored record
-   * the store could not serve: the fleet then holds one fresh instance and
-   * would replace the saved one.
+   * Stores the brains and their micro:bits with the project they belong to.
+   * Never rejects: what a failed write leaves out, the next load completes.
+   * Stores nothing while they belong to none, and nothing while the load hit a
+   * stored record the store could not serve: the list is then empty and would
+   * replace the saved one.
    */
-  private async persistSimulatorState(): Promise<void> {
-    if (this._fleetProjectId === undefined || this.host.projectRecordFailure) {
+  private async persistBrainList(): Promise<void> {
+    if (this._brainListProjectId === undefined || this.host.projectRecordFailure) {
       return;
     }
-    await this.host.projectManager.saveAppData(
-      SIMULATOR_STATE_KEY,
-      JSON.stringify(this.simulatorStateSnapshot()),
-      this._fleetProjectId
-    );
+    try {
+      await this.projectManager.saveAppData(
+        BRAIN_LIST_KEY,
+        JSON.stringify(this.brainListSnapshot()),
+        this._brainListProjectId
+      );
+    } catch (error) {
+      logger.error("[microbit-sim] saving the brain list failed", error);
+    }
   }
 
   private notifyBrainsChanged(): void {

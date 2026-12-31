@@ -1,63 +1,65 @@
 import { buildActiveProjectExportDocument, type ImportAppChunkResult, type ProjectManager } from "@wendoo/app-host";
+import { type BoardColor, isBoardColor } from "@/components/microbit-board/board-colors";
 import { name as appName } from "../../package.json";
 
 /** App name microbit-sim's session chunk is keyed under in a `.wendoo` document's manifest `app` map. */
 export const MICROBIT_SIM_APP_CHUNK_KEY = appName;
 
-/** Project app-data key holding the ordered list of brain ids. */
-export const BRAINS_INDEX_KEY = "brains-index";
+/** Project app-data key holding the brain list: a {@link MicrobitSimAppChunk} as JSON. */
+export const BRAIN_LIST_KEY = "brain-list";
 
-/** Project app-data key holding the durable simulator fleet. */
-export const SIMULATOR_STATE_KEY = "simulator-state";
-
-/** Simulator fleet payload: ordered instance ids and the brain each is flashed with. */
-export interface MicrobitSimFleet {
-  readonly order: readonly string[];
-  readonly flash: Readonly<Record<string, string>>;
+/** A micro:bit as a project stores it. */
+export interface StoredMicrobit {
+  readonly id: string;
+  /** Absent until the project has been opened once. */
+  readonly color?: BoardColor;
 }
 
-/** microbit-sim's session chunk inside a document manifest's `app` map: brain order and the simulator fleet. */
+/** A brain's entry in the brain list: its id, and the micro:bits that run it, in order. */
+export interface ListedBrain<Microbit extends StoredMicrobit = StoredMicrobit> {
+  readonly id: string;
+  readonly microbits: readonly Microbit[];
+}
+
+/**
+ * What microbit-sim stores of a project beside the brains themselves, alike in
+ * its app data, in a document manifest's `app` map and in a folder's
+ * `wendoo.json`: the brains in order, each with its micro:bits.
+ */
 export interface MicrobitSimAppChunk {
-  readonly brainOrder: readonly string[];
-  readonly simulator: MicrobitSimFleet | undefined;
+  readonly brains: readonly ListedBrain[];
+}
+
+function entriesWithId(value: unknown): { id: string; [key: string]: unknown }[] {
+  return Array.isArray(value) ? value.filter((entry) => typeof entry?.id === "string") : [];
 }
 
 /** Reads microbit-sim's session chunk from a shared document, tolerating absence and malformed shapes. */
 export function parseMicrobitSimAppChunk(appChunk: unknown): MicrobitSimAppChunk {
-  const record = (appChunk ?? {}) as { brainOrder?: unknown; simulator?: unknown };
-  const brainOrder = Array.isArray(record.brainOrder)
-    ? record.brainOrder.filter((id): id is string => typeof id === "string")
-    : [];
+  const { brains } = (appChunk ?? {}) as { brains?: unknown };
+  return {
+    brains: entriesWithId(brains).map(({ id, microbits }) => ({
+      id,
+      microbits: entriesWithId(microbits).map(({ id, color }) => (isBoardColor(color) ? { id, color } : { id })),
+    })),
+  };
+}
 
-  let simulator: MicrobitSimFleet | undefined;
-  const sim = record.simulator as { order?: unknown; flash?: unknown } | undefined;
-  if (sim && Array.isArray(sim.order)) {
-    const order = sim.order.filter((id): id is string => typeof id === "string");
-    const flash: Record<string, string> = {};
-    if (sim.flash && typeof sim.flash === "object") {
-      for (const [id, brainId] of Object.entries(sim.flash as Record<string, unknown>)) {
-        if (typeof brainId === "string") {
-          flash[id] = brainId;
-        }
-      }
-    }
-    simulator = { order, flash };
+/** Reads the app-data record stored under {@link BRAIN_LIST_KEY}. An absent or malformed one lists no brains. */
+export function parseBrainList(raw: string | undefined): MicrobitSimAppChunk {
+  try {
+    return parseMicrobitSimAppChunk(JSON.parse(raw ?? "null"));
+  } catch {
+    return { brains: [] };
   }
-
-  return { brainOrder, simulator };
 }
 
 /** Translates microbit-sim's imported session chunk into seeded app-data. */
-export function translateMicrobitSimAppChunk(appChunk: unknown): ImportAppChunkResult {
+export function translateMicrobitSimAppChunk(appChunk: unknown): ImportAppChunkResult & {
+  appData: Record<string, string>;
+} {
   const app = parseMicrobitSimAppChunk(appChunk);
-  const appData: Record<string, string> = {};
-  if (app.brainOrder.length > 0) {
-    appData[BRAINS_INDEX_KEY] = JSON.stringify(app.brainOrder);
-  }
-  if (app.simulator) {
-    appData[SIMULATOR_STATE_KEY] = JSON.stringify(app.simulator);
-  }
-  return { diagnostics: [], appData };
+  return { diagnostics: [], appData: app.brains.length > 0 ? { [BRAIN_LIST_KEY]: JSON.stringify(app) } : {} };
 }
 
 /**

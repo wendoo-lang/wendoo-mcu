@@ -104,20 +104,24 @@
     },
     "app": {
       "@wendoo/microbit-sim": {
-        "brainOrder": [
-          "gkIOi3pfMfDsy6yC",
-          "6r44shQiaucjP4ar"
-        ],
-        "simulator": {
-          "order": [
-            "1bc5a8a8-097c-488f-a3fa-45422f0f98a1",
-            "00897593-2fd3-4281-8e86-ff88909d570a"
-          ],
-          "flash": {
-            "1bc5a8a8-097c-488f-a3fa-45422f0f98a1": "gkIOi3pfMfDsy6yC",
-            "00897593-2fd3-4281-8e86-ff88909d570a": "6r44shQiaucjP4ar"
+        "brains": [
+          {
+            "id": "gkIOi3pfMfDsy6yC",
+            "microbits": [
+              {
+                "id": "1bc5a8a8-097c-488f-a3fa-45422f0f98a1"
+              }
+            ]
+          },
+          {
+            "id": "6r44shQiaucjP4ar",
+            "microbits": [
+              {
+                "id": "00897593-2fd3-4281-8e86-ff88909d570a"
+              }
+            ]
           }
-        }
+        ]
       }
     }
   },
