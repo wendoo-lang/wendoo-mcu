@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
-import { useEffect, useRef, useState } from "react";
 import { kCapCenters, kLogoLight, kMinHitArea } from "./board-geometry";
 import type { BoardButton, BoardInput, BoardInputListener } from "./board-holds";
-import { BoardHolds, holdHandlers } from "./board-holds";
+import { holdHandlers } from "./board-holds";
 import { Overlay } from "./Overlay";
+import { useBoardHolds } from "./use-board-holds";
 
 /**
  * Where each button takes a press, as shares of the board. A hit area is at
@@ -29,12 +29,7 @@ export function BoardButtons({
   down: Readonly<Record<BoardInput, boolean>>;
   onInputChange: BoardInputListener;
 }) {
-  const listener = useRef(onInputChange);
-  useEffect(() => {
-    listener.current = onInputChange;
-  });
-  const [holds] = useState(() => new BoardHolds((input, inputDown) => listener.current(input, inputDown)));
-  useEffect(() => () => holds.releaseAll(), [holds]);
+  const holds = useBoardHolds(onInputChange);
 
   const button = (id: BoardButton, name: string, pressed: boolean) => (
     <button

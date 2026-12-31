@@ -129,7 +129,7 @@
   /* The thumb of a scrollbar -- app-local. */
   --color-scrollbar: #3b5254;
   /* The mat a micro:bit stands on -- app-local: teal with a grid, its text, its rules' ground,
-     and the shade of what stands on it. */
+     the shade of what stands on it, and the ground of a field there. */
   --color-band: #0d5c63;
   --color-band-grid: #ffffff14;
   --color-band-foreground: #ffffff;
@@ -137,6 +137,7 @@
   --color-band-rule: #071f22;
   --color-band-shade: #07393e;
   --color-band-border: #2f6a6e;
+  --color-band-field: #052c30;
   /* On that mat: the frame of a brain and its edge, the cell of a micro:bit in it, and the
      dashes around what adds one -- app-local. */
   --color-band-frame: #0b5359;

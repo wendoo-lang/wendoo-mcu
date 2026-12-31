@@ -169,6 +169,12 @@ export type AppView = "home" | "project";
 export type MicrobitView = "one" | "all";
 
 /**
+ * How large the assistant's panel stands under the board: `folded` to its request
+ * box, `open` in the room the board leaves, or `full` with a small board above it.
+ */
+export type AssistantSize = "folded" | "open" | "full";
+
+/**
  * Owns the long-lived microbit-sim app state: the caller-owned Wendoo
  * environment, the durable project lifecycle, and the user-managed brain list.
  * Outside folder host mode it may stand with no project open; its brain list
@@ -223,6 +229,9 @@ export class MicrobitSimEnvironmentStore {
    */
   brainEditorZoom: number | undefined;
 
+  /** The size the person gave the assistant's panel. One for every brain and project, held for as long as this store runs and stored nowhere. */
+  assistantSize: AssistantSize = "folded";
+
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
   private readonly _uiPreferencesListeners = new Set<() => void>();
 
@@ -243,6 +252,9 @@ export class MicrobitSimEnvironmentStore {
 
   /** The app's assistant: the person's providers, and a conversation for each brain of each project. */
   readonly assistant: Assistant;
+
+  /** The ids of the assistant's turns whose end the person has seen. */
+  readonly seenAssistantTurns = new Set<string>();
 
   /** The workspaces a turn's tool calls run against, following the editor's working copy. */
   readonly assistantWorkspaces: EditedBrainWorkspaces;

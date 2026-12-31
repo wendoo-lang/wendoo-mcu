@@ -133,7 +133,7 @@ describe("the brain editor and the brains of the store", () => {
 });
 
 describe("the brain the assistant panel draws and navigates against", () => {
-  const panelSource = componentSource("AssistantSidePanel.tsx");
+  const panelSource = componentSource("project/AssistantSidePanel.tsx");
 
   test("AssistantSidePanel.tsx builds the places from the brain the editor stands", () => {
     assert.match(panelSource, /brainPlacesOf\(edited, workspaces\)/);

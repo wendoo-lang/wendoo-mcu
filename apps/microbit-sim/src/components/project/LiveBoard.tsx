@@ -1,8 +1,8 @@
 import { useReducer, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { SimulatorInstance } from "@/services/simulator";
-import type { BoardInput } from "../microbit-board/board-holds";
 import { MicrobitBoard } from "../microbit-board/MicrobitBoard";
+import { setLiveInput } from "./live-inputs";
 import { liveMotionOf } from "./live-motion";
 
 interface LiveBoardProps {
@@ -26,20 +26,13 @@ export function LiveBoard({ instance, label, fingerTurnsBoard }: LiveBoardProps)
   const [, showSet] = useReducer((times: number) => times + 1, 0);
   const { display, speaker } = instance.snapshot();
   const { microbit } = instance;
-  const setInput = (input: BoardInput, isDown: boolean) => {
-    if (input === "logo") {
-      microbit.setLogoTouched(isDown);
-    } else {
-      microbit.setButtonPressed(input, isDown);
-    }
-  };
   return (
     <MicrobitBoard
       label={label}
       color={instance.color}
       leds={display.pixels}
       soundPlaying={speaker.playing !== undefined}
-      onInputChange={setInput}
+      onInputChange={(input, isDown) => setLiveInput(microbit, input, isDown)}
       lightLevel={
         controls.lightLevel
           ? {
