@@ -24,9 +24,31 @@ export function isWebUsbSupported(): boolean {
   return typeof navigator !== "undefined" && "usb" in navigator;
 }
 
+/**
+ * What a person can do about `error`, a failure of {@link MicrobitFlasher}, in a
+ * sentence or two. Undefined where the connection library's code for it tells nothing of use.
+ */
+export function usbErrorAdvice(error: unknown): string | undefined {
+  switch (error instanceof DeviceError ? error.code : undefined) {
+    case "device-disconnected":
+    case "timeout-error":
+      return "No micro:bit found. Check the USB cable.";
+    case "reconnect-microbit":
+      return "The micro:bit stopped answering. Unplug it, plug it in again, and try again.";
+    case "clear-connect":
+      return "Another tab or app is using the micro:bit. Close it, and try again.";
+    case "update-req":
+      return "This micro:bit needs a firmware update. Find out how at microbit.org.";
+    default:
+      return undefined;
+  }
+}
+
 /** Holds the paired micro:bit for the session and flashes patched firmware hex to it. A single instance backs the UI. */
 export class MicrobitFlasher {
   private connection: MicrobitWebUSBConnection | undefined;
+
+  constructor(private readonly createConnection: () => MicrobitWebUSBConnection = createWebUSBConnection) {}
 
   /** Whether a device is currently connected and ready to flash. */
   isPaired = (): boolean => this.connection?.status === ConnectionStatus.CONNECTED;
@@ -39,7 +61,7 @@ export class MicrobitFlasher {
    */
   async pair(): Promise<boolean> {
     if (!this.connection) {
-      const connection = createWebUSBConnection();
+      const connection = this.createConnection();
       await connection.initialize();
       this.connection = connection;
     }
@@ -59,7 +81,8 @@ export class MicrobitFlasher {
 
   /**
    * Flashes `firmwareHex` (patched Intel HEX) to the paired device with a partial
-   * flash. `onProgress` receives a 0..100 percentage (and 100 on completion).
+   * flash. `onProgress` receives a 0..100 percentage, which starts over where the
+   * library falls back from one way of flashing to the other.
    * Throws if no device is paired or the transfer fails.
    */
   async flashHex(firmwareHex: string, onProgress?: (percentage: number) => void): Promise<void> {
@@ -69,7 +92,12 @@ export class MicrobitFlasher {
     }
     await connection.flash(async () => firmwareHex, {
       partial: true,
-      progress: (percentage: number | undefined) => onProgress?.(percentage ?? 100),
+      // The library reports a fraction, and undefined once it is through or has failed.
+      progress: (fraction: number | undefined) => {
+        if (fraction !== undefined) {
+          onProgress?.(fraction * 100);
+        }
+      },
     });
   }
 }

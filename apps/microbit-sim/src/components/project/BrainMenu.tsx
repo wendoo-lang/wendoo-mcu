@@ -29,7 +29,13 @@ interface BrainMenuProps {
 /** The "..." button of a brain in the view of all, and its menu. */
 export function BrainMenu({ brain, deploy, hasDeployEntry, onRename, onDelete, ref }: BrainMenuProps) {
   const { id, name } = brain;
-  const { icon: DeployIcon, iconClasses, text, isUnavailable, run: runDeploy } = useDeployAction(deploy, brain);
+  const {
+    icon: DeployIcon,
+    iconClasses,
+    text,
+    isUnavailable,
+    run: runDeploy,
+  } = useDeployAction(deploy, brain, "toast");
   const afterCloseRef = useRef<(() => void) | undefined>(undefined);
   const exports = [
     { testId: "brain-download", label: "Export .hex", run: () => deploy.downloadHex(id) },

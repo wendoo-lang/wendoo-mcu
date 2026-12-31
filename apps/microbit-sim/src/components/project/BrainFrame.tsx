@@ -15,7 +15,7 @@ import { MicrobitCell } from "./MicrobitCell";
 import { ProblemMark, useBrainTrouble } from "./ProblemMark";
 
 /** From this width on, in CSS pixels, a frame has room for the words on Flash and Edit beside a name of eight letters. */
-const kRoomForWords = 430;
+const kRoomForWords = 440;
 
 /** A frame narrower than this, in CSS pixels, has no room for a Flash button beside such a name. */
 const kRoomForFlash = 315;

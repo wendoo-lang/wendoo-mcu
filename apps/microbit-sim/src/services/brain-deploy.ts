@@ -1,10 +1,11 @@
+import { logger } from "@wendoo/core/app";
 import { downloadTextFile, toast } from "@wendoo/ui";
 import { buildWodalProgramImage, checkDeviceStartupFit } from "@wendoo/wodal";
 import { fileStemOf } from "./file-names";
 import { microbitFirmwareHex, microbitFirmwareMetadata } from "./firmware-asset";
 import { patchFirmwareForImage, programJsonFromImage } from "./firmware-deploy";
 import { isRemovableDriveMissingError } from "./folder-host-mode";
-import type { MicrobitFlasher } from "./microbit-flasher";
+import { type MicrobitFlasher, usbErrorAdvice } from "./microbit-flasher";
 import type { MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 
 /** What {@link BrainDeploy} reads of the open project, and its way to the MICROBIT drive. */
@@ -16,6 +17,30 @@ type DeploySource = Pick<
 /** How a brain gets onto a real micro:bit here: over WebUSB, as a file on the MICROBIT drive, or as a download. */
 export type DeployRoute = "usb" | "drive" | "download";
 
+/** Where the one flash there can be stands, and the brain it is of. */
+export type FlashState = { readonly brainId: string } & (
+  | {
+      /** The person is choosing a micro:bit, or it is being connected. */
+      readonly step: "choosing";
+    }
+  | {
+      /** The brain is on its way. */
+      readonly step: "working";
+      /** How much of it is there, a whole number up to 100. Undefined where nothing tells. */
+      readonly percentage: number | undefined;
+    }
+  | {
+      /** The brain is on the micro:bit, since a moment ago. */
+      readonly step: "done";
+    }
+);
+
+/** What tells a person that a flash goes on and succeeds: the button that began it, from {@link FlashState}, or a toast. */
+export type FlashTeller = "button" | "toast";
+
+/** How long a flash stays "done", in milliseconds. */
+const kDoneFor = 2500;
+
 /** The action button a "too big for the micro:bit" toast offers. */
 interface FitOverride {
   /** Action button label. */
@@ -26,13 +51,14 @@ interface FitOverride {
 
 /**
  * Takes the brains of the open project out of the app: onto a real micro:bit,
- * and into files. Each brain goes with every edit made so far. What happens, and
- * what goes wrong, is told in toasts; no method rejects.
+ * and into files. Each brain goes with every edit made so far. What goes wrong is
+ * told in a toast; no method rejects.
  */
 export class BrainDeploy {
   /** The way brains take to a real micro:bit, which stays the same while the page is open. */
   readonly route: DeployRoute;
-  private flashingBrainId: string | undefined;
+  private flashState: FlashState | undefined;
+  private doneTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -43,10 +69,10 @@ export class BrainDeploy {
     this.route = source.flashesViaMicrobitDrive ? "drive" : isWebUsbSupported ? "usb" : "download";
   }
 
-  /** The brain being flashed, from the choosing of a micro:bit on, for `useSyncExternalStore`. One is flashed at a time. */
-  getFlashingBrainId = (): string | undefined => this.flashingBrainId;
+  /** Where the flash stands, for `useSyncExternalStore`. Undefined while there is none. */
+  getFlashState = (): FlashState | undefined => this.flashState;
 
-  /** Subscribes to {@link getFlashingBrainId}. Returns an unsubscribe function. */
+  /** Subscribes to {@link getFlashState}. Returns an unsubscribe function. */
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -61,31 +87,79 @@ export class BrainDeploy {
    * none ends it. Does nothing while a brain is being flashed. A brain that cannot
    * start on the device is refused, unless `skipFitCheck`.
    */
-  async flash(brainId: string, skipFitCheck = false): Promise<void> {
-    if (this.flashingBrainId !== undefined) {
+  async flash(brainId: string, teller: FlashTeller, skipFitCheck = false): Promise<void> {
+    if (this.flashState && this.flashState.step !== "done") {
       return;
     }
-    this.setFlashingBrainId(brainId);
-    const fitOverride = skipFitCheck
-      ? undefined
-      : { label: "Flash anyway", proceed: () => void this.flash(brainId, true) };
+    clearTimeout(this.doneTimer);
+    let toastId: string | number | undefined;
+    const work = (percentage?: number) => {
+      this.setFlashState({ step: "working", brainId, percentage });
+      if (teller === "toast") {
+        const progress = percentage === undefined ? "" : ` ${percentage}%`;
+        toastId = toast.loading(`Flashing micro:bit...${progress}`, { id: toastId });
+      }
+    };
+    let isDone = false;
     try {
-      await (this.route === "drive"
-        ? this.flashToDrive(brainId, fitOverride)
-        : this.flashOverUsb(brainId, fitOverride));
+      if (this.route === "usb" && !this.flasher.isPaired()) {
+        this.setFlashState({ step: "choosing", brainId });
+        if (!(await this.flasher.pair())) {
+          return;
+        }
+      }
+      const hex = this.buildHex(
+        brainId,
+        skipFitCheck ? undefined : { label: "Flash anyway", proceed: () => void this.flash(brainId, teller, true) }
+      );
+      if (hex === undefined) {
+        return;
+      }
+      work();
+      if (this.route === "drive") {
+        await this.source.writeHexToMicrobitDrive(`${this.fileStem(brainId)}.hex`, hex);
+      } else {
+        let last: number | undefined;
+        await this.flasher.flashHex(hex, (percentage) => {
+          const whole = Math.round(percentage);
+          if (whole !== last) {
+            last = whole;
+            work(whole);
+          }
+        });
+      }
+      isDone = true;
+      if (teller === "toast") {
+        toast.success("Flashed micro:bit", { id: toastId });
+      }
+    } catch (error) {
+      logger.warn("Flash failed:", error);
+      toast.error(flashFailure(error), { id: toastId });
     } finally {
-      this.setFlashingBrainId(undefined);
+      this.setFlashState(isDone ? { step: "done", brainId } : undefined);
+      if (isDone) {
+        this.doneTimer = setTimeout(() => this.setFlashState(undefined), kDoneFor);
+      }
     }
   }
 
-  /** Downloads the firmware with the brain in it as a `.hex` file, which a micro:bit takes on its drive. */
-  downloadHex(brainId: string, skipFitCheck = false): void {
+  /**
+   * Downloads the firmware with the brain in it as a `.hex` file, which a micro:bit
+   * takes on its drive. With `tellsNextStep` a toast says so.
+   */
+  downloadHex(brainId: string, tellsNextStep = false, skipFitCheck = false): void {
     const hex = this.buildHex(
       brainId,
-      skipFitCheck ? undefined : { label: "Download anyway", proceed: () => this.downloadHex(brainId, true) }
+      skipFitCheck
+        ? undefined
+        : { label: "Download anyway", proceed: () => this.downloadHex(brainId, tellsNextStep, true) }
     );
-    if (hex !== undefined) {
-      downloadTextFile(hex, `${this.fileStem(brainId)}.hex`, "application/octet-stream");
+    if (hex === undefined) {
+      return;
+    }
+    downloadTextFile(hex, `${this.fileStem(brainId)}.hex`, "application/octet-stream");
+    if (tellsNextStep) {
+      toast("Copy the file to the MICROBIT drive.");
     }
   }
 
@@ -105,48 +179,6 @@ export class BrainDeploy {
       return;
     }
     downloadTextFile(text, `${this.fileStem(brainId)}.brain`);
-  }
-
-  private async flashOverUsb(brainId: string, fitOverride: FitOverride | undefined): Promise<void> {
-    let toastId: string | number | undefined;
-    try {
-      if (!this.flasher.isPaired() && !(await this.flasher.pair())) {
-        return;
-      }
-      const hex = this.buildHex(brainId, fitOverride);
-      if (hex === undefined) {
-        return;
-      }
-      toastId = toast.loading("Flashing micro:bit...");
-      await this.flasher.flashHex(hex, (percentage) =>
-        toast.loading(`Flashing micro:bit... ${Math.round(percentage)}%`, { id: toastId })
-      );
-      toast.success("Flashed micro:bit", { id: toastId });
-    } catch (error) {
-      toast.error(`Flash failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId });
-    }
-  }
-
-  private async flashToDrive(brainId: string, fitOverride: FitOverride | undefined): Promise<void> {
-    const toastId = toast.loading("Flashing micro:bit...");
-    try {
-      const hex = this.buildHex(brainId, fitOverride);
-      if (hex === undefined) {
-        toast.dismiss(toastId);
-        return;
-      }
-      await this.source.writeHexToMicrobitDrive(`${this.fileStem(brainId)}.hex`, hex);
-      toast.success("Flashed micro:bit", { id: toastId });
-    } catch (error) {
-      if (isRemovableDriveMissingError(error)) {
-        toast.error(
-          "No micro:bit drive found. Plug the micro:bit in over USB, wait for the MICROBIT drive to appear, and try again.",
-          { id: toastId }
-        );
-      } else {
-        toast.error(`Flash failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId });
-      }
-    }
   }
 
   /** Loads and builds a brain's program image, toasting on failure. */
@@ -183,9 +215,8 @@ export class BrainDeploy {
     }
     const result = patchFirmwareForImage(image, microbitFirmwareHex, microbitFirmwareMetadata);
     if (!result.ok) {
-      toast.error(
-        `Program too large: needs ${result.error.requiredBytes} bytes, region holds ${result.error.regionSize}`
-      );
+      logger.warn("Brain does not fit the firmware:", result.error);
+      toast.error("This brain does not fit on the micro:bit.");
       return undefined;
     }
     return result.hex;
@@ -196,10 +227,18 @@ export class BrainDeploy {
     return fileStemOf(this.source.getBrains().find(({ id }) => id === brainId)?.name ?? "", "brain");
   }
 
-  private setFlashingBrainId(brainId: string | undefined): void {
-    this.flashingBrainId = brainId;
+  private setFlashState(state: FlashState | undefined): void {
+    this.flashState = state;
     for (const listener of this.listeners) {
       listener();
     }
   }
+}
+
+/** What to tell of a flash that failed with `error`. */
+function flashFailure(error: unknown): string {
+  if (isRemovableDriveMissingError(error)) {
+    return "No micro:bit drive found. Plug the micro:bit in over USB, wait for the MICROBIT drive to appear, and try again.";
+  }
+  return usbErrorAdvice(error) ?? `Flash failed: ${error instanceof Error ? error.message : String(error)}`;
 }

@@ -75,6 +75,7 @@ describe("the view of all micro:bits", () => {
     await act(async () => root.unmount());
     store.dispose();
     closeStandInPage();
+    mock.timers.reset();
     mock.restoreAll();
   });
 
@@ -92,8 +93,12 @@ describe("the view of all micro:bits", () => {
   }
 
   /** Show the view, in a browser with or without WebUSB, and with a micro:bit chosen as `pair` says. */
-  async function show({ webUsb = true, pair = async () => false } = {}) {
-    const deploy = new BrainDeploy(store, { isPaired: () => false, pair, flashHex: async () => {} }, webUsb);
+  async function show({
+    webUsb = true,
+    pair = async () => false,
+    flashHex = async (_hex: string, _onProgress?: (percentage: number) => void) => {},
+  } = {}) {
+    const deploy = new BrainDeploy(store, { isPaired: () => false, pair, flashHex }, webUsb);
     root = createRoot(page as unknown as HTMLElement);
     const view = createElement(AllMicrobits, { deploy, onEditBrain, onOpenMicrobit });
     await act(async () => root.render(createElement(MicrobitSimEnvironmentProvider, { value: store }, view)));
@@ -272,12 +277,12 @@ describe("the view of all micro:bits", () => {
       assert.deepEqual(kinds(), new Array(10).fill([0, 1]));
       const flash = mock.method(BrainDeploy.prototype, "flash", async () => {});
       await press(all("brain-deploy")[3]!);
-      assert.deepEqual(flash.mock.calls[0]!.arguments, [brainId(3)]);
+      assert.deepEqual(flash.mock.calls[0]!.arguments, [brainId(3), "toast"]);
     });
 
-    for (const [webUsb, method] of [
-      [true, "flash"],
-      [false, "downloadHex"],
+    for (const [webUsb, method, how] of [
+      [true, "flash", "button"],
+      [false, "downloadHex", true],
     ] as const) {
       it(`takes that brain by ${method} ${webUsb ? "with" : "without"} WebUSB`, async () => {
         await setBrains(["Host", 1], ["Lamp", 1]);
@@ -286,22 +291,86 @@ describe("the view of all micro:bits", () => {
         await press(all("deploy-button")[1]!);
         assert.deepEqual(
           take.mock.calls.map((call) => call.arguments),
-          [[brainId(1)]]
+          [[brainId(1), how]]
         );
       });
     }
+
+    it("shows a flash from the choosing of a micro:bit to its end, in one button that keeps the keyboard", async () => {
+      await setBrains(["Host", 1], ["Lamp", 1]);
+      mock.timers.enable({ apis: ["setTimeout"] });
+      let choose = (_isChosen: boolean) => {};
+      let report = (_percentage: number) => {};
+      let finish = () => {};
+      await show({
+        pair: () => new Promise<boolean>((resolve) => (choose = resolve)),
+        flashHex: (_hex, onProgress) => {
+          report = onProgress!;
+          return new Promise<void>((resolve) => (finish = resolve));
+        },
+      });
+      const button = all("deploy-button")[1]!;
+      const news = () => all("deploy-news")[1]!.text;
+      const phase = () => button.attributes.get("data-phase");
+      const name = () => button.attributes.get("aria-label");
+      const [idleName, seen] = [name(), [[phase(), news() !== ""]]];
+      const step = async (change: () => void) => {
+        await act(async () => {
+          change();
+          await new Promise((resolve) => setImmediate(resolve));
+        });
+        assert.equal(all("deploy-button")[1], button);
+        assert.ok(keyboardIsOn(button));
+        seen.push([phase(), news() !== ""]);
+      };
+      button.focus();
+
+      await step(() => page.deliver("click", button, { button: 0 }));
+      await step(() => choose(true));
+      const newsAtStart = news();
+      await step(() => report(7));
+      assert.ok(button.text.includes("7"));
+      const nameAtWork = name();
+      await step(() => report(62));
+      assert.ok(button.text.includes("62"));
+      assert.deepEqual([news(), name()], [newsAtStart, nameAtWork], "a percentage is not read out");
+      assert.equal(all("deploy-button")[0]!.attributes.get("data-phase"), "blocked");
+      await step(finish);
+      assert.notEqual(news(), newsAtStart);
+      assert.deepEqual(all("deploy-button").map(isDisabled), [false, false]);
+      assert.equal(all("deploy-news")[0]!.text, "");
+      const nameWhenDone = name();
+      await step(() => mock.timers.tick(3000));
+
+      assert.deepEqual(seen, [
+        ["ready", false],
+        ["waiting", false],
+        ["waiting", true],
+        ["working", true],
+        ["working", true],
+        ["done", true],
+        ["ready", false],
+      ]);
+      assert.equal(new Set([idleName, nameAtWork, nameWhenDone]).size, 3);
+      assert.equal(name(), idleName);
+    });
 
     it("tells of a flash on that brain alone, and is unavailable on every one until it is over", async () => {
       await setBrains(["Host", 1], ["Lamp", 1]);
       let choose = (_isChosen: boolean) => {};
       const pair = mock.fn(() => new Promise<boolean>((resolve) => (choose = resolve)));
       await show({ pair });
-      const looks = () => all("deploy-button").map((node) => [node.attributes.get("aria-label"), node.text]);
+      const looks = () =>
+        all("deploy-button").map((node) => [node.attributes.get("aria-label"), node.attributes.get("data-phase")]);
       const idle = looks();
       await press(all("deploy-button")[1]!);
 
-      assert.deepEqual(looks()[0], idle[0]);
-      assert.notDeepEqual(looks()[1], idle[1]);
+      assert.equal(looks()[0]![0], idle[0]![0]);
+      assert.notEqual(looks()[1]![0], idle[1]![0]);
+      assert.deepEqual(
+        looks().map(([, phase]) => phase),
+        ["blocked", "waiting"]
+      );
       assert.deepEqual(all("deploy-button").map(isDisabled), [true, true]);
       await press(all("deploy-button")[0]!);
       await press(all("deploy-button")[1]!);
@@ -538,7 +607,7 @@ describe("the view of all micro:bits", () => {
         await press(buttons()[0]!);
         assert.deepEqual([take.mock.callCount(), told.mock.callCount()], [0, 2]);
         await press(buttons()[1]!);
-        assert.deepEqual(take.mock.calls[0]!.arguments, [brainId(1)]);
+        assert.equal(take.mock.calls[0]!.arguments[0], brainId(1));
 
         await act(() => undo(0));
         assert.deepEqual(buttons().map(isDisabled), [false, false]);

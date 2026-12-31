@@ -144,6 +144,11 @@
   --color-band-frame-edge: #5fa9a6;
   --color-band-cell: #0a4a50;
   --color-band-dash: #6fb3ac;
+  /* The button that takes a brain to a micro:bit: what fills it as the brain is flashed, and
+     its ground and ink while it is unavailable -- app-local. */
+  --color-flash-fill: #198040;
+  --color-flash-blocked: #0b464b;
+  --color-flash-blocked-foreground: #a9cccc;
   /* The mark of a brain that is stopped by a problem -- app-local. */
   --color-stopped: #ff8a7a;
   --drop-shadow-band-board: 0 12px 0 var(--color-band-shade);
