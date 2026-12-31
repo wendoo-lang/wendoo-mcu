@@ -193,17 +193,10 @@ describe("the shipped projects", () => {
         });
       }
 
-      it("shows each picture at once when B follows A in a tenth of a second", () => {
+      it("shows the picture of B on a press of B once that of A has had its time", () => {
         press("A");
-        assert.equal(pictureOn(device), pictureOfA);
-        run(40, () => undefined);
+        assert.deepEqual(changesOf(run(1100, () => pictureOn(device))), [pictureOfA]);
         press("B");
-
-        assert.deepEqual(changesOf(run(3000, () => pictureOn(device))), [pictureOfB]);
-      });
-
-      it("shows the picture of B when both are pressed together", () => {
-        press("A", "B");
 
         assert.deepEqual(changesOf(run(3000, () => pictureOn(device))), [pictureOfB]);
       });

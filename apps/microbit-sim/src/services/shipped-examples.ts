@@ -1,5 +1,6 @@
 import { readProjectDocument } from "@wendoo/app-host";
 import type { BoardColor } from "@/components/microbit-board/board-colors";
+import { ledsOfArt } from "@/components/microbit-board/led-art";
 import { name as appName } from "../../package.json";
 import coinTossDocument from "../../projects/coin-toss.wendoo?raw";
 import heartbeatDocument from "../../projects/heartbeat.wendoo?raw";
@@ -25,38 +26,33 @@ export interface ShippedExample {
   readonly firstColor: BoardColor;
 }
 
-/** The brightness values of a display drawn as text, a word for each row: `#` is a lit LED, `.` an unlit one. */
-function frame(art: string): readonly number[] {
-  return art.split(" ").flatMap((row) => [...row].map((led) => (led === "#" ? 255 : 0)));
-}
-
 /** The examples the app ships, in the order the home screen shows them. */
 export const shippedExamples: readonly ShippedExample[] = [
   {
     id: "heartbeat",
     document: heartbeatDocument,
-    boards: [frame(".#.#. ##### ##### .###. ..#..")],
+    boards: [ledsOfArt(".#.#. ##### ##### .###. ..#..")],
     ground: "rose",
     firstColor: "blue",
   },
   {
     id: "coin-toss",
     document: coinTossDocument,
-    boards: [frame("..... .#.#. ..... #...# .###.")],
+    boards: [ledsOfArt("..... .#.#. ..... #...# .###.")],
     ground: "indigo",
     firstColor: "yellow",
   },
   {
     id: "radio-doorbell",
     document: radioDoorbellDocument,
-    boards: [frame("..... ..... ..... ..... ....."), frame("..#.. .###. .###. ##### ..#..")],
+    boards: [ledsOfArt("..... ..... ..... ..... ....."), ledsOfArt("..#.. .###. .###. ##### ..#..")],
     ground: "teal",
     firstColor: "red",
   },
   {
     id: "night-light",
     document: nightLightDocument,
-    boards: [frame("##### ##### ##### ##### #####")],
+    boards: [ledsOfArt("##### ##### ##### ##### #####")],
     ground: "violet",
     firstColor: "green",
   },

@@ -34,8 +34,7 @@
                 ],
                 "do": [
                   "tile.actuator->microbit-v2.draw-image",
-                  "tile.literal->struct:<Image>->heart",
-                  "tile.modifier->microbit-v2.immediately"
+                  "tile.literal->struct:<Image>->heart"
                 ],
                 "children": [],
                 "ruleId": "IgsfpSOFH2miaTzh"
@@ -48,8 +47,7 @@
                 ],
                 "do": [
                   "tile.actuator->microbit-v2.draw-image",
-                  "tile.literal->struct:<Image>->happy",
-                  "tile.modifier->microbit-v2.immediately"
+                  "tile.literal->struct:<Image>->happy"
                 ],
                 "children": [],
                 "ruleId": "GhKWAeYapHtpfBjH"

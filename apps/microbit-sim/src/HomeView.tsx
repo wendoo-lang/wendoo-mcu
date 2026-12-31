@@ -1,10 +1,12 @@
 import { useDocsSidebar } from "@wendoo/docs";
-import { Button, type ExampleCardItem, type ProjectCardItem, ProjectGroups } from "@wendoo/ui";
-import { BookOpen, Settings } from "lucide-react";
-import { type RefObject, useMemo, useState } from "react";
+import { type ExampleCardItem, type ProjectCardItem, ProjectGroups } from "@wendoo/ui";
+import { BookOpen, type LucideIcon, SlidersHorizontal } from "lucide-react";
+import { type ComponentProps, type RefObject, useMemo, useState } from "react";
 import { BoardsDrawing } from "./components/BoardsDrawing";
+import { HomeBand } from "./components/home/HomeBand";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { WendooLogotype } from "./components/WendooLogo";
+import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import type { ProjectActions } from "./hooks/use-project-actions";
 import { useProjectList } from "./hooks/use-project-list";
 import { cardBoardColorOf, cardBoardsOf, cardGroundOf } from "./services/card-boards";
@@ -20,14 +22,24 @@ const EXAMPLE_CARDS = shippedExamples.map(
   })
 );
 
+const FOOTER_LINKS = [
+  { label: "wendoo.com", href: "https://wendoo.com" },
+  { label: "GitHub", href: "https://github.com/wendoo-lang/wendoo-lang" },
+  { label: "Wendoo Ecosystem Simulator", href: "https://ecosim.playwendoo.com" },
+] as const;
+
 interface HomeViewProps {
   projectActions: ProjectActions;
   /** Set to the element that takes the keyboard when the app comes to this view. */
   arrivalRef: RefObject<HTMLHeadingElement | null>;
 }
 
-/** The home screen, while no project is open: the projects stored in this browser, the ways to add one, and the examples. */
+/**
+ * The home screen, while no project is open: a micro:bit to try, the projects
+ * stored in this browser once there is one, the examples, and the ways to add a project.
+ */
 export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
+  const store = useMicrobitSimEnvironment();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const { toggle: toggleDocs, isOpen: isDocsOpen } = useDocsSidebar();
   const projects = useProjectList();
@@ -46,74 +58,110 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
   const { isChanging, openProject, createProject, openExample, importProject, deleteProject } = projectActions;
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-border bg-header">
-        <div
-          aria-hidden="true"
-          className="h-0.75 bg-linear-to-r from-(--strip-blue) via-(--strip-green) to-(--strip-teal)"
-        />
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-y-2 px-4 py-3 sm:px-6">
-          <h1 ref={arrivalRef} tabIndex={-1} className="flex items-baseline gap-2 text-base font-bold outline-none">
-            <span className="sr-only">Wendoo</span>
-            <WendooLogotype className="h-5 w-auto translate-y-[10.5%]" />
-            <span aria-hidden="true">/</span>
-            <span>micro:bit</span>
+    <>
+      <div data-home className="min-h-screen bg-background text-foreground">
+        <header className="mx-auto flex min-h-16 w-full max-w-[77.5rem] items-center gap-3.5 px-6 low:min-h-13">
+          {/* The area to tap grows around the link, so that the header keeps its height. */}
+          <a
+            href="https://wendoo.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="wendoo.com (opens in a new tab)"
+            className="relative rounded-sm transition-opacity hover:opacity-80 pointer-coarse:min-h-0 pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1 pointer-coarse:before:-inset-y-2.5"
+          >
+            <WendooLogotype className="block h-6.5 w-auto" />
+          </a>
+          <h1 ref={arrivalRef} tabIndex={-1} className="text-[1.0625rem] font-semibold outline-none">
+            micro:bit
           </h1>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+          <div className="ml-auto flex gap-1">
+            <HeaderButton
+              icon={BookOpen}
+              label="Docs"
               data-testid="docs-button"
-              aria-label="Documentation"
-              title="Documentation"
               aria-expanded={isDocsOpen}
               aria-controls="docs-sidebar"
               onClick={toggleDocs}
-            >
-              <BookOpen />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
+            />
+            <HeaderButton
+              icon={SlidersHorizontal}
+              label="Settings"
               data-testid="settings-button"
-              aria-label="Settings"
-              title="Settings"
               onClick={() => setIsSettingsOpen(true)}
-            >
-              <Settings />
-            </Button>
+            />
           </div>
-        </div>
-      </header>
-      <main aria-label="Home" className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
-        {cards && (
-          <ProjectGroups
-            title="Your projects"
-            note="Saved in this browser."
-            projects={cards}
-            onOpen={openProject}
-            onDelete={deleteProject}
+        </header>
+        <main aria-label="Home">
+          <HomeBand
+            assistant={store.assistant}
             onCreate={createProject}
-            createNote="Starts with a small working brain"
-            onImport={importProject}
             isBusy={isChanging}
-            examples={{
-              title: "Examples",
-              note: "Opening one of these makes a copy in your projects.",
-              examples: EXAMPLE_CARDS,
-              onOpen: (id) => {
-                const example = shippedExamples.find((candidate) => candidate.id === id);
-                if (example) {
-                  openExample(example);
-                }
-              },
-            }}
+            isPageReady={cards !== undefined}
           />
-        )}
-      </main>
+          <div className="mx-auto w-full max-w-[77.5rem] px-6 pt-12 pb-16">
+            {cards && (
+              <ProjectGroups
+                title="Your projects"
+                note="Saved in this browser."
+                projects={cards}
+                hideWhenEmpty
+                onOpen={openProject}
+                onDelete={deleteProject}
+                onCreate={createProject}
+                createNote="Starts with a small working brain"
+                onImport={importProject}
+                isBusy={isChanging}
+                examples={{
+                  title: "Examples",
+                  note: "Opening one makes a copy in your projects.",
+                  examples: EXAMPLE_CARDS,
+                  onOpen: (id) => {
+                    const example = shippedExamples.find((candidate) => candidate.id === id);
+                    if (example) {
+                      openExample(example);
+                    }
+                  },
+                }}
+              />
+            )}
+          </div>
+        </main>
+        <footer className="border-t border-border">
+          <div className="mx-auto flex w-full max-w-[77.5rem] flex-wrap gap-x-7 gap-y-2.5 px-6 pt-5.5 pb-6.5 text-[0.9375rem]">
+            {FOOTER_LINKS.map(({ label, href }) => (
+              <a
+                key={href}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center text-foreground/85 underline underline-offset-4 hover:text-foreground"
+              >
+                {label}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            ))}
+          </div>
+        </footer>
+      </div>
       {isSettingsOpen && <SettingsDialog onClose={() => setIsSettingsOpen(false)} />}
-    </div>
+    </>
+  );
+}
+
+/** A button of the home screen's header, whose label goes out of sight on a narrow screen. */
+function HeaderButton({
+  icon: Icon,
+  label,
+  ...props
+}: { icon: LucideIcon; label: string } & Omit<ComponentProps<"button">, "type" | "className" | "children">) {
+  return (
+    <button
+      {...props}
+      type="button"
+      className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-[0.9375rem] font-medium transition-colors hover:bg-foreground/10"
+    >
+      <Icon className="size-5" aria-hidden="true" />
+      <span className="max-[30rem]:sr-only">{label}</span>
+    </button>
   );
 }

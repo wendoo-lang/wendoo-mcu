@@ -59,7 +59,7 @@ function DeviceButton({ label, onChange }: { label: string; onChange: (pressed: 
     <button
       type="button"
       data-testid={`device-button-${label.toLowerCase()}`}
-      className={`h-9 w-9 shrink-0 rounded-full border text-sm font-bold ${
+      className={`h-9 w-9 shrink-0 rounded-full border font-bold ${label.length > 3 ? "text-xs" : "text-sm"} ${
         pressed ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
       }`}
       onPointerDown={() => set(true)}
