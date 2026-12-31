@@ -121,10 +121,13 @@ export interface UiPreferences {
   bridgeEnabled: boolean;
   /** Id of the micro:bit that the view of one shows, or showed last. Absent until the project has shown one. */
   shownMicrobitId?: string | undefined;
+  /** Whether the project opens in the view of all micro:bits: until the person has left it in the view of one. */
+  showsAllMicrobits: boolean;
 }
 
 const DEFAULT_UI_PREFS: UiPreferences = {
   bridgeEnabled: false,
+  showsAllMicrobits: true,
 };
 
 /** Loads per-project UI preferences, falling back to defaults on absence or corruption. */
@@ -135,6 +138,7 @@ function loadUiPreferences(projectId: string): UiPreferences {
       const parsed = JSON.parse(raw) as Partial<UiPreferences>;
       return {
         bridgeEnabled: parsed.bridgeEnabled === true,
+        showsAllMicrobits: parsed.showsAllMicrobits !== false,
         ...(typeof parsed.shownMicrobitId === "string" ? { shownMicrobitId: parsed.shownMicrobitId } : {}),
       };
     }
@@ -237,8 +241,6 @@ export class MicrobitSimEnvironmentStore {
 
   private _view: AppView;
   private readonly _viewListeners = new Set<() => void>();
-  /** Whether the person asked for all micro:bits, which a project without any shows in any case. */
-  private _asksForAll = false;
   private _microbitView: MicrobitView = "one";
   private _shownMicrobit: SimulatorInstance | undefined;
   private readonly _microbitViewListeners = new Set<() => void>();
@@ -492,7 +494,6 @@ export class MicrobitSimEnvironmentStore {
     this._brainListProjectId = undefined;
     this._stopWatchingFiles?.();
     this._stopWatchingFiles = undefined;
-    this._asksForAll = false;
     this.setUiPreferences({ ...DEFAULT_UI_PREFS });
     this.simulator.stop();
     this.simulator.setInstances([]);
@@ -541,7 +542,7 @@ export class MicrobitSimEnvironmentStore {
     const isRestored = this._brainListProjectId !== undefined;
     const microbits = isRestored ? this.simulator.getInstances() : [];
     const last = this._shownMicrobit;
-    const { shownMicrobitId } = this._uiPreferences;
+    const { shownMicrobitId, showsAllMicrobits } = this._uiPreferences;
     const shown =
       microbits.find(({ id }) => id === shownMicrobitId) ??
       microbits.find(({ brainId }) => brainId === last?.brainId) ??
@@ -549,7 +550,7 @@ export class MicrobitSimEnvironmentStore {
     if (shown && shown.id !== shownMicrobitId) {
       this.updateUiPreferences({ shownMicrobitId: shown.id });
     }
-    const view = isRestored && (this._asksForAll || !shown) ? "all" : "one";
+    const view = isRestored && (showsAllMicrobits || !shown) ? "all" : "one";
     if (shown === last && view === this._microbitView) {
       return;
     }
@@ -586,8 +587,7 @@ export class MicrobitSimEnvironmentStore {
     if (!this.simulator.getInstances().some((instance) => instance.id === id)) {
       return;
     }
-    this._asksForAll = false;
-    this.updateUiPreferences({ shownMicrobitId: id });
+    this.updateUiPreferences({ shownMicrobitId: id, showsAllMicrobits: false });
     this.settleMicrobitView();
   }
 
@@ -601,7 +601,7 @@ export class MicrobitSimEnvironmentStore {
 
   /** Turns to the view of all micro:bits. */
   showAllMicrobits(): void {
-    this._asksForAll = true;
+    this.updateUiPreferences({ showsAllMicrobits: true });
     this.settleMicrobitView();
   }
 

@@ -646,17 +646,38 @@ describe("the app's store", () => {
       assert.equal(turns.mock.callCount(), 0);
     });
 
-    it("comes back from the view of all, which a project never opens in", async () => {
+    it("stands behind the view of all in a project opened for the first time", async () => {
       await store.createProject();
-      const id = openId();
-      const added = await store.addMicrobit(store.getBrains()[0]!.id);
-      store.showMicrobit(added!);
-      store.showAllMicrobits();
-      assert.deepEqual([store.getMicrobitView(), shownId()], ["all", added]);
+      assert.deepEqual([store.getMicrobitView(), shownId()], ["all", store.simulator.getInstances()[0]!.id]);
+      await store.openCopyOfExample(shippedExamples.find(({ id }) => id === "coin-toss")!);
+      assert.equal(store.getMicrobitView(), "all");
+    });
 
+    it("comes back from the view of all, and each project opens in the view it was left in, after a reload too", async () => {
+      const [first, second] = await makeTwoProjects();
+      await store.switchProject(first.id);
+      const [, shown] = idsOf(first);
+      store.showMicrobit(shown!);
+      store.showAllMicrobits();
+      const standing = () => [store.getMicrobitView(), shownId()];
+      assert.deepEqual(standing(), ["all", shown]);
+
+      await store.switchProject(second.id);
+      const [other] = idsOf(second);
+      store.showMicrobit(other!);
+      await store.switchProject(first.id);
+      assert.deepEqual(standing(), ["all", shown]);
+      await store.switchProject(second.id);
+      assert.deepEqual(standing(), ["one", other]);
       await store.closeProject();
-      await store.switchProject(id);
-      assert.deepEqual([store.getMicrobitView(), shownId()], ["one", added]);
+      await store.switchProject(first.id);
+      await loadPage("same tab");
+      assert.deepEqual(standing(), ["all", shown]);
+
+      store.showMicrobit(shown!);
+      await store.closeProject();
+      await store.switchProject(first.id);
+      assert.deepEqual(standing(), ["one", shown]);
     });
 
     it("is the first of a brain asked for, and stays where what is asked for does not exist", async () => {
