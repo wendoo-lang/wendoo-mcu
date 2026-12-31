@@ -3,6 +3,7 @@ import { pickFile, toast } from "@wendoo/ui";
 import { useMemo, useRef, useState } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { MicrobitSimEnvironmentStore } from "@/services/microbit-sim-environment-store";
+import type { ShippedExample } from "@/services/shipped-examples";
 
 /** What a person does with projects, on the home screen and in the open project's header. */
 export interface ProjectActions {
@@ -10,6 +11,8 @@ export interface ProjectActions {
   readonly isChanging: boolean;
   openProject(id: string): void;
   createProject(): void;
+  /** Copy the shipped example `example` into the person's projects and open the copy. */
+  openExample(example: ShippedExample): void;
   /** Have the person choose a file, and open the project it holds. */
   importProject(): void;
   deleteProject(id: string): void;
@@ -59,6 +62,11 @@ function createActions(store: MicrobitSimEnvironmentStore, runChange: RunChange)
       void runChange(
         () => store.createProject(),
         () => "Failed to create project"
+      ),
+    openExample: (example) =>
+      void runChange(
+        () => store.openCopyOfExample(example),
+        () => "Failed to open example"
       ),
     importProject: () =>
       void pickFile(".wendoo,.json").then((file) => {

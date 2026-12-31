@@ -1,0 +1,79 @@
+{
+  "format": "wendoo.project/2",
+  "manifest": {
+    "name": "Starter",
+    "version": "0.1.0",
+    "description": "",
+    "extensions": {
+      "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2"
+    },
+    "brains": {
+      "AS9cxK1B22w8YJcf": {
+        "version": 1,
+        "id": "AS9cxK1B22w8YJcf",
+        "name": "Buttons",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "STr7Dxr3b7qDcT5s",
+            "label": "Pictures"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "STr7Dxr3b7qDcT5s",
+            "name": "Pictures",
+            "rules": [
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.button-a",
+                  "tile.modifier->microbit-v2.pressed"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->struct:<Image>->heart",
+                  "tile.modifier->microbit-v2.immediately"
+                ],
+                "children": [],
+                "ruleId": "IgsfpSOFH2miaTzh"
+              },
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.button-b",
+                  "tile.modifier->microbit-v2.pressed"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->struct:<Image>->happy",
+                  "tile.modifier->microbit-v2.immediately"
+                ],
+                "children": [],
+                "ruleId": "GhKWAeYapHtpfBjH"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "app": {
+      "@wendoo/microbit-sim": {
+        "brainOrder": [
+          "AS9cxK1B22w8YJcf"
+        ],
+        "simulator": {
+          "order": [
+            "682372d6-f8b9-4278-8b4d-ef8de0b9fa81"
+          ],
+          "flash": {
+            "682372d6-f8b9-4278-8b4d-ef8de0b9fa81": "AS9cxK1B22w8YJcf"
+          }
+        }
+      }
+    }
+  },
+  "contents": {}
+}

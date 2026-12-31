@@ -1,0 +1,89 @@
+{
+  "format": "wendoo.project/2",
+  "manifest": {
+    "name": "Heartbeat",
+    "version": "0.1.0",
+    "description": "A big heart and a small heart take turns, like a beating heart.",
+    "extensions": {
+      "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2"
+    },
+    "brains": {
+      "OCFJskck4jpAswGq": {
+        "version": 1,
+        "id": "OCFJskck4jpAswGq",
+        "name": "Heart",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "DfPDYVVpubU3uDth",
+            "label": "Beat"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "struct:<Image>",
+            "value": {
+              "t": 8,
+              "typeId": "struct:<Image>",
+              "v": [
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 12,
+                  "v": "000000000000ff00ff0000ffffff000000ff00000000000000"
+                }
+              ]
+            },
+            "valueLabel": "tTi2uI2hyBnQwkoY",
+            "displayFormat": "default",
+            "displayName": "small heart",
+            "uniqueId": "tTi2uI2hyBnQwkoY"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "DfPDYVVpubU3uDth",
+            "name": "Beat",
+            "rules": [
+              {
+                "version": 1,
+                "when": [],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->struct:<Image>->heart",
+                  "tile.literal->tTi2uI2hyBnQwkoY"
+                ],
+                "children": [],
+                "ruleId": "h4JrPD7nCCmZK8ju"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "app": {
+      "@wendoo/microbit-sim": {
+        "brainOrder": [
+          "OCFJskck4jpAswGq"
+        ],
+        "simulator": {
+          "order": [
+            "fd604123-b106-415e-bbe8-067b6d05cddd"
+          ],
+          "flash": {
+            "fd604123-b106-415e-bbe8-067b6d05cddd": "OCFJskck4jpAswGq"
+          }
+        }
+      }
+    }
+  },
+  "contents": {}
+}

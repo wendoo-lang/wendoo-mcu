@@ -1,0 +1,126 @@
+{
+  "format": "wendoo.project/2",
+  "manifest": {
+    "name": "Coin Toss",
+    "version": "0.1.0",
+    "description": "Shake the micro:bit to toss a coin for a happy or a sad face.",
+    "extensions": {
+      "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2"
+    },
+    "brains": {
+      "JarJgYEtDIlAVoTF": {
+        "version": 1,
+        "id": "JarJgYEtDIlAVoTF",
+        "name": "Coin",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "eMFylqe3vTY80dAQ",
+            "label": "Toss"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "struct:<Image>",
+            "value": {
+              "t": 8,
+              "typeId": "struct:<Image>",
+              "v": [
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 12,
+                  "v": "00ffffff00ff000000ffff000000ffff000000ff00ffffff00"
+                }
+              ]
+            },
+            "valueLabel": "dTmafxwT005mA3bh",
+            "displayFormat": "default",
+            "displayName": "coin",
+            "uniqueId": "dTmafxwT005mA3bh"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "number:<number>",
+            "value": 0.5,
+            "valueLabel": "0.5",
+            "displayFormat": "default"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "eMFylqe3vTY80dAQ",
+            "name": "Toss",
+            "rules": [
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.gesture",
+                  "tile.modifier->microbit-v2.shake",
+                  "tile.shaper->once"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->dTmafxwT005mA3bh"
+                ],
+                "children": [
+                  {
+                    "version": 1,
+                    "when": [
+                      "tile.sensor->random",
+                      "tile.op->lt",
+                      "tile.literal->number:<number>->0.5"
+                    ],
+                    "do": [
+                      "tile.actuator->microbit-v2.draw-image",
+                      "tile.literal->struct:<Image>->happy"
+                    ],
+                    "children": [],
+                    "ruleId": "wQDrA5uuZZM2tEJz"
+                  },
+                  {
+                    "version": 1,
+                    "when": [],
+                    "do": [
+                      "tile.actuator->microbit-v2.draw-image",
+                      "tile.literal->struct:<Image>->sad"
+                    ],
+                    "children": [],
+                    "ruleId": "XFGqqh5KwNA4XMW1",
+                    "trigger": "otherwise"
+                  }
+                ],
+                "ruleId": "5VyyWfY59hRxQcsp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "app": {
+      "@wendoo/microbit-sim": {
+        "brainOrder": [
+          "JarJgYEtDIlAVoTF"
+        ],
+        "simulator": {
+          "order": [
+            "eaeb25b8-dcf3-4e6a-ab2e-9c8707bd09be"
+          ],
+          "flash": {
+            "eaeb25b8-dcf3-4e6a-ab2e-9c8707bd09be": "JarJgYEtDIlAVoTF"
+          }
+        }
+      }
+    }
+  },
+  "contents": {}
+}

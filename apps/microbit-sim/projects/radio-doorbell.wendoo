@@ -1,0 +1,158 @@
+{
+  "format": "wendoo.project/2",
+  "manifest": {
+    "name": "Radio Doorbell",
+    "version": "0.1.0",
+    "description": "Press A on the first micro:bit, and the second one rings.",
+    "extensions": {
+      "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2"
+    },
+    "brains": {
+      "uPbtrNFPHqnqI23g": {
+        "version": 1,
+        "id": "uPbtrNFPHqnqI23g",
+        "name": "Button",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "i2NuDyfpe7HPMzh8",
+            "label": "Press"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "string:<string>",
+            "value": "ding dong",
+            "valueLabel": "ding dong",
+            "displayFormat": "default"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "i2NuDyfpe7HPMzh8",
+            "name": "Press",
+            "rules": [
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.button-a",
+                  "tile.modifier->microbit-v2.pressed"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.radio-send",
+                  "tile.literal->string:<string>->ding dong"
+                ],
+                "children": [],
+                "ruleId": "HgBlho83Cal5wToY"
+              }
+            ]
+          }
+        ]
+      },
+      "jlN47Ysu7J0kMKgZ": {
+        "version": 1,
+        "id": "jlN47Ysu7J0kMKgZ",
+        "name": "Bell",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "6Z9ilAHWRHJsSTpv",
+            "label": "Ring"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "struct:<Image>",
+            "value": {
+              "t": 8,
+              "typeId": "struct:<Image>",
+              "v": [
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 12,
+                  "v": "0000ff000000ffffff0000ffffff00ffffffffff0000ff0000"
+                }
+              ]
+            },
+            "valueLabel": "6tcwChxx6MHCcLya",
+            "displayFormat": "default",
+            "displayName": "bell",
+            "uniqueId": "6tcwChxx6MHCcLya"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "6Z9ilAHWRHJsSTpv",
+            "name": "Ring",
+            "rules": [
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.radio-receive-string"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.play-sound",
+                  "tile.literal->struct:<SoundEmoji>->hello"
+                ],
+                "children": [],
+                "ruleId": "npDsGSirUoxkGTzk"
+              },
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.radio-receive-string"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->6tcwChxx6MHCcLya"
+                ],
+                "children": [],
+                "ruleId": "WhZasNf7huZ6IYkZ"
+              },
+              {
+                "version": 1,
+                "when": [],
+                "do": [
+                  "tile.actuator->microbit-v2.display-clear"
+                ],
+                "children": [],
+                "ruleId": "JTbnT9Q0xYWD4d4T",
+                "trigger": "then"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "app": {
+      "@wendoo/microbit-sim": {
+        "brainOrder": [
+          "uPbtrNFPHqnqI23g",
+          "jlN47Ysu7J0kMKgZ"
+        ],
+        "simulator": {
+          "order": [
+            "e87b4d02-a609-4a53-a8f7-69d434d0f763",
+            "684809e3-d34f-43b8-8b68-124de566d779"
+          ],
+          "flash": {
+            "e87b4d02-a609-4a53-a8f7-69d434d0f763": "uPbtrNFPHqnqI23g",
+            "684809e3-d34f-43b8-8b68-124de566d779": "jlN47Ysu7J0kMKgZ"
+          }
+        }
+      }
+    }
+  },
+  "contents": {}
+}

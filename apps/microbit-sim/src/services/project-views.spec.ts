@@ -5,8 +5,8 @@
  */
 
 import "fake-indexeddb/auto";
+import "./test-only-vite-modules";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
   AppHostError,
@@ -24,19 +24,12 @@ import {
 } from "@wendoo/bridge-app";
 import { logger } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
-import { IDBFactory } from "fake-indexeddb";
 import { name as appName } from "../../package.json";
 import type { AppView, MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY } from "./project-io";
 import type { InstanceFiberFault } from "./simulator";
+import { heldLocks, openBrowser, waitingFrames } from "./test-only-browser";
 
-const EMBEDDED_EXTENSIONS_STUB = new URL("../extension-tests/embedded-extensions-stub.mjs", import.meta.url).href;
-registerHooks({
-  resolve: (specifier, context, nextResolve) =>
-    specifier === "virtual:wendoo-embedded-extensions"
-      ? { url: EMBEDDED_EXTENSIONS_STUB, shortCircuit: true }
-      : nextResolve(specifier, context),
-});
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim-environment-store");
 
 const BUTTON_A_TILE = "tile.sensor->microbit-v2.button-a";
@@ -44,66 +37,6 @@ const BUTTON_B_TILE = "tile.sensor->microbit-v2.button-b";
 
 /** The records in which a project keeps its brains, their order and its fleet. */
 const RECORD_KEYS = ["brains", BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY] as const;
-
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, String(value));
-    },
-  } as Storage;
-}
-
-/** The names of the locks held, by this tab or by one a case makes up. */
-const heldLocks = new Set<string>();
-
-/** The part of the Web Locks API that keeps a project to one tab: a request that does not wait. */
-const locks = {
-  async request(name: string, _options: unknown, use: (lock: object | null) => Promise<void>): Promise<void> {
-    if (heldLocks.has(name)) {
-      await use(null);
-      return;
-    }
-    heldLocks.add(name);
-    await use({});
-    heldLocks.delete(name);
-  },
-};
-
-/** The animation frames asked for and not cancelled. No case lets one run. */
-const waitingFrames = new Set<number>();
-let lastFrame = 0;
-
-function define(name: string, value: unknown): void {
-  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-}
-
-/** Stand in for a page of this app at the address query `search`, in a browser that has stored nothing. */
-function openBrowser(search = ""): void {
-  heldLocks.clear();
-  waitingFrames.clear();
-  define("indexedDB", new IDBFactory());
-  define("localStorage", memoryStorage());
-  define("sessionStorage", memoryStorage());
-  define("navigator", { locks });
-  define("window", Object.assign(new EventTarget(), { location: { search } }));
-  define("requestAnimationFrame", () => {
-    waitingFrames.add(++lastFrame);
-    return lastFrame;
-  });
-  define("cancelAnimationFrame", (frame: number) => {
-    waitingFrames.delete(frame);
-  });
-}
 
 describe("the app's store", () => {
   let store: MicrobitSimEnvironmentStore;
@@ -413,11 +346,14 @@ describe("the app's store", () => {
   });
 
   describe("creating and importing", () => {
-    it("opens each new project, empty, under the next free name", async () => {
+    it("opens each new project, with a brain on its one micro:bit, under the next free name", async () => {
       await store.createProject();
       assert.equal(store.getView(), "project");
-      assert.deepEqual(store.getBrains(), []);
-      assert.equal(store.simulator.getInstances().length, 1);
+      assert.deepEqual(
+        store.simulator.getInstances().map(({ flashedBrainId }) => flashedBrainId),
+        store.getBrains().map(({ id }) => id)
+      );
+      assert.equal(store.getBrains().length, 1);
       await store.createProject();
 
       assert.equal(store.activeProjectManifest?.name, "Project 2");

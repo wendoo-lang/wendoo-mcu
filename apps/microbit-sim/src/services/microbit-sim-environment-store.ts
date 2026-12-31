@@ -1,8 +1,10 @@
 import {
   createIdbProjectStore,
   createJsDelivrExtensionTransport,
+  createProjectFromDocument,
   createWebLocksProjectLock,
   DEFAULT_PROJECT_NAME,
+  freeProjectName,
   type ImportResult,
   importProjectDocument,
   nextProjectName,
@@ -10,6 +12,7 @@ import {
   type ProjectFileSystem,
   ProjectManager,
   type ProjectManifest,
+  readProjectDocument,
   WENDOO_JSON_PATH,
 } from "@wendoo/app-host";
 import type { Assistant, AssistantPanelStanding, EditedBrainWorkspaces } from "@wendoo/assistant-panel";
@@ -78,8 +81,10 @@ import {
   SIMULATOR_STATE_KEY,
   translateMicrobitSimAppChunk,
 } from "./project-io";
+import type { ShippedExample } from "./shipped-examples";
 import { type InstanceFiberFault, MicrobitSimulator } from "./simulator";
 import { SpeakerAudio } from "./speaker-audio";
+import { starterDocument } from "./starter-project";
 import { UserCodeReflasher } from "./user-code-reflasher";
 
 /**
@@ -569,11 +574,37 @@ export class MicrobitSimEnvironmentStore {
     return this.host.onProjectUnloading(listener);
   }
 
-  /** Creates an empty project under the next free name and opens it. Resolves once it is shown. */
+  /** Creates a copy of the starter project under the next free name and opens it. Resolves once it is shown. */
   async createProject(): Promise<void> {
+    await this.openCopyOfDocument(starterDocument, (_, taken) => nextProjectName(taken));
+  }
+
+  /**
+   * Creates a copy of a shipped example, named as the example or by the next
+   * free number after it, and opens it. Resolves once it is shown.
+   */
+  async openCopyOfExample({ document }: ShippedExample): Promise<void> {
+    await this.openCopyOfDocument(document, freeProjectName);
+  }
+
+  /**
+   * Creates a project from the text of a shipped document and opens it.
+   * `nameOf` names it, from the document's name and the names already taken.
+   */
+  private async openCopyOfDocument(
+    document: string,
+    nameOf: (documentName: string, taken: readonly string[]) => string
+  ): Promise<void> {
     const taken = (await this.projectManager.listProjects()).map((project) => project.name);
-    await this.host.createProject(nextProjectName(taken));
-    await this._projectRestored;
+    const { content } = readProjectDocument(document, appName);
+    const { projectId, diagnostics } = await createProjectFromDocument(document, appName, this.projectManager, {
+      name: nameOf(content?.name ?? "", taken),
+      appChunkCallback: translateMicrobitSimAppChunk,
+    });
+    if (projectId === undefined) {
+      throw new Error(`the shipped project was not created: ${diagnostics[0]?.message}`);
+    }
+    await this.switchProject(projectId);
   }
 
   /** Opens a project of the active collection. Resolves once it is shown. */

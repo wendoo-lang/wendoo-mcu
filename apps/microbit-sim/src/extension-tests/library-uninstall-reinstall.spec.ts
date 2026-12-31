@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
+import "../services/test-only-vite-modules";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ExtensionFetchTransport } from "@wendoo/app-host";
@@ -39,6 +39,7 @@ import {
 } from "../services/microbit-extension-coordinates";
 import type { MicrobitSimEnvironmentStore } from "../services/microbit-sim-environment-store";
 import { SIMULATOR_STATE_KEY } from "../services/project-io";
+import { memoryStorage } from "../services/test-only-browser";
 import { POSITION_IDENTITY } from "./extension-test-harness";
 import {
   CUTEBOT_GH_REF,
@@ -46,42 +47,12 @@ import {
   YAHBOOM_GAMEPAD_GH_REF,
 } from "./published-library-fixtures";
 
-// The store module imports the Vite-provided `virtual:wendoo-embedded-extensions`
-// bundle module, which Node's loader cannot resolve. The tests never call
-// `MicrobitSimEnvironmentStore.create()` (the only consumer of that bundle);
-// map the virtual specifier to an empty stub bundle and load the store module
-// dynamically after the hook is registered.
-const VIRTUAL_EMBEDDED_EXTENSIONS = "virtual:wendoo-embedded-extensions";
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === VIRTUAL_EMBEDDED_EXTENSIONS) {
-      return { url: new URL("./embedded-extensions-stub.mjs", import.meta.url).href, shortCircuit: true };
-    }
-    return nextResolve(specifier, context);
-  },
-});
+// The tests never call `MicrobitSimEnvironmentStore.create()`, the only consumer
+// of the app-bundled embed record.
 const storeModule = await import("../services/microbit-sim-environment-store");
 const StoreClass = storeModule.MicrobitSimEnvironmentStore;
 
-// The app-host reads localStorage/sessionStorage; provide an in-memory shim
-// alongside fake-indexeddb so the host runs headlessly.
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, String(value));
-    },
-  } as Storage;
-}
+// The app-host reads localStorage and sessionStorage.
 const globalShim = globalThis as unknown as {
   localStorage?: Storage;
   sessionStorage?: Storage;

@@ -1,0 +1,110 @@
+{
+  "format": "wendoo.project/2",
+  "manifest": {
+    "name": "Night Light",
+    "version": "0.1.0",
+    "description": "The display lights up when the room gets dark.",
+    "extensions": {
+      "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2"
+    },
+    "brains": {
+      "nheIJU1SXxfa6jaT": {
+        "version": 1,
+        "id": "nheIJU1SXxfa6jaT",
+        "name": "Lamp",
+        "catalog": [
+          {
+            "version": 2,
+            "kind": "page",
+            "pageId": "f1GUtuHRZvQLWXbY",
+            "label": "Watch"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "number:<number>",
+            "value": 50,
+            "valueLabel": "50",
+            "displayFormat": "default"
+          },
+          {
+            "version": 2,
+            "kind": "literal",
+            "valueType": "struct:<Image>",
+            "value": {
+              "t": 8,
+              "typeId": "struct:<Image>",
+              "v": [
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 3,
+                  "v": 5
+                },
+                {
+                  "t": 12,
+                  "v": "ffffffffffffffffffffffffffffffffffffffffffffffffff"
+                }
+              ]
+            },
+            "valueLabel": "vijlxk9OQojflIRm",
+            "displayFormat": "default",
+            "displayName": "all on",
+            "uniqueId": "vijlxk9OQojflIRm"
+          }
+        ],
+        "pages": [
+          {
+            "version": 2,
+            "pageId": "f1GUtuHRZvQLWXbY",
+            "name": "Watch",
+            "rules": [
+              {
+                "version": 1,
+                "when": [
+                  "tile.sensor->microbit-v2.light-level",
+                  "tile.op->lt",
+                  "tile.literal->number:<number>->50"
+                ],
+                "do": [
+                  "tile.actuator->microbit-v2.draw-image",
+                  "tile.literal->vijlxk9OQojflIRm"
+                ],
+                "children": [],
+                "ruleId": "lYn5lbNnxgnUaJ3d"
+              },
+              {
+                "version": 1,
+                "when": [],
+                "do": [
+                  "tile.actuator->microbit-v2.display-clear"
+                ],
+                "children": [],
+                "ruleId": "rc9dif0PBuEW9mr8",
+                "trigger": "otherwise"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "app": {
+      "@wendoo/microbit-sim": {
+        "brainOrder": [
+          "nheIJU1SXxfa6jaT"
+        ],
+        "simulator": {
+          "order": [
+            "8732475d-8e50-4c4d-b61f-1029272adb5c"
+          ],
+          "flash": {
+            "8732475d-8e50-4c4d-b61f-1029272adb5c": "nheIJU1SXxfa6jaT"
+          }
+        }
+      }
+    }
+  },
+  "contents": {}
+}

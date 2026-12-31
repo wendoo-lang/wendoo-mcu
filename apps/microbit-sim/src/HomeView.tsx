@@ -6,6 +6,9 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { WendooLogotype } from "./components/WendooLogo";
 import type { ProjectActions } from "./hooks/use-project-actions";
 import { useProjectList } from "./hooks/use-project-list";
+import { exampleCardItems, shippedExamples } from "./services/shipped-examples";
+
+const EXAMPLE_CARDS = exampleCardItems();
 
 interface HomeViewProps {
   projectActions: ProjectActions;
@@ -13,7 +16,7 @@ interface HomeViewProps {
   arrivalRef: RefObject<HTMLHeadingElement | null>;
 }
 
-/** The home screen, while no project is open: the projects stored in this browser, and the ways to add one. */
+/** The home screen, while no project is open: the projects stored in this browser, the ways to add one, and the examples. */
 export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const { toggle: toggleDocs, isOpen: isDocsOpen } = useDocsSidebar();
@@ -22,7 +25,7 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
     () => projects?.map(({ id, name, updatedAt }): ProjectCardItem => ({ id, title: name, lastUsedAt: updatedAt })),
     [projects]
   );
-  const { isChanging, openProject, createProject, importProject, deleteProject } = projectActions;
+  const { isChanging, openProject, createProject, openExample, importProject, deleteProject } = projectActions;
 
   return (
     <div className="min-h-screen">
@@ -75,8 +78,20 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
             onOpen={openProject}
             onDelete={deleteProject}
             onCreate={createProject}
+            createNote="Starts with a small working brain"
             onImport={importProject}
             isBusy={isChanging}
+            examples={{
+              title: "Examples",
+              note: "Opening one of these makes a copy in your projects.",
+              examples: EXAMPLE_CARDS,
+              onOpen: (id) => {
+                const example = shippedExamples.find((candidate) => candidate.id === id);
+                if (example) {
+                  openExample(example);
+                }
+              },
+            }}
           />
         )}
       </main>
