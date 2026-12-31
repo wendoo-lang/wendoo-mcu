@@ -1,44 +1,15 @@
-import {
-  AssistantGlyph,
-  brainKeyOf,
-  isPanelOpen,
-  isPanelOpenByDefault,
-  panelAtBrainChange,
-  panelAtEditorOpening,
-  panelSetByPerson,
-} from "@wendoo/assistant-panel";
 import { useDocsSidebar } from "@wendoo/docs";
-import { type BrainEditingState, BrainEditorDialog, BrainEditorProvider } from "@wendoo/ui";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { type BrainEditingState, BrainEditorDialog, BrainEditorProvider, type EditedBrain } from "@wendoo/ui";
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { buildMicrobitBrainEditorConfig } from "@/brain/editor-config";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
-import { AssistantSidePanel } from "./AssistantSidePanel";
-
-interface BrainEditorProps {
-  brainId: string;
-  onClose: () => void;
-}
-
-/** Name to present the brain by while the editor stands no working copy of it. */
-const kUnopenedBrainName = "Brain";
-
-/** What the assistant's region is called in the editor. */
-const kAssistantLabel = "Assistant";
-
-/** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
-function openingZoom(): number {
-  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.7;
-}
 
 /**
- * A brain in the brain editor, its edits going live as they are made. It opens in
- * the brain's one editing state, wherever in the app it is mounted. Closing it, by
- * the person or by the app, ends whatever the assistant is still doing and sends
- * what waits live.
+ * Gives the open project's tiles, libraries and documentation to the brain editor
+ * and to the assistant's panel in `children`.
  */
-export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
+export function ProjectBrainEditorProvider({ children }: { children: ReactNode }) {
   const store = useMicrobitSimEnvironment();
-  const { assistant, assistantWorkspaces } = store;
   // Rebuild the editor config when user tiles install so the palette picks up newly compiled tiles,
   // and when the VFS revision advances so tile icons re-resolve against the new asset generation.
   const docRevision = useSyncExternalStore(store.subscribeToDocRevision, store.getDocRevisionSnapshot);
@@ -57,39 +28,6 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     close: closeDocs,
     reportEditorMode,
   } = useDocsSidebar();
-  const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
-  const projectId = store.activeProjectManifest?.id;
-  const brainKey = projectId && brainKeyOf(projectId, brainId);
-  const [panelStanding, setPanelStanding] = useState(() =>
-    panelAtEditorOpening(store.assistantPanelStanding, assistant.providers.getState().inUse !== undefined)
-  );
-  const isAssistantOpen = isPanelOpen(panelStanding, brainKey);
-  const isAssistantOpenByDefault = isPanelOpenByDefault(panelStanding, brainKey);
-  const { opensByPerson: assistantOpensByPerson, opensByTouch: assistantOpensByTouch } = panelStanding;
-
-  useEffect(() => {
-    store.assistantPanelStanding = panelStanding;
-  }, [panelStanding, store]);
-
-  useEffect(() => {
-    void brainKey;
-    setPanelStanding(panelAtBrainChange);
-  }, [brainKey]);
-
-  const [zoom, setZoom] = useState(() => store.brainEditorZoom ?? openingZoom());
-  const [panelShare, setPanelShare] = useState(store.brainEditorPanelShare);
-
-  useEffect(() => {
-    store.brainEditorZoom = zoom;
-    store.brainEditorPanelShare = panelShare;
-  }, [zoom, panelShare, store]);
-
-  const setAssistantOpen = useCallback(
-    (isOpen: boolean, isByTouch: boolean) =>
-      setPanelStanding((standing) => panelSetByPerson(standing, brainKey, isOpen, isByTouch)),
-    [brainKey]
-  );
-  const entityName = editingState?.brainDef.name() ?? kUnopenedBrainName;
   const config = useMemo(() => {
     void docRevision;
     void vfsRevision;
@@ -100,22 +38,6 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
       projectNamespace: store.activeProjectManifest?.id,
       onTileDocs: openDocsForTile,
       docsIntegration: { isOpen: isDocsOpen, toggle: toggleDocs, close: closeDocs, reportMode: reportEditorMode },
-      sidePanel: {
-        isOpen: isAssistantOpen,
-        isOpenByDefault: isAssistantOpenByDefault,
-        setOpen: setAssistantOpen,
-        label: kAssistantLabel,
-        icon: <AssistantGlyph />,
-        content: (
-          <AssistantSidePanel
-            fallbackName={entityName}
-            workspaces={assistantWorkspaces}
-            assistant={assistant}
-            opensByPerson={assistantOpensByPerson}
-            opensByTouch={assistantOpensByTouch}
-          />
-        ),
-      },
       libraries: store.host.installedLibraries,
       printTransport: store.printTransport,
       isBrokenTile: (tile) => store.host.getTileCompileDiagnostics(tile.action.key) !== undefined,
@@ -130,15 +52,41 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
     toggleDocs,
     closeDocs,
     reportEditorMode,
-    isAssistantOpen,
-    isAssistantOpenByDefault,
-    setAssistantOpen,
-    assistantOpensByPerson,
-    assistantOpensByTouch,
-    entityName,
-    assistant,
-    assistantWorkspaces,
   ]);
+  return <BrainEditorProvider config={config}>{children}</BrainEditorProvider>;
+}
+
+interface BrainEditorProps {
+  brainId: string;
+  /** The element of the page that the editor covers. */
+  area: HTMLElement;
+  /** Whether the keyboard stays where it is as the editor opens. */
+  leavesKeyboard: boolean;
+  /** Called with the brain being edited as the editor shows it, and with undefined as the editor goes. */
+  onEditedBrain: (editedBrain: EditedBrain | undefined) => void;
+}
+
+/** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
+function openingZoom(): number {
+  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.7;
+}
+
+/**
+ * A brain of the open project in the brain editor, which stands in `area` for as
+ * long as this is mounted, its edits going live as they are made. It opens in the
+ * brain's one editing state. As it goes, or turns to another brain, it ends
+ * whatever the assistant is still doing and sends what waits live. Render it in a
+ * {@link ProjectBrainEditorProvider}.
+ */
+export function BrainEditor({ brainId, area, leavesKeyboard, onEditedBrain }: BrainEditorProps) {
+  const store = useMicrobitSimEnvironment();
+  const { assistant } = store;
+  const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
+  const [zoom, setZoom] = useState(() => store.brainEditorZoom ?? openingZoom());
+
+  useEffect(() => {
+    store.brainEditorZoom = zoom;
+  }, [zoom, store]);
 
   useEffect(() => {
     setEditingState(store.brainEdits.open(brainId));
@@ -149,22 +97,19 @@ export function BrainEditor({ brainId, onClose }: BrainEditorProps) {
   }, [store, assistant, brainId]);
 
   return (
-    <BrainEditorProvider config={config}>
-      {editingState && (
-        <BrainEditorDialog
-          continuous
-          hideFooter
-          isOpen
-          onOpenChange={(open) => {
-            if (!open) {
-              onClose();
-            }
-          }}
-          editingState={editingState}
-          zoom={{ value: zoom, onChange: setZoom }}
-          panelShare={{ value: panelShare, onChange: setPanelShare }}
-        />
-      )}
-    </BrainEditorProvider>
+    editingState && (
+      <BrainEditorDialog
+        continuous
+        hideFooter
+        neverCloses
+        isOpen
+        onOpenChange={() => {}}
+        area={area}
+        leavesKeyboard={leavesKeyboard}
+        editingState={editingState}
+        zoom={{ value: zoom, onChange: setZoom }}
+        onEditedBrain={onEditedBrain}
+      />
+    )
   );
 }

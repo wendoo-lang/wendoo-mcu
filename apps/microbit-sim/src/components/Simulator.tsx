@@ -1,35 +1,16 @@
 import { Button } from "@wendoo/ui";
 import { Plus } from "lucide-react";
-import { useEffect, useId, useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import { microbitLabel } from "@/services/project-microbits";
 import { InstanceCard } from "./InstanceCard";
 
 /** The simulated micro:bit fleet: for each brain an add control and a grid of its instances. */
-export function Simulator() {
+export function Simulator({ onEditMicrobit }: { onEditMicrobit: (instanceId: string) => void }) {
   const store = useMicrobitSimEnvironment();
   const brains = useSyncExternalStore(store.subscribeToBrains, store.getBrains);
   const instances = useSyncExternalStore(store.simulator.subscribeToInstances, store.simulator.getInstances);
-  const projectId = useSyncExternalStore(store.subscribeToActiveProject, () => store.activeProjectManifest?.id);
   const headingId = useId();
-
-  // The store stops the simulator as a project unloads, so each project starts it again.
-  useEffect(() => {
-    void projectId;
-    store.simulator.start();
-    return () => store.simulator.stop();
-  }, [store, projectId]);
-
-  // Browsers block the Web Audio API until a user gesture; unlock sim audio on the first interaction.
-  useEffect(() => {
-    const unlock = () => store.unlockAudio();
-    window.addEventListener("pointerdown", unlock, { once: true });
-    window.addEventListener("keydown", unlock, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, [store]);
 
   return (
     <section aria-labelledby={headingId}>
@@ -61,6 +42,7 @@ export function Simulator() {
                   instance={instance}
                   label={microbitLabel(instance, instances, brain.name)}
                   isOnlyOfBrain={ofBrain.length === 1}
+                  onEdit={() => onEditMicrobit(instance.id)}
                 />
               ))}
             </div>

@@ -57,7 +57,7 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
 
   return (
     <>
-      <div data-home className="min-h-screen bg-background text-foreground">
+      <div className="min-h-screen bg-background text-foreground">
         <header className="mx-auto flex min-h-16 w-full max-w-[77.5rem] items-center gap-3.5 px-6 low:min-h-13">
           {/* The area to tap grows around the link, so that the header keeps its height. */}
           <a

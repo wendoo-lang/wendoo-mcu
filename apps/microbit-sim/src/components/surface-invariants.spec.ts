@@ -29,7 +29,7 @@ const BRAIN_DIAGNOSTIC_IDENTIFIERS = [
   /resolvedProblems/,
 ];
 
-const DEVICE_COMPONENTS = ["InstanceCard.tsx", "MicrobitDevice.tsx", "Simulator.tsx"];
+const DEVICE_COMPONENTS = ["InstanceCard.tsx", "Simulator.tsx", "project/LiveBoard.tsx", "project/MicrobitColumn.tsx"];
 
 describe("device surfaces consume no brain-diagnostic state", () => {
   for (const component of DEVICE_COMPONENTS) {
@@ -56,98 +56,65 @@ const REPORT_DIAGNOSTIC_ACCESSES = [
 ];
 
 describe("the extension toast path consumes no brain-diagnostic state", () => {
-  test("ProjectHeader.tsx references no diagnostic payload of the install report", () => {
-    const source = componentSource("ProjectHeader.tsx");
+  test("LibrariesDialog.tsx references no diagnostic payload of the install report", () => {
+    const source = componentSource("project/LibrariesDialog.tsx");
     for (const identifier of REPORT_DIAGNOSTIC_ACCESSES) {
       assert.doesNotMatch(source, identifier);
     }
   });
 });
 
-describe("the header menu gates Settings, not About, on chrome.showSettings", () => {
-  test("the menu trigger renders unconditionally and only the Settings item is gated", () => {
-    const source = componentSource("ProjectHeader.tsx");
+describe("the project menu", () => {
+  const source = componentSource("project/ProjectMenu.tsx");
 
-    const gateMatches = [...source.matchAll(/chrome\.showSettings/g)];
-    assert.strictEqual(gateMatches.length, 1, "expected exactly one chrome.showSettings reference");
-    const gateIndex = gateMatches[0].index;
-    assert.ok(gateIndex !== undefined);
-
-    const triggerIndex = source.indexOf('data-testid="app-menu-button"');
-    assert.ok(triggerIndex >= 0, 'expected a hamburger trigger with data-testid="app-menu-button"');
-    assert.ok(triggerIndex < gateIndex, "the menu trigger must render before (outside) the showSettings gate");
-
-    const gateCloseIndex = source.indexOf(")}", gateIndex);
-    assert.ok(gateCloseIndex >= 0, "expected a closing )} for the showSettings conditional");
-
-    const settingsButtonIndex = source.indexOf('data-testid="settings-button"');
-    assert.ok(settingsButtonIndex >= 0, "expected a settings-button menu item");
-    assert.ok(
-      settingsButtonIndex > gateIndex && settingsButtonIndex < gateCloseIndex,
-      "settings-button must render inside the showSettings gate"
-    );
-
-    const aboutButtonIndex = source.indexOf('data-testid="about-button"');
-    assert.ok(aboutButtonIndex >= 0, "expected an about-button menu item");
-    assert.ok(aboutButtonIndex > gateCloseIndex, "about-button must render outside (after) the showSettings gate");
-  });
-});
-
-describe("the header menu exposes a Learn more submenu with external links", () => {
-  test("the app-menu-button trigger is present and the submenu carries both link targets", () => {
-    const source = componentSource("ProjectHeader.tsx");
-
-    assert.ok(
-      source.includes('data-testid="app-menu-button"'),
-      'expected the hamburger trigger to carry data-testid="app-menu-button"'
-    );
-
-    assert.ok(source.includes('data-testid="homepage-link"'), "expected a homepage-link menu item");
-    assert.ok(source.includes('data-testid="github-link"'), "expected a github-link menu item");
-
-    assert.ok(source.includes('href="https://wendoo-lang.org"'), "expected the homepage link's exact href");
-    assert.ok(
-      source.includes('href="https://github.com/wendoo-lang/wendoo-lang"'),
-      "expected the github link's exact href"
-    );
-  });
-});
-
-/**
- * `panel/panel-standing.spec.ts` of `@wendoo/assistant-panel` pins what each change does to the panel and
- * to the count of the person's own opens. These pin where BrainEditor.tsx makes each change, which decides
- * whose doing it is.
- */
-describe("the assistant region opens and takes the keyboard only when it should", () => {
-  const source = componentSource("BrainEditor.tsx");
-  const body = source.slice(source.indexOf("export function BrainEditor("));
-
-  /** Asserts that the editor's body names `change` once, between `start` and the next `end`. */
-  function assertOnlyWithin(change: string, start: string, end: string): void {
-    const uses = indexesOf(body, new RegExp(`\\b${change}\\b`));
-    const from = body.indexOf(start);
-    const to = body.indexOf(end, from);
-    assert.ok(from >= 0 && to >= 0, `BrainEditor.tsx holds ${start}`);
-    assert.equal(uses.length, 1, `${change} is used in one place`);
-    assert.ok(uses[0]! > from && uses[0]! < to, `${change} stands within ${start}`);
+  /** The JSX that stands only where `flag` of the app's chrome is true. */
+  function gatedBy(flag: string): string {
+    const start = source.indexOf(`{chrome.${flag} && (`);
+    assert.ok(start >= 0, `expected an entry gated by chrome.${flag}`);
+    return source.slice(start, source.indexOf("\n          )}", start));
   }
 
-  test("only where the person opens and closes the region counts as their doing", () => {
-    assertOnlyWithin("panelSetByPerson", "const setAssistantOpen = useCallback(", "[brainKey]");
+  test("leaves out what the app's mode has no use for, and nothing else", () => {
+    const gated = {
+      showProjectFiles: ["import-project-item", "export-project-item"],
+      showBridge: ["bridge-item"],
+      showSettings: ["settings-item"],
+    };
+    for (const [flag, items] of Object.entries(gated)) {
+      const found = [...gatedBy(flag).matchAll(/testId="([^"]+)"/g)].map((match) => match[1]);
+      assert.deepEqual(found, items);
+    }
   });
 
-  test("whether a provider is in use is read as the editor opens, and not again", () => {
-    assertOnlyWithin("panelAtEditorOpening", "useState(() =>", ");\n  const isAssistantOpen");
+  test("keeps the libraries, the import of a brain, About and the links in every mode", () => {
+    const gated = ["showProjectFiles", "showBridge", "showSettings"].map(gatedBy).join("");
+    for (const item of ["libraries-item", "import-brain-item", "about-item", "homepage-link", "github-link"]) {
+      assert.ok(source.includes(`testId="${item}"`), `expected ${item}`);
+      assert.ok(!gated.includes(`testId="${item}"`), `${item} stands in every mode`);
+    }
+    assert.ok(source.includes('href="https://wendoo-lang.org"'));
+    assert.ok(source.includes('href="https://github.com/wendoo-lang/wendoo-lang"'));
   });
 
-  test("the count of the person's opens reaches the assistant's panel", () => {
-    assert.match(body, /opensByPerson=\{assistantOpensByPerson\}/);
-    assert.match(componentSource("AssistantSidePanel.tsx"), /opensByPerson=\{opensByPerson\}/);
+  test("withholds the import of a brain where the project's record could not be read", () => {
+    const entry = source.slice(source.indexOf('testId="import-brain-item"'));
+    assert.match(entry.slice(0, entry.indexOf("/>")), /isDisabled=\{store\.host\.projectRecordFailure !== undefined\}/);
+  });
+});
+
+describe("the view of one micro:bit", () => {
+  const source = componentSource("project/OneMicrobit.tsx");
+  const editor = source.slice(source.indexOf("<BrainEditor\n"));
+  const editorProps = editor.slice(0, editor.indexOf("/>"));
+
+  test("stands the editor only once it has the area for it", () => {
+    assert.match(source, /\{area && \(\s*<BrainEditor\s/);
+    assert.match(editorProps, /area=\{area\}/);
   });
 
-  test("the count of the opens made by touch reaches the assistant's panel", () => {
-    assert.match(body, /opensByTouch=\{assistantOpensByTouch\}/);
-    assert.match(componentSource("AssistantSidePanel.tsx"), /opensByTouch=\{opensByTouch\}/);
+  test("keeps the editor and the assistant's panel for another micro:bit of the same brain", () => {
+    assert.match(editorProps, /brainId=\{instance\.brainId\}/);
+    assert.doesNotMatch(source, /\bkey=/);
   });
 });
 

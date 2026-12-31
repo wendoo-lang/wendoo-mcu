@@ -40,6 +40,7 @@ describe("BridgeConnectionStatus", () => {
 
     assert.match(markup, /data-testid="bridge-status" data-state="waiting"/);
     assert.match(markup, /data-testid="bridge-join-code"[^>]*>fuzzy-diamond-moor</);
+    assert.match(markup, /data-testid="bridge-next-step"/);
     assert.doesNotMatch(markup, /data-testid="bridge-hold-notice"/);
   });
 
@@ -49,6 +50,13 @@ describe("BridgeConnectionStatus", () => {
     assert.match(markup, /data-testid="bridge-status" data-state="connected"/);
     assert.doesNotMatch(markup, /data-testid="bridge-join-code"/);
     assert.doesNotMatch(markup, /data-testid="bridge-hold-notice"/);
+  });
+
+  test("keeps a join code in sight once VS Code is there, without the step that is done", () => {
+    const markup = render({ joinCode: "fuzzy-diamond-moor" });
+
+    assert.match(markup, /data-testid="bridge-join-code"/);
+    assert.doesNotMatch(markup, /data-testid="bridge-next-step"/);
   });
 
   for (const code of [

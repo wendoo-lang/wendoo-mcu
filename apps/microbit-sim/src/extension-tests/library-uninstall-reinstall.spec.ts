@@ -52,8 +52,10 @@ import {
 const storeModule = await import("../services/microbit-sim-environment-store");
 const StoreClass = storeModule.MicrobitSimEnvironmentStore;
 
-// The app-host reads localStorage and sessionStorage.
+// The app-host reads localStorage and sessionStorage, and an open project's simulator asks for frames, of which none runs.
 const globalShim = globalThis as unknown as {
+  requestAnimationFrame?: () => number;
+  cancelAnimationFrame?: () => void;
   localStorage?: Storage;
   sessionStorage?: Storage;
   window?: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -62,6 +64,8 @@ globalShim.localStorage ??= memoryStorage();
 globalShim.sessionStorage ??= memoryStorage();
 // The store's assistant listens on `window` for what other tabs did; there are none here.
 globalShim.window ??= new EventTarget();
+globalShim.requestAnimationFrame ??= () => 0;
+globalShim.cancelAnimationFrame ??= () => {};
 
 function extensionDir(relativePath: string): string {
   return fileURLToPath(new URL(relativePath, import.meta.url));

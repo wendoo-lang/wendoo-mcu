@@ -3,11 +3,10 @@ import { MoreHorizontal, Pencil } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { SimulatorInstance } from "@/services/simulator";
-import { BrainEditor } from "./BrainEditor";
 import { GesturePicker } from "./GesturePicker";
 import { kIconTriggerClasses } from "./icon-trigger";
 import { LightLevelSlider } from "./LightLevelSlider";
-import { MicrobitDevice } from "./MicrobitDevice";
+import { LiveBoard } from "./project/LiveBoard";
 import { TemperatureSlider } from "./TemperatureSlider";
 
 interface InstanceCardProps {
@@ -15,17 +14,18 @@ interface InstanceCardProps {
   label: string;
   /** Whether its brain has no other micro:bit, which keeps it from being removed. */
   isOnlyOfBrain: boolean;
+  /** Asked for the rules of its brain. */
+  onEdit: () => void;
 }
 
 /**
- * One simulator instance: its label, red while its brain has errors, the device
- * itself, and a device-inputs and actions panel behind the kebab. The panel
+ * One simulator instance: its label, red while its brain has errors, its live
+ * board, and a device-inputs and actions panel behind the kebab. The panel
  * holds the synthetic device inputs (gesture, light level) and the Reset /
  * Remove actions.
  */
-export function InstanceCard({ instance, label, isOnlyOfBrain }: InstanceCardProps) {
+export function InstanceCard({ instance, label, isOnlyOfBrain, onEdit }: InstanceCardProps) {
   const store = useMicrobitSimEnvironment();
-  const [editingBrain, setEditingBrain] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   // Re-render when a brain's diagnostics change (a broken tile fixed, a build failing)
   // so the label's error color tracks the same signal as the brain-list badge.
@@ -33,13 +33,7 @@ export function InstanceCard({ instance, label, isOnlyOfBrain }: InstanceCardPro
   const hasErrors = store.brainHasErrors(instance.brainId);
 
   return (
-    // Card width hugs the device row: two button columns + the 112px display + two 8px gaps, plus
-    // the card's own padding and border. The buttons are 36px wide on a fine pointer and 44px under
-    // the shared coarse-pointer floor, so the card carries a width for each.
-    <div
-      data-testid="instance-card"
-      className="flex w-58.5 max-w-full flex-col gap-3 rounded-lg border p-4 pointer-coarse:w-62.5"
-    >
+    <div data-testid="instance-card" className="flex w-62.5 max-w-full flex-col gap-3 rounded-lg border p-4">
       <div className="flex items-start justify-between gap-2">
         <p
           data-testid="instance-label"
@@ -53,7 +47,7 @@ export function InstanceCard({ instance, label, isOnlyOfBrain }: InstanceCardPro
             data-testid="instance-edit-brain"
             aria-label={`Edit brain for ${label}`}
             className={kIconTriggerClasses}
-            onClick={() => setEditingBrain(true)}
+            onClick={onEdit}
           >
             <Pencil className="h-4 w-4" />
           </button>
@@ -105,9 +99,9 @@ export function InstanceCard({ instance, label, isOnlyOfBrain }: InstanceCardPro
         </div>
       </div>
 
-      <MicrobitDevice instance={instance} />
-
-      {editingBrain && <BrainEditor brainId={instance.brainId} onClose={() => setEditingBrain(false)} />}
+      <div className="-mx-4 -mb-4 rounded-b-lg bg-band px-6 py-5">
+        <LiveBoard key={instance.id} instance={instance} label={label} />
+      </div>
     </div>
   );
 }

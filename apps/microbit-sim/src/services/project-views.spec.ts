@@ -17,6 +17,7 @@ import {
   WENDOO_JSON_PATH,
 } from "@wendoo/app-host";
 import {
+  AppEnvironmentHost,
   FOLDER_HOST_MODE_FOLDER,
   FOLDER_HOST_MODE_URL_PARAM,
   type FolderAppMessage,
@@ -26,6 +27,7 @@ import { logger } from "@wendoo/core/app";
 import { type IBrainTileDef, RuleSide } from "@wendoo/core/brain";
 import { AddTileCommand, type BrainRuleDef, RenameBrainCommand } from "@wendoo/core/brain/model";
 import { name as appName } from "../../package.json";
+import { loadBindingToken, saveBindingToken } from "./binding-token-persistence";
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardColorOf, cardBoardsOf, darkCardBoards } from "./card-boards";
 import type { AppView, MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 import { BRAIN_LIST_KEY, type ListedBrain } from "./project-io";
@@ -307,7 +309,6 @@ describe("the app's store", () => {
       (store as unknown as { recordRuntimeFault(fault: InstanceFiberFault): void }).recordRuntimeFault(
         fault as unknown as InstanceFiberFault
       );
-      store.simulator.start();
       assert.equal(waitingFrames.size, 1);
       assert.equal(store.getBrainRuntimeFaults(brainId).length, 1);
 
@@ -592,6 +593,175 @@ describe("the app's store", () => {
     });
   });
 
+  describe("the micro:bit shown", () => {
+    const shownId = () => store.getShownMicrobit()?.id;
+    const idsOf = (project: ProjectState) => project.held.fleet.map(([id]) => id!);
+
+    it("is the one shown last in each of two projects, by way of home, in the other's place and after a reload", async () => {
+      const [first, second] = await makeTwoProjects();
+      await store.switchProject(first.id);
+      assert.equal(shownId(), idsOf(first)[0]);
+      store.showMicrobit(idsOf(first)[2]!);
+      await store.switchProject(second.id);
+      assert.equal(shownId(), idsOf(second)[0]);
+      store.showMicrobit(idsOf(second)[1]!);
+      await store.closeProject();
+      assert.equal(shownId(), undefined);
+
+      await store.switchProject(first.id);
+      assert.deepEqual([shownId(), store.getMicrobitView()], [idsOf(first)[2], "one"]);
+      await store.switchProject(second.id);
+      assert.equal(shownId(), idsOf(second)[1]);
+      await loadPage("same tab");
+      assert.equal(shownId(), idsOf(second)[1]);
+    });
+
+    it("gives way to another of its brain as it is deleted, and to the project's first as its brain is", async () => {
+      await store.createProject();
+      const first = store.getBrains()[0]!.id;
+      const second = await store.addBrain("Second");
+      await store.addMicrobit(second);
+      const [ofFirst, one, other] = store.simulator.getInstances();
+      store.showMicrobit(other!.id);
+
+      await store.removeMicrobit(other!.id);
+      assert.equal(store.getShownMicrobit(), one);
+      await store.removeBrain(second);
+      assert.equal(store.getShownMicrobit(), ofFirst);
+      await store.removeBrain(first);
+      assert.deepEqual([store.getShownMicrobit(), store.getMicrobitView()], [undefined, "all"]);
+    });
+
+    it("stays while micro:bits come and go beside it", async () => {
+      await store.createProject();
+      const [shown] = store.simulator.getInstances();
+      const added = await store.addMicrobit(shown!.brainId);
+      const turns = mock.fn();
+      store.subscribeToMicrobitView(turns);
+      await store.addBrain("Other");
+      await store.removeMicrobit(added!);
+
+      assert.equal(store.getShownMicrobit(), shown);
+      assert.equal(turns.mock.callCount(), 0);
+    });
+
+    it("comes back from the view of all, which a project never opens in", async () => {
+      await store.createProject();
+      const id = openId();
+      const added = await store.addMicrobit(store.getBrains()[0]!.id);
+      store.showMicrobit(added!);
+      store.showAllMicrobits();
+      assert.deepEqual([store.getMicrobitView(), shownId()], ["all", added]);
+
+      await store.closeProject();
+      await store.switchProject(id);
+      assert.deepEqual([store.getMicrobitView(), shownId()], ["one", added]);
+    });
+
+    it("is the first of a brain asked for, and stays where what is asked for does not exist", async () => {
+      await store.createProject();
+      const brainId = await store.addBrain("Second");
+      await store.addMicrobit(brainId);
+      const first = store.simulator.getInstances().find((instance) => instance.brainId === brainId);
+      store.showAllMicrobits();
+      store.showBrain(brainId);
+      assert.deepEqual([store.getMicrobitView(), store.getShownMicrobit()], ["one", first]);
+
+      store.showAllMicrobits();
+      store.showBrain("gone");
+      store.showMicrobit("gone");
+      assert.deepEqual([store.getMicrobitView(), store.getShownMicrobit()], ["all", first]);
+    });
+
+    it("is none, in the view of all, for a project whose record cannot be read", async () => {
+      const [first] = await makeTwoProjects();
+      await stored.saveAppData(first.id, "brains", "{");
+      await store.switchProject(first.id);
+
+      assert.deepEqual([store.getShownMicrobit(), store.getMicrobitView()], [undefined, "all"]);
+    });
+  });
+
+  describe("the time of an open project", () => {
+    it("runs from its opening until it closes, and through each change of view, without a restart", async () => {
+      const [first] = await makeTwoProjects();
+      assert.equal(waitingFrames.size, 0);
+      await store.switchProject(first.id);
+      const running = [...waitingFrames];
+      assert.equal(running.length, 1);
+      const loads = store.simulator
+        .getInstances()
+        .map(({ runtime }) => mock.method(runtime, "loadWodalProgramImage").mock);
+      const stop = mock.method(store.simulator, "stop");
+
+      store.showAllMicrobits();
+      store.showMicrobit(store.simulator.getInstances()[3]!.id);
+      store.showMicrobit(store.simulator.getInstances()[0]!.id);
+      assert.deepEqual([...waitingFrames], running);
+      assert.equal(stop.mock.callCount(), 0);
+      assert.ok(loads.every((load) => load.callCount() === 0));
+
+      await store.closeProject();
+      assert.equal(waitingFrames.size, 0);
+    });
+  });
+
+  describe("the VS Code bridge", () => {
+    /** Load the page again in this tab, and answer how often it connects the bridge as it starts. */
+    async function connectionsOfReload(): Promise<number> {
+      const connecting = mock.method(AppEnvironmentHost.prototype, "connectBridge", () => {});
+      await loadPage("same tab");
+      const count = connecting.mock.callCount();
+      connecting.mock.restore();
+      return count;
+    }
+
+    it("connects as the page starts with a project that has it on, and with no other", async () => {
+      const [first, second] = await makeTwoProjects();
+      const connect = mock.method(store.host, "connectBridge", () => {});
+      await store.switchProject(first.id);
+      store.setBridgeEnabled(true);
+      assert.equal(connect.mock.callCount(), 1);
+
+      assert.equal(await connectionsOfReload(), 1);
+      assert.equal(store.getUiPreferences().bridgeEnabled, true);
+      await store.switchProject(second.id);
+      assert.equal(store.getUiPreferences().bridgeEnabled, false);
+      assert.equal(await connectionsOfReload(), 0);
+    });
+
+    it("stays unconnected in a project opened later, whose choice the next start still finds", async () => {
+      const [first, second] = await makeTwoProjects();
+      mock.method(store.host, "connectBridge", () => {});
+      await store.switchProject(first.id);
+      store.setBridgeEnabled(true);
+      await store.switchProject(second.id);
+      const connect = mock.method(store.host, "connectBridge", () => {});
+      await store.switchProject(first.id);
+      store.showMicrobit(first.held.fleet[1]![0]!);
+
+      assert.equal(store.getUiPreferences().bridgeEnabled, false);
+      assert.equal(connect.mock.callCount(), 0);
+      assert.equal(await connectionsOfReload(), 1);
+    });
+
+    it("ends its session and forgets its token when it is switched off, and tells who listens", async () => {
+      await store.createProject();
+      mock.method(store.host, "connectBridge", () => {});
+      const end = mock.method(store.host, "endBridge", () => {});
+      const told: boolean[] = [];
+      store.subscribeToUiPreferences(() => told.push(store.getUiPreferences().bridgeEnabled));
+      saveBindingToken("token");
+      store.setBridgeEnabled(true);
+      assert.equal(loadBindingToken(), "token");
+      store.setBridgeEnabled(false);
+
+      assert.deepEqual(told, [true, false]);
+      assert.equal(end.mock.callCount(), 1);
+      assert.equal(loadBindingToken(), undefined);
+    });
+  });
+
   describe("creating and importing", () => {
     it("opens each new project, with a brain on its one micro:bit, under the next free name", async () => {
       await store.createProject();
@@ -821,6 +991,27 @@ describe("the app's store in folder host mode", () => {
     state.history.undo();
     await store.brainEdits.flush();
     assert.equal(lastManifest().brains[id].name, "Mine");
+  });
+
+  it("shows another micro:bit when the one shown is deleted from outside, and the first when its brain is", async () => {
+    await store.initialize();
+    assert.equal(store.getMicrobitView(), "all");
+    const first = await store.addBrain("First");
+    const second = await store.addBrain("Second");
+    const added = await store.addMicrobit(second);
+    store.showMicrobit(added!);
+    const [ofFirst, ofSecond] = store.simulator.getInstances();
+
+    const manifest = lastManifest();
+    const [firstListed, secondListed] = listedBrains(manifest);
+    const left = [firstListed!, { ...secondListed!, microbits: secondListed!.microbits.slice(0, 1) }];
+    await writeFromOutside(manifest, left);
+    assert.equal(store.getShownMicrobit(), ofSecond);
+
+    delete manifest.brains[second];
+    await writeFromOutside(manifest, [firstListed!]);
+    assert.equal(store.getShownMicrobit(), ofFirst);
+    assert.equal(ofFirst!.brainId, first);
   });
 
   it("drops an edit that waits on a brain deleted from outside", async () => {

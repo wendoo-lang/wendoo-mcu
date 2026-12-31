@@ -5,7 +5,7 @@ import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { MicrobitSimEnvironmentStore } from "@/services/microbit-sim-environment-store";
 import type { ShippedExample } from "@/services/shipped-examples";
 
-/** What a person does with projects, on the home screen and in the open project's header. */
+/** What a person does with projects and their files, on the home screen and in the open project. */
 export interface ProjectActions {
   /** Whether a project is being opened or closed. Until it is done, asking for another change does nothing. */
   readonly isChanging: boolean;
@@ -15,6 +15,8 @@ export interface ProjectActions {
   openExample(example: ShippedExample): void;
   /** Have the person choose a file, and open the project it holds. */
   importProject(): void;
+  /** Have the person choose a `.brain` file, add its brain to the open project, and show it. */
+  importBrain(): void;
   deleteProject(id: string): void;
   /** Save and close the open project, which leads to the home screen. */
   goHome(): void;
@@ -77,6 +79,18 @@ function createActions(store: MicrobitSimEnvironmentStore, runChange: RunChange)
           () => importFrom(store, file),
           (error) => (error instanceof Error ? error.message : "Failed to import project")
         );
+      }),
+    importBrain: () =>
+      void pickFile(".brain").then(async (file) => {
+        if (!file) {
+          return;
+        }
+        try {
+          store.showBrain(await store.importBrain(file));
+          toast.success("Brain imported");
+        } catch {
+          toast.error("Could not import brain");
+        }
       }),
     deleteProject: (id) =>
       void store.deleteProject(id).catch(() => {

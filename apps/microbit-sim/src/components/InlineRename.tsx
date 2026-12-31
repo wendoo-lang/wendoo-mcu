@@ -8,19 +8,28 @@ interface InlineRenameProps {
   onRename: (name: string) => Promise<unknown>;
 }
 
+const kButtonClasses =
+  "inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-foreground/10";
+
 /**
- * Inline editable name. Shows the value with a pencil button; click to edit,
- * Enter or the check to save, Escape or blur to cancel.
+ * The page's main heading as a name that can be edited in place. Shows the value
+ * with a pencil button; click to edit, Enter or the check to save, Escape or
+ * blur to cancel. The pencil takes the keyboard back from a save or a cancel by key.
  */
 export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pencilRef = useRef<HTMLButtonElement>(null);
+  const returnsKeyboardRef = useRef(false);
 
   useEffect(() => {
     if (editing) {
       inputRef.current?.focus();
       inputRef.current?.select();
+    } else if (returnsKeyboardRef.current) {
+      returnsKeyboardRef.current = false;
+      pencilRef.current?.focus();
     }
   }, [editing]);
 
@@ -29,9 +38,14 @@ export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) 
     setEditing(true);
   }
 
+  function stopEditing(): void {
+    returnsKeyboardRef.current = true;
+    setEditing(false);
+  }
+
   async function commit(): Promise<void> {
     const name = draft.trim();
-    setEditing(false);
+    stopEditing();
     if (name && name !== value) {
       await onRename(name);
     }
@@ -39,35 +53,37 @@ export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) 
 
   if (!editing) {
     return (
-      <span className="inline-flex items-center gap-1">
-        <span className="text-sm text-muted-foreground">{value}</span>
+      <div className="flex min-w-0 items-center">
+        <h1 className="min-w-0 truncate text-[1.0625rem] font-semibold">{value}</h1>
         <button
+          ref={pencilRef}
           type="button"
           data-testid="inline-rename-edit"
           aria-label={`Edit ${ariaLabel}`}
-          className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+          title={`Edit ${ariaLabel}`}
+          className={`${kButtonClasses} text-muted-foreground hover:text-foreground`}
           onClick={startEditing}
         >
-          <Pencil className="size-3.5" />
+          <Pencil className="size-5" aria-hidden="true" />
         </button>
-      </span>
+      </div>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1">
+    <div className="flex min-w-0 items-center">
       <input
         ref={inputRef}
         data-testid="inline-rename-input"
         aria-label={ariaLabel}
-        className="w-44 rounded border border-input bg-background px-2 py-0.5 text-sm text-foreground"
+        className="h-11 w-64 min-w-0 rounded-lg border border-input bg-background px-2.5 text-[1.0625rem] font-semibold text-foreground"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             void commit();
           } else if (event.key === "Escape") {
-            setEditing(false);
+            stopEditing();
           }
         }}
         onBlur={() => setEditing(false)}
@@ -76,12 +92,13 @@ export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) 
         type="button"
         data-testid="inline-rename-save"
         aria-label={`Save ${ariaLabel}`}
-        className="rounded p-0.5 text-success hover:text-success/80"
+        title={`Save ${ariaLabel}`}
+        className={`${kButtonClasses} text-success`}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => void commit()}
       >
-        <Check className="size-4" />
+        <Check className="size-5" aria-hidden="true" />
       </button>
-    </span>
+    </div>
   );
 }

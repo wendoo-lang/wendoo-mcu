@@ -53,10 +53,9 @@ describe("appChromeForMode", () => {
   it("keeps the full default-mode chrome", () => {
     assert.deepStrictEqual(appChromeForMode(false), {
       showHome: true,
-      showProjectMenu: true,
-      showBridgePanel: true,
+      showProjectFiles: true,
+      showBridge: true,
       showSettings: true,
-      showExtensionsButton: false,
       showDocsPageLinks: true,
     });
   });
@@ -64,10 +63,9 @@ describe("appChromeForMode", () => {
   it("hides project-management and bridge chrome in folder host mode", () => {
     assert.deepStrictEqual(appChromeForMode(true), {
       showHome: false,
-      showProjectMenu: false,
-      showBridgePanel: false,
+      showProjectFiles: false,
+      showBridge: false,
       showSettings: false,
-      showExtensionsButton: true,
       showDocsPageLinks: false,
     });
   });

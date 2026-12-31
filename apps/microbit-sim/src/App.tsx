@@ -65,7 +65,7 @@ export function App() {
       {view === "home" ? (
         <HomeView projectActions={projectActions} arrivalRef={arrivalRef} />
       ) : (
-        <ProjectView projectActions={projectActions} arrivalRef={arrivalRef} />
+        <ProjectView projectActions={projectActions} />
       )}
       {/* Docs sidebar -- fixed overlay, sibling to the main layout */}
       <DocsSidebar />

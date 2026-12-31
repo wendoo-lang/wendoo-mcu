@@ -34,39 +34,34 @@ export function isRemovableDriveMissingError(error: unknown): boolean {
 export interface AppChrome {
   /** Home button, which closes the open project and leads to the home screen. */
   readonly showHome: boolean;
-  /** Project dropdown menu (import, export, extensions). */
-  readonly showProjectMenu: boolean;
-  /** VS Code Bridge panel with the join-code flow. */
-  readonly showBridgePanel: boolean;
-  /** Global app settings button. */
+  /** Import project and Export project, in the project menu. */
+  readonly showProjectFiles: boolean;
+  /** The VS Code bridge, in the project menu. */
+  readonly showBridge: boolean;
+  /** The app's global settings, in the project menu. */
   readonly showSettings: boolean;
-  /** Standalone extensions button shown when the project menu is absent. */
-  readonly showExtensionsButton: boolean;
   /** Docs panel links to the app's standalone docs pages. */
   readonly showDocsPageLinks: boolean;
 }
 
 /**
  * The chrome contract for an app mode. Default (browser) mode shows the full
- * project-management chrome; folder host mode hides it and keeps extension
- * management reachable through a standalone button.
+ * project-management chrome, which folder host mode hides.
  */
 export function appChromeForMode(folderHostMode: boolean): AppChrome {
   return folderHostMode
     ? {
         showHome: false,
-        showProjectMenu: false,
-        showBridgePanel: false,
+        showProjectFiles: false,
+        showBridge: false,
         showSettings: false,
-        showExtensionsButton: true,
         showDocsPageLinks: false,
       }
     : {
         showHome: true,
-        showProjectMenu: true,
-        showBridgePanel: true,
+        showProjectFiles: true,
+        showBridge: true,
         showSettings: true,
-        showExtensionsButton: false,
         showDocsPageLinks: true,
       };
 }

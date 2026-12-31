@@ -45,21 +45,18 @@
   font-family: var(--font-sans);
 }
 
-/* The home screen's surfaces and inks, for everything that stands on them. */
-[data-home] {
-  --color-background: var(--color-home);
-  --color-foreground: var(--color-home-foreground);
-  --color-muted-foreground: var(--color-home-muted);
-  --color-border: var(--color-home-border);
-  --color-panel: var(--color-home-panel);
-  --color-secondary: var(--color-home-secondary);
-}
-
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    accent-color: var(--color-primary);
   }
 }
 
@@ -73,7 +70,7 @@
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a3a3a transparent;
+  scrollbar-color: var(--color-scrollbar) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -86,64 +83,61 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #3a3a3a;
+  background-color: var(--color-scrollbar);
   border-radius: 5px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #4a4a4a;
+  background-color: var(--color-input);
 }
 
 /*
- * Dark developer-tool theme in the micro:bit brand family. Working surfaces
- * are neutral near-blacks; identity comes from the green pill primaries, the
- * teal focus ring, and the blue->green->teal strip at the top of the header.
- * The app is dark-only.
+ * Dark theme in the micro:bit brand family. Every surface is a near-black or a
+ * dark gray with a tint of the teal of the mat that micro:bits stand on, and
+ * each step up from the page is lighter: the brain's desk, a bar, a menu or a
+ * dialog, a control. Identity comes from the mat, the green primaries and the
+ * teal focus ring. The app is dark-only.
  */
 @theme {
-  --color-background: #191919;
-  --color-foreground: #e7e7e7;
-  --color-card: #2e2e2e;
-  --color-card-foreground: #e7e7e7;
-  --color-popover: #282828;
-  --color-popover-foreground: #e7e7e7;
-  --color-panel: #101010;
-  --color-panel-foreground: #e7e7e7;
+  --color-background: #0c1213;
+  --color-foreground: #f2f7f7;
+  --color-card: #172224;
+  --color-card-foreground: #f2f7f7;
+  --color-popover: #1c2829;
+  --color-popover-foreground: #f2f7f7;
+  --color-panel: #1a2f32;
+  --color-panel-foreground: #f2f7f7;
   --color-primary: #33e56b;
   --color-primary-foreground: #06130a;
-  --color-secondary: #484848;
-  --color-secondary-foreground: #e7e7e7;
-  --color-muted: #3f3f3f;
-  --color-muted-foreground: #a0a0a0;
-  --color-accent: #4a4a4a;
-  --color-accent-foreground: #e7e7e7;
+  --color-secondary: #2f6064;
+  --color-secondary-foreground: #f2f7f7;
+  --color-muted: #263638;
+  --color-muted-foreground: #b3bdbd;
+  --color-accent: #2f4143;
+  --color-accent-foreground: #f2f7f7;
   --color-destructive: #e5484d;
   --color-destructive-foreground: #ffffff;
+  /* Text of a destructive command in a menu -- app-local. */
+  --color-destructive-ink: #ffb3a8;
   --color-success: #58d36a;
   --color-success-foreground: #06130a;
   --color-warning: #f7b500;
   --color-warning-foreground: #201700;
-  --color-border: #3a3a3a;
-  --color-input: #303030;
+  --color-border: #2f4446;
+  --color-input: #4b6a6c;
   --color-ring: #7bcdc2;
-  /* Header bar -- app-local; the brand near-black behind the signature strip. */
-  --color-header: #111111;
-  /* Home screen -- app-local; its page, text, quieter text and lines. */
-  --color-home: #0c1213;
-  --color-home-foreground: #f2f7f7;
-  --color-home-muted: #b3bdbd;
-  --color-home-border: #2f4446;
-  /* Its raised surfaces, such as the card that makes a project, and the marks on them. */
-  --color-home-panel: #1a2f32;
-  --color-home-secondary: #2f6064;
-  /* The band at its top: a teal mat with a grid, its text and its rules' ground. */
+  /* The thumb of a scrollbar -- app-local. */
+  --color-scrollbar: #3b5254;
+  /* The mat a micro:bit stands on -- app-local: teal with a grid, its text, its rules' ground,
+     and the shade of what stands on it. */
   --color-band: #0d5c63;
   --color-band-grid: #ffffff14;
   --color-band-foreground: #ffffff;
   --color-band-muted: #e3f1f1;
   --color-band-rule: #071f22;
-  /* The shade under the micro:bit on the mat. */
-  --drop-shadow-band-board: 0 12px 0 #07393e;
+  --color-band-shade: #07393e;
+  --color-band-border: #2f6a6e;
+  --drop-shadow-band-board: 0 12px 0 var(--color-band-shade);
   /* Grounds the micro:bits of a home-screen card stand on -- app-local. */
   --color-card-ground-blue: #2f6f8f;
   --color-card-ground-ochre: #8a6a1f;
@@ -151,21 +145,21 @@
   --color-card-ground-rose: #a83f52;
   --color-card-ground-indigo: #3f5fa8;
   --color-card-ground-violet: #6b5a9c;
-  /* Brain editor canvas: neutral near-blacks recessed below the editor frame
-     (--color-card #2e2e2e); rule cards sit between the desk and the frame. */
-  --color-brain-desk-from: #121212;
-  --color-brain-desk-to: #121212;
+  /* Brain editor canvas: recessed below the editor's header (--color-card);
+     rule cards are raised from the desk. */
+  --color-brain-desk-from: #0f1718;
+  --color-brain-desk-to: #0f1718;
   --color-brain-desk-glow: transparent;
-  --color-brain-rule-from: #202020;
-  --color-brain-rule-to: #202020;
+  --color-brain-rule-from: #1c2829;
+  --color-brain-rule-to: #1c2829;
   /* The rule holding the selection, and the rules nested under a marked one:
-     neutral greys two steps and one step above the rule cards. */
-  --color-brain-rule-lit-from: #464646;
-  --color-brain-rule-lit-to: #464646;
-  --color-brain-rule-half-lit-from: #2f2f2f;
-  --color-brain-rule-half-lit-to: #2f2f2f;
+     two steps and one step above the rule cards. */
+  --color-brain-rule-lit-from: #3b5356;
+  --color-brain-rule-lit-to: #3b5356;
+  --color-brain-rule-half-lit-from: #2a3c3e;
+  --color-brain-rule-half-lit-to: #2a3c3e;
   /* The tile picker's dial: a raised panel, clear of both the desk and the rule cards. */
-  --color-brain-panel: #3a3a3a;
+  --color-brain-panel: #1d4244;
   /* Panels behind the tiles that belong together, each a wash of its side's
      own hue: cyan on WHEN, green on DO. */
   --color-brain-association-when: rgba(58, 220, 254, 0.16);
@@ -222,11 +216,4 @@
   --font-sans: "Lexend", ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     "Roboto Mono", ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-}
-
-/* Signature strip stops -- app-local; the brand blue->green->teal gradient. */
-:root {
-  --strip-blue: #3adcfe;
-  --strip-green: #3affb3;
-  --strip-teal: #7bcdc2;
 }

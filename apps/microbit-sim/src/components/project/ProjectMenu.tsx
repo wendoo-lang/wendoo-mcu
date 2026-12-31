@@ -1,0 +1,220 @@
+import type { UnstableDependency } from "@wendoo/app-host";
+import { useDocsSidebar } from "@wendoo/docs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  downloadTextFile,
+  toast,
+} from "@wendoo/ui";
+import {
+  ArrowUpRight,
+  Blocks,
+  Download,
+  Globe,
+  Info,
+  type LucideIcon,
+  Menu,
+  Plug,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
+import type { ProjectActions } from "@/hooks/use-project-actions";
+import { ConfirmDialog } from "../ConfirmDialog";
+import { GithubIcon } from "../GithubIcon";
+import { SettingsDialog } from "../SettingsDialog";
+import { BridgeDialog, BridgeStateMark } from "./BridgeDialog";
+import { LibrariesDialog } from "./LibrariesDialog";
+import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "./menu-classes";
+import { RoundIconButton } from "./RoundIconButton";
+
+type OpenDialog = "none" | "libraries" | "bridge" | "settings";
+
+function projectFilename(name: string): string {
+  const slug = name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "");
+  return `${slug || "project"}.wendoo`;
+}
+
+interface MenuEntryProps {
+  testId: string;
+  icon: LucideIcon;
+  label: string;
+  isDisabled?: boolean;
+  /** What stands at the end of the entry. */
+  children?: ReactNode;
+  run: () => void;
+}
+
+function MenuEntry({ testId, icon: Icon, label, isDisabled, children, run }: MenuEntryProps) {
+  return (
+    <DropdownMenuItem data-testid={testId} disabled={isDisabled} className={kMenuItemClasses} onClick={run}>
+      <Icon aria-hidden="true" />
+      <span className="flex-1">{label}</span>
+      {children}
+    </DropdownMenuItem>
+  );
+}
+
+interface MenuLinkProps {
+  testId: string;
+  icon: ComponentType;
+  label: string;
+  href: string;
+}
+
+/** An entry that opens a page of its own. */
+function MenuLink({ testId, icon: Icon, label, href }: MenuLinkProps) {
+  return (
+    <DropdownMenuItem asChild className={kMenuItemClasses}>
+      <a data-testid={testId} href={href} target="_blank" rel="noopener noreferrer">
+        <Icon />
+        <span className="flex-1">{label}</span>
+        <ArrowUpRight aria-hidden="true" className="text-muted-foreground" />
+      </a>
+    </DropdownMenuItem>
+  );
+}
+
+const separator = <DropdownMenuSeparator className={kMenuSeparatorClasses} />;
+
+/**
+ * The menu of the open project, at the end of its header, with the dialogs its
+ * entries open. What the app's mode leaves out of it is said by the store's `chrome`.
+ */
+export function ProjectMenu({ projectActions }: { projectActions: ProjectActions }) {
+  const store = useMicrobitSimEnvironment();
+  const { chrome } = store;
+  const [dialog, setDialog] = useState<OpenDialog>("none");
+  const [unstableExportDependencies, setUnstableExportDependencies] = useState<readonly UnstableDependency[] | null>(
+    null
+  );
+  const { open: openDocs, navigateToEntry } = useDocsSidebar();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // The entry a dialog was opened from is gone as the dialog closes, so the menu's button takes the keyboard.
+  const isDialogOpen = dialog !== "none" || unstableExportDependencies !== null;
+  useEffect(() => {
+    if (!isDialogOpen) {
+      return;
+    }
+    return () => {
+      setTimeout(() => {
+        if (document.activeElement === document.body) {
+          buttonRef.current?.focus();
+        }
+      });
+    };
+  }, [isDialogOpen]);
+
+  const performExport = async () => {
+    try {
+      const content = await store.exportProject();
+      downloadTextFile(content, projectFilename(store.getActiveProjectName()));
+    } catch {
+      toast.error("Export failed");
+    }
+  };
+
+  const handleExport = async () => {
+    const unstable = await store.host.collectUnstableProjectDependencies();
+    if (unstable.length > 0) {
+      setUnstableExportDependencies(unstable);
+      return;
+    }
+    await performExport();
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <RoundIconButton ref={buttonRef} icon={Menu} label="Project menu" data-testid="project-menu-button" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" collisionPadding={8} className={`${kMenuClasses} w-72`}>
+          <MenuEntry testId="libraries-item" icon={Blocks} label="Libraries" run={() => setDialog("libraries")} />
+          {separator}
+          {chrome.showProjectFiles && (
+            <>
+              <MenuEntry
+                testId="import-project-item"
+                icon={Upload}
+                label="Import project"
+                isDisabled={projectActions.isChanging}
+                run={projectActions.importProject}
+              />
+              <MenuEntry
+                testId="export-project-item"
+                icon={Download}
+                label="Export project"
+                run={() => void handleExport()}
+              />
+            </>
+          )}
+          <MenuEntry
+            testId="import-brain-item"
+            icon={Upload}
+            label="Import brain"
+            isDisabled={store.host.projectRecordFailure !== undefined}
+            run={projectActions.importBrain}
+          />
+          {separator}
+          {chrome.showBridge && (
+            <MenuEntry testId="bridge-item" icon={Plug} label="VS Code Bridge" run={() => setDialog("bridge")}>
+              <BridgeStateMark />
+            </MenuEntry>
+          )}
+          {chrome.showSettings && (
+            <MenuEntry
+              testId="settings-item"
+              icon={SlidersHorizontal}
+              label="Settings"
+              run={() => setDialog("settings")}
+            />
+          )}
+          {(chrome.showBridge || chrome.showSettings) && separator}
+          <MenuEntry
+            testId="about-item"
+            icon={Info}
+            label="About"
+            run={() => {
+              openDocs();
+              navigateToEntry("concepts", "about");
+            }}
+          />
+          <MenuLink testId="homepage-link" icon={Globe} label="Wendoo Homepage" href="https://wendoo-lang.org" />
+          <MenuLink
+            testId="github-link"
+            icon={GithubIcon}
+            label="Wendoo Github"
+            href="https://github.com/wendoo-lang/wendoo-lang"
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <LibrariesDialog
+        isOpen={dialog === "libraries"}
+        onOpenChange={(isOpen) => setDialog(isOpen ? "libraries" : "none")}
+      />
+      {dialog === "bridge" && <BridgeDialog onClose={() => setDialog("none")} />}
+      {dialog === "settings" && <SettingsDialog onClose={() => setDialog("none")} />}
+      {unstableExportDependencies !== null && (
+        <ConfirmDialog
+          title="Export with unstable dependencies?"
+          message={
+            "This project depends on libraries that are not stable for consumers: " +
+            `${unstableExportDependencies
+              .map((dependency) => `${dependency.coordinate} (${dependency.code})`)
+              .join(", ")}. ` +
+            "The exported project may not work, or may not keep working, for anyone else."
+          }
+          confirmLabel="Export anyway"
+          onConfirm={performExport}
+          onClose={() => setUnstableExportDependencies(null)}
+        />
+      )}
+    </>
+  );
+}

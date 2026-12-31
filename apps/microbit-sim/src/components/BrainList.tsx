@@ -8,18 +8,12 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  downloadTextFile,
-  pickFile,
-  toast,
 } from "@wendoo/ui";
-import { buildWodalProgramImage, checkDeviceStartupFit } from "@wendoo/wodal";
 import { MoreHorizontal, Plus, Usb } from "lucide-react";
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
-import { microbitFirmwareHex, microbitFirmwareMetadata } from "@/services/firmware-asset";
-import { patchFirmwareForImage, programJsonFromImage } from "@/services/firmware-deploy";
-import { isRemovableDriveMissingError } from "@/services/folder-host-mode";
-import { isWebUsbSupported, microbitFlasher } from "@/services/microbit-flasher";
+import type { BrainDeploy } from "@/services/brain-deploy";
+import { microbitFlasher } from "@/services/microbit-flasher";
 import {
   BrainDiagnosticsList,
   BrainErrorBadge,
@@ -27,7 +21,6 @@ import {
   BrainRuntimeFaultsList,
   toggledBrainId,
 } from "./BrainDiagnostics";
-import { BrainEditor } from "./BrainEditor";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { kIconTriggerClasses } from "./icon-trigger";
 import { NameInputDialog } from "./NameInputDialog";
@@ -38,32 +31,23 @@ type BrainDialog =
   | { kind: "remove"; id: string; name: string }
   | null;
 
-/** The action button a "too big for the micro:bit" toast offers. */
-interface FitOverride {
-  /** Action button label. */
-  label: string;
-  /** Reruns the deploy without the device fit check. */
-  proceed: () => void;
+interface BrainListProps {
+  deploy: BrainDeploy;
+  /** Asked for a brain's rules, those of one just added among them. */
+  onEditBrain: (brainId: string) => void;
+  /** Have the person choose a file, and add the brain it holds. */
+  onImportBrain: () => void;
 }
 
-/** Slugifies a brain name for use as a download filename stem. */
-function filenameSlug(name: string): string {
-  return name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "brain";
-}
-
-/** User-managed brain list: add, rename, remove, and deploy brains. */
-export function BrainList() {
+/** User-managed brain list: add, rename, remove, and deploy brains. Its heading takes the keyboard as it comes. */
+export function BrainList({ deploy, onEditBrain, onImportBrain }: BrainListProps) {
   const store = useMicrobitSimEnvironment();
   const brains = useSyncExternalStore(store.subscribeToBrains, store.getBrains);
   const paired = useSyncExternalStore(microbitFlasher.subscribe, microbitFlasher.isPaired);
   const [dialog, setDialog] = useState<BrainDialog>(null);
-  const [editingBrainId, setEditingBrainId] = useState<string | null>(null);
-  const [driveFlashBrainId, setDriveFlashBrainId] = useState<string | null>(null);
-  // Each listed brain's Edit button, so the add flow can put the keyboard on the
-  // new brain's row before opening the editor over it.
-  const editButtons = useRef(new Map<string, HTMLButtonElement>());
-  // The brain the add dialog just created, read once the dialog has closed.
-  const brainToOpenAfterNaming = useRef<string | null>(null);
+  const writingBrainId = useSyncExternalStore(deploy.subscribe, deploy.getWritingBrainId);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
   const [expandedDiagnostics, setExpandedDiagnostics] = useState<ReadonlySet<string>>(new Set());
   useSyncExternalStore(store.subscribeToBrainDiagnostics, store.getBrainDiagnosticsRevision);
   // Flash-state changes (a failed build/link/load) light the compile badge; runtime faults
@@ -75,195 +59,21 @@ export function BrainList() {
     setExpandedDiagnostics((previous) => toggledBrainId(previous, brainId));
   }
 
-  /**
-   * Opens the editor on the brain the add dialog just named, having first put the
-   * keyboard on that brain's Edit button so closing the editor lands there. Does
-   * nothing when the dialog closed without creating a brain, leaving its own
-   * focus restoration to stand.
-   */
-  function openNamedBrain(event: Event) {
-    const brainId = brainToOpenAfterNaming.current;
-    brainToOpenAfterNaming.current = null;
-    if (brainId === null) {
-      return;
-    }
-    const editButton = editButtons.current.get(brainId);
-    if (editButton) {
-      event.preventDefault();
-      editButton.focus();
-    }
-    setEditingBrainId(brainId);
-  }
   const headingId = useId();
-  const webUsbSupported = isWebUsbSupported();
-  const flashesViaDrive = store.flashesViaMicrobitDrive;
   // Set when one of the project's stored records -- the saved brains or the
   // installed-library snapshots -- could not be read. The list is then empty
   // because the store could not serve the project, and every brain write
   // refuses, so the add and import controls are withheld.
   const projectRecordFailure = store.host.projectRecordFailure;
 
-  /** Loads and builds a brain's program image, toasting on failure. */
-  async function buildImageForBrain(brainId: string) {
-    const input = store.getBuildInputForBrain(brainId);
-    if (!input) {
-      toast.error("Could not load brain");
-      return undefined;
-    }
-    const built = buildWodalProgramImage(input);
-    if (!built.ok) {
-      toast.error(built.errors[0]?.message ?? "Build failed");
-      return undefined;
-    }
-    return built.image;
-  }
-
-  /**
-   * Builds and patches a brain into firmware hex, toasting on failure. With
-   * `fitOverride`, a brain that cannot start on the device is refused with a
-   * toast whose action runs `fitOverride.proceed`; without it, that check is
-   * skipped.
-   */
-  async function buildHexForBrain(brainId: string, fitOverride?: FitOverride): Promise<string | undefined> {
-    const image = await buildImageForBrain(brainId);
-    if (!image) {
-      return undefined;
-    }
-    if (fitOverride) {
-      if (!checkDeviceStartupFit(image, microbitFirmwareMetadata).ok) {
-        toast.error("This brain is too big for the micro:bit.", {
-          action: { label: fitOverride.label, onClick: fitOverride.proceed },
-        });
-        return undefined;
-      }
-    }
-    const result = patchFirmwareForImage(image, microbitFirmwareHex, microbitFirmwareMetadata);
-    if (!result.ok) {
-      toast.error(
-        `Program too large: needs ${result.error.requiredBytes} bytes, region holds ${result.error.regionSize}`
-      );
-      return undefined;
-    }
-    return result.hex;
-  }
-
-  async function handleConnect() {
-    try {
-      await microbitFlasher.pair();
-      toast.success("micro:bit connected");
-    } catch {
-      // The user dismissed the device chooser; leave the unpaired state as-is.
-    }
-  }
-
-  async function handleDownload(brainId: string, brainName: string, skipFitCheck = false) {
-    const hex = await buildHexForBrain(
-      brainId,
-      skipFitCheck
-        ? undefined
-        : { label: "Download anyway", proceed: () => void handleDownload(brainId, brainName, true) }
-    );
-    if (hex === undefined) {
-      return;
-    }
-    downloadTextFile(hex, `${filenameSlug(brainName)}.hex`, "application/octet-stream");
-  }
-
-  /** Downloads the brain's built program as a JSON `.mcprogram`. */
-  async function handleDownloadProgram(brainId: string, brainName: string) {
-    const image = await buildImageForBrain(brainId);
-    if (!image) {
-      return;
-    }
-    downloadTextFile(programJsonFromImage(image), `${filenameSlug(brainName)}.mcprogram`);
-  }
-
-  /** Downloads the brain's editable source as a JSON `.brain` file. */
-  async function handleDownloadSource(brainId: string, brainName: string) {
-    const text = await store.exportBrainSource(brainId);
-    if (text === undefined) {
-      toast.error("Could not load brain");
-      return;
-    }
-    downloadTextFile(text, `${filenameSlug(brainName)}.brain`);
-  }
-
-  /** Imports a brain from a picked `.brain` file, toasting the outcome. */
-  async function handleImportBrain() {
-    const file = await pickFile(".brain");
-    if (!file) {
-      return;
-    }
-    try {
-      await store.importBrain(file);
-      toast.success("Brain imported");
-    } catch {
-      toast.error("Could not import brain");
-    }
-  }
-
-  async function handleFlash(brainId: string, skipFitCheck = false) {
-    const hex = await buildHexForBrain(
-      brainId,
-      skipFitCheck ? undefined : { label: "Flash anyway", proceed: () => void handleFlash(brainId, true) }
-    );
-    if (hex === undefined) {
-      return;
-    }
-    const toastId = toast.loading("Flashing micro:bit...");
-    try {
-      await microbitFlasher.flashHex(hex, (percentage) =>
-        toast.loading(`Flashing micro:bit... ${Math.round(percentage)}%`, { id: toastId })
-      );
-      toast.success("Flashed micro:bit", { id: toastId });
-    } catch (error) {
-      toast.error(`Flash failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId });
-    }
-  }
-
-  /** Flashes a brain by copying its built hex onto the micro:bit's MICROBIT drive, toasting the outcome. */
-  async function handleFlashToDrive(brainId: string, brainName: string, skipFitCheck = false) {
-    if (driveFlashBrainId !== null) {
-      return;
-    }
-    setDriveFlashBrainId(brainId);
-    const toastId = toast.loading("Flashing micro:bit...");
-    try {
-      const hex = await buildHexForBrain(
-        brainId,
-        skipFitCheck
-          ? undefined
-          : { label: "Flash anyway", proceed: () => void handleFlashToDrive(brainId, brainName, true) }
-      );
-      if (hex === undefined) {
-        toast.dismiss(toastId);
-        return;
-      }
-      await store.writeHexToMicrobitDrive(`${filenameSlug(brainName)}.hex`, hex);
-      toast.success("Flashed micro:bit", { id: toastId });
-    } catch (error) {
-      if (isRemovableDriveMissingError(error)) {
-        toast.error(
-          "No micro:bit drive found. Plug the micro:bit in over USB, wait for the MICROBIT drive to appear, and try again.",
-          { id: toastId }
-        );
-      } else {
-        toast.error(`Flash failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId });
-      }
-    } finally {
-      setDriveFlashBrainId(null);
-    }
-  }
-
   return (
     <section aria-labelledby={headingId} className="max-w-md">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={headingId} className="text-base font-bold">
+        <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-base font-bold outline-none">
           Brains
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          {!flashesViaDrive &&
-            webUsbSupported &&
+          {deploy.route === "usb" &&
             (paired ? (
               <span className="text-xs text-muted-foreground" data-testid="microbit-connected">
                 micro:bit connected
@@ -274,7 +84,7 @@ export function BrainList() {
                 variant="outline"
                 size="sm"
                 data-testid="connect-microbit-button"
-                onClick={handleConnect}
+                onClick={() => void deploy.connect()}
               >
                 <Usb className="rotate-45" />
                 Connect micro:bit
@@ -305,7 +115,7 @@ export function BrainList() {
               <DropdownMenuItem
                 data-testid="brain-import"
                 disabled={projectRecordFailure !== undefined}
-                onClick={() => void handleImportBrain()}
+                onClick={onImportBrain}
               >
                 Import .brain
               </DropdownMenuItem>
@@ -353,7 +163,7 @@ export function BrainList() {
                       type="button"
                       aria-label={`Edit ${brain.name}`}
                       className="min-w-0 flex-1 wrap-break-word text-left text-sm hover:underline"
-                      onClick={() => setEditingBrainId(brain.id)}
+                      onClick={() => onEditBrain(brain.id)}
                     >
                       {brain.name}
                     </button>
@@ -376,39 +186,26 @@ export function BrainList() {
                       )}
                       <button
                         type="button"
-                        ref={(element) => {
-                          if (element) {
-                            editButtons.current.set(brain.id, element);
-                          } else {
-                            editButtons.current.delete(brain.id);
-                          }
-                        }}
                         data-testid="brain-edit"
                         data-brain-name={brain.name}
                         aria-label={`Edit ${brain.name}`}
                         className="rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
-                        onClick={() => setEditingBrainId(brain.id)}
+                        onClick={() => onEditBrain(brain.id)}
                       >
                         Edit
                       </button>
-                      {(flashesViaDrive || (webUsbSupported && paired)) && (
+                      {(deploy.route === "drive" || (deploy.route === "usb" && paired)) && (
                         <button
                           type="button"
                           data-testid="brain-flash"
                           data-brain-name={brain.name}
                           aria-label={`Flash ${brain.name} to the micro:bit`}
-                          aria-busy={driveFlashBrainId === brain.id}
-                          disabled={flashesViaDrive && driveFlashBrainId !== null}
+                          aria-busy={writingBrainId === brain.id}
+                          disabled={writingBrainId !== undefined}
                           className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                          onClick={() => {
-                            if (flashesViaDrive) {
-                              void handleFlashToDrive(brain.id, brain.name);
-                            } else {
-                              void handleFlash(brain.id);
-                            }
-                          }}
+                          onClick={() => void deploy.flash(brain.id)}
                         >
-                          {driveFlashBrainId === brain.id ? "Flashing..." : "Flash"}
+                          {writingBrainId === brain.id ? "Flashing..." : "Flash"}
                         </button>
                       )}
                       <DropdownMenu>
@@ -439,21 +236,21 @@ export function BrainList() {
                               <DropdownMenuItem
                                 data-testid="brain-download"
                                 data-brain-name={brain.name}
-                                onClick={() => handleDownload(brain.id, brain.name)}
+                                onClick={() => deploy.downloadHex(brain.id)}
                               >
                                 .hex
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 data-testid="brain-download-program"
                                 data-brain-name={brain.name}
-                                onClick={() => handleDownloadProgram(brain.id, brain.name)}
+                                onClick={() => deploy.downloadProgram(brain.id)}
                               >
                                 .mcprogram
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 data-testid="brain-download-source"
                                 data-brain-name={brain.name}
-                                onClick={() => handleDownloadSource(brain.id, brain.name)}
+                                onClick={() => void deploy.downloadSource(brain.id)}
                               >
                                 .brain
                               </DropdownMenuItem>
@@ -489,11 +286,8 @@ export function BrainList() {
         <NameInputDialog
           title="Add brain"
           submitLabel="Add"
-          onSubmit={async (name) => {
-            brainToOpenAfterNaming.current = await store.addBrain(name);
-          }}
+          onSubmit={async (name) => onEditBrain(await store.addBrain(name))}
           onClose={() => setDialog(null)}
-          onCloseAutoFocus={openNamedBrain}
         />
       )}
       {dialog?.kind === "rename" && (
@@ -514,9 +308,6 @@ export function BrainList() {
           onConfirm={() => store.removeBrain(dialog.id)}
           onClose={() => setDialog(null)}
         />
-      )}
-      {brains.some(({ id }) => id === editingBrainId) && editingBrainId && (
-        <BrainEditor brainId={editingBrainId} onClose={() => setEditingBrainId(null)} />
       )}
     </section>
   );

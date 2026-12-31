@@ -15,13 +15,12 @@ import {
   readProjectDocument,
   WENDOO_JSON_PATH,
 } from "@wendoo/app-host";
-import type { Assistant, AssistantPanelStanding, EditedBrainWorkspaces } from "@wendoo/assistant-panel";
+import type { Assistant, EditedBrainWorkspaces } from "@wendoo/assistant-panel";
 import {
   createAssistant,
   createBrowserProviderStorage,
   createEditedBrainWorkspaces,
   createPersonActivity,
-  initialPanelStanding,
 } from "@wendoo/assistant-panel";
 import {
   type AppBridgeState,
@@ -51,7 +50,7 @@ import { RenameBrainCommand } from "@wendoo/core/brain/model";
 import { createDefaultLocalizer } from "@wendoo/core/localization";
 import { createProfileNumerics } from "@wendoo/core/runtime";
 import { isCompilerControlledPath, type Mount } from "@wendoo/ts-compiler";
-import { kOpeningPanelShare, type PrintTransport } from "@wendoo/ui";
+import type { PrintTransport } from "@wendoo/ui";
 import type { LiveBrainEdits } from "@wendoo/ui/brain-editor/live-brain-edits";
 import {
   createWodalSharedModule,
@@ -64,7 +63,7 @@ import { microBitV2TargetFacts } from "@wendoo/wodal/targets/microbit-v2/target-
 import { name as appName } from "../../package.json";
 import { type AppSettings, loadAppSettings, normalizeAppSettings, persistAppSettings } from "./app-settings";
 import { assistantProviders } from "./assistant-providers";
-import { loadBindingToken, saveBindingToken } from "./binding-token-persistence";
+import { clearBindingToken, loadBindingToken, saveBindingToken } from "./binding-token-persistence";
 import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards, parseCardBoards } from "./card-boards";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
@@ -87,7 +86,7 @@ import {
 } from "./project-io";
 import { colorOfAddedMicrobit, completeBrainList, microbitColorsOf } from "./project-microbits";
 import type { ShippedExample } from "./shipped-examples";
-import { type InstanceFiberFault, MicrobitSimulator } from "./simulator";
+import { type InstanceFiberFault, MicrobitSimulator, type SimulatorInstance } from "./simulator";
 import { SpeakerAudio } from "./speaker-audio";
 import { starterDocument } from "./starter-project";
 import { UserCodeReflasher } from "./user-code-reflasher";
@@ -118,6 +117,8 @@ const UI_PREFS_KEY_PREFIX = `${appName}:project-ui:`;
 export interface UiPreferences {
   /** Whether the VS Code bridge is enabled for this project. */
   bridgeEnabled: boolean;
+  /** Id of the micro:bit that the view of one shows, or showed last. Absent until the project has shown one. */
+  shownMicrobitId?: string | undefined;
 }
 
 const DEFAULT_UI_PREFS: UiPreferences = {
@@ -132,6 +133,7 @@ function loadUiPreferences(projectId: string): UiPreferences {
       const parsed = JSON.parse(raw) as Partial<UiPreferences>;
       return {
         bridgeEnabled: parsed.bridgeEnabled === true,
+        ...(typeof parsed.shownMicrobitId === "string" ? { shownMicrobitId: parsed.shownMicrobitId } : {}),
       };
     }
   } catch {
@@ -160,6 +162,9 @@ function deleteUiPreferences(projectId: string): void {
 
 /** What the app shows: the home screen with the projects to choose from, or the open project. */
 export type AppView = "home" | "project";
+
+/** What the open project shows: one micro:bit beside its brain, or all micro:bits. */
+export type MicrobitView = "one" | "all";
 
 /**
  * Owns the long-lived microbit-sim app state: the caller-owned Wendoo
@@ -210,29 +215,22 @@ export class MicrobitSimEnvironmentStore {
   private readonly _appSettingsListeners = new Set<AppSettingsListener>();
 
   /**
-   * Where the assistant's panel stands in the brain editor. Held for as long as
-   * this store runs and stored nowhere, so a reload forgets it.
-   */
-  assistantPanelStanding: AssistantPanelStanding = initialPanelStanding;
-
-  /**
    * The zoom of the rules in the brain editor, 1 being their own size. One for
    * every brain, held for as long as this store runs and stored nowhere.
    * Undefined until the editor is first opened.
    */
   brainEditorZoom: number | undefined;
 
-  /**
-   * The share of the height the assistant has below the rules in the brain
-   * editor, between 0 and 1. One for every brain, held for as long as this store
-   * runs and stored nowhere.
-   */
-  brainEditorPanelShare = kOpeningPanelShare;
-
   private _uiPreferences: UiPreferences = { ...DEFAULT_UI_PREFS };
+  private readonly _uiPreferencesListeners = new Set<() => void>();
 
   private _view: AppView;
   private readonly _viewListeners = new Set<() => void>();
+  /** Whether the person asked for all micro:bits, which a project without any shows in any case. */
+  private _asksForAll = false;
+  private _microbitView: MicrobitView = "one";
+  private _shownMicrobit: SimulatorInstance | undefined;
+  private readonly _microbitViewListeners = new Set<() => void>();
   /** Settles once the project loaded last has its brain list and fleet restored. */
   private _projectRestored: Promise<void> = Promise.resolve();
   private _stopWatchingFiles: (() => void) | undefined;
@@ -307,6 +305,7 @@ export class MicrobitSimEnvironmentStore {
     });
     // The instance-list listener fires on fleet changes (add/remove/flash), not on per-tick device updates.
     this.simulator.subscribeToInstances(() => {
+      this.settleMicrobitView();
       this._speakerAudio.retain(new Set(this.simulator.getInstances().map((instance) => instance.id)));
     });
     // Route each instance's VM fiber faults into the faulting brain's runtime-fault buffer.
@@ -412,6 +411,9 @@ export class MicrobitSimEnvironmentStore {
       return;
     }
     this.host.initBridge();
+    if (this._uiPreferences.bridgeEnabled) {
+      this.connectBridge();
+    }
     this.onAppSettingsChange((settings, prev) => {
       if (settings.vscodeBridgeUrl !== prev.vscodeBridgeUrl) {
         this.host.updateBridgeUrl(settings.vscodeBridgeUrl);
@@ -440,14 +442,14 @@ export class MicrobitSimEnvironmentStore {
    */
   private takeUpProject(overrides: Partial<UiPreferences> = {}): void {
     const { id } = this.host.projectManager.activeProject!.manifest;
-    this._uiPreferences = { ...loadUiPreferences(id), ...overrides };
+    this.setUiPreferences({ ...loadUiPreferences(id), ...overrides });
     this._stopWatchingFiles = this.projectFileSystem.onLocalChange(() => this.bumpVfsRevision());
     this.bumpVfsRevision();
     this._projectRestored = this.restoreProject(id);
   }
 
   /**
-   * Restores the brain list and the fleet of the project `id` and shows it.
+   * Restores the brain list and the fleet of the project `id`, sets its time running and shows it.
    * No change of project begins while this runs, and nothing is restored when
    * `id` is no longer open by its turn.
    */
@@ -456,6 +458,7 @@ export class MicrobitSimEnvironmentStore {
       await this.restoreBrainList(id);
       // Drop any reflash the load-time compile queued.
       this._userCodeReflasher.cancelPending();
+      this.simulator.start();
       this.setView("project");
     });
   }
@@ -466,7 +469,8 @@ export class MicrobitSimEnvironmentStore {
     this._brainListProjectId = undefined;
     this._stopWatchingFiles?.();
     this._stopWatchingFiles = undefined;
-    this._uiPreferences = { ...DEFAULT_UI_PREFS };
+    this._asksForAll = false;
+    this.setUiPreferences({ ...DEFAULT_UI_PREFS });
     this.simulator.stop();
     this.simulator.setInstances([]);
     this._userCodeReflasher.cancelPending();
@@ -504,6 +508,78 @@ export class MicrobitSimEnvironmentStore {
       this._viewListeners.delete(listener);
     };
   };
+
+  /**
+   * Brings the micro:bit shown and the view in step with the project's micro:bits. Where the one
+   * shown is gone, another of its brain takes its place, or else the first of the project.
+   */
+  private settleMicrobitView(): void {
+    const isRestored = this._brainListProjectId !== undefined;
+    const microbits = isRestored ? this.simulator.getInstances() : [];
+    const last = this._shownMicrobit;
+    const { shownMicrobitId } = this._uiPreferences;
+    const shown =
+      microbits.find(({ id }) => id === shownMicrobitId) ??
+      microbits.find(({ brainId }) => brainId === last?.brainId) ??
+      microbits[0];
+    if (shown && shown.id !== shownMicrobitId) {
+      this.updateUiPreferences({ shownMicrobitId: shown.id });
+    }
+    const view = isRestored && (this._asksForAll || !shown) ? "all" : "one";
+    if (shown === last && view === this._microbitView) {
+      return;
+    }
+    this._shownMicrobit = shown;
+    this._microbitView = view;
+    for (const listener of this._microbitViewListeners) {
+      listener();
+    }
+  }
+
+  /** What the open project shows, for `useSyncExternalStore`. Always `all` for a project without micro:bits. */
+  getMicrobitView = (): MicrobitView => {
+    return this._microbitView;
+  };
+
+  /**
+   * The micro:bit that the view of one shows, and comes back to from the view of all, for
+   * `useSyncExternalStore`. Undefined for a project without micro:bits and until one is restored.
+   */
+  getShownMicrobit = (): SimulatorInstance | undefined => {
+    return this._shownMicrobit;
+  };
+
+  /** Subscribes to {@link getMicrobitView} and {@link getShownMicrobit}. Returns an unsubscribe function. */
+  subscribeToMicrobitView = (listener: () => void): (() => void) => {
+    this._microbitViewListeners.add(listener);
+    return () => {
+      this._microbitViewListeners.delete(listener);
+    };
+  };
+
+  /** Turns to the view of one, on the micro:bit `id`. Does nothing when the open project has no such micro:bit. */
+  showMicrobit(id: string): void {
+    if (!this.simulator.getInstances().some((instance) => instance.id === id)) {
+      return;
+    }
+    this._asksForAll = false;
+    this.updateUiPreferences({ shownMicrobitId: id });
+    this.settleMicrobitView();
+  }
+
+  /** Turns to the view of one, on the first micro:bit of the brain `brainId`, as {@link showMicrobit} does. */
+  showBrain(brainId: string): void {
+    const first = this.simulator.getInstances().find((instance) => instance.brainId === brainId);
+    if (first) {
+      this.showMicrobit(first.id);
+    }
+  }
+
+  /** Turns to the view of all micro:bits. */
+  showAllMicrobits(): void {
+    this._asksForAll = true;
+    this.settleMicrobitView();
+  }
 
   /** Caller-owned Wendoo environment shared across the app. */
   get env(): WendooEnvironment {
@@ -807,20 +883,26 @@ export class MicrobitSimEnvironmentStore {
 
   /**
    * Adds a micro:bit to a brain of the open project and runs the brain on it.
-   * Resolves once it is stored. Does nothing when the project has no such brain.
+   * Resolves with its id once it is stored. Does nothing when the project has no such brain.
    */
-  async addMicrobit(brainId: string): Promise<void> {
+  async addMicrobit(brainId: string): Promise<string | undefined> {
     if (!this._brainIds.includes(brainId)) {
-      return;
+      return undefined;
     }
-    this.startMicrobit(brainId);
+    const id = this.startMicrobit(brainId);
     await this.persistBrainList();
+    return id;
   }
 
-  /** Makes a micro:bit for the brain `brainId`, in the color the project has least of, and runs the brain on it. */
-  private startMicrobit(brainId: string): void {
+  /**
+   * Makes a micro:bit for the brain `brainId`, in the color the project has least of, and runs the
+   * brain on it. Returns its id.
+   */
+  private startMicrobit(brainId: string): string {
     const color = colorOfAddedMicrobit(this.simulator.getInstances().map((instance) => instance.color));
-    this.runBrainOn(this.simulator.addInstance(brainId, color).id, brainId);
+    const { id } = this.simulator.addInstance(brainId, color);
+    this.runBrainOn(id, brainId);
+    return id;
   }
 
   /** Deletes a micro:bit. Resolves once that is stored. Does nothing for the last one of its brain. */
@@ -1020,17 +1102,32 @@ export class MicrobitSimEnvironmentStore {
 
   // -- UI preferences (per-project) --
 
-  /** Returns the active project's UI preferences. */
-  getUiPreferences(): UiPreferences {
+  /** Snapshot of the active project's UI preferences for `useSyncExternalStore`. */
+  getUiPreferences = (): UiPreferences => {
     return this._uiPreferences;
+  };
+
+  /** Subscribes to {@link getUiPreferences}. Returns an unsubscribe function. */
+  subscribeToUiPreferences = (listener: () => void): (() => void) => {
+    this._uiPreferencesListeners.add(listener);
+    return () => {
+      this._uiPreferencesListeners.delete(listener);
+    };
+  };
+
+  private setUiPreferences(preferences: UiPreferences): void {
+    this._uiPreferences = preferences;
+    for (const listener of this._uiPreferencesListeners) {
+      listener();
+    }
   }
 
-  /** Merges a patch into the active project's UI preferences and persists the result. */
+  /** Merges a patch into the active project's UI preferences, and into the stored ones. */
   updateUiPreferences(patch: Partial<UiPreferences>): void {
-    this._uiPreferences = { ...this._uiPreferences, ...patch };
+    this.setUiPreferences({ ...this._uiPreferences, ...patch });
     const projectId = this.host.projectManager.activeProject?.manifest.id;
     if (projectId) {
-      persistUiPreferences(projectId, this._uiPreferences);
+      persistUiPreferences(projectId, { ...loadUiPreferences(projectId), ...patch });
     }
   }
 
@@ -1086,18 +1183,23 @@ export class MicrobitSimEnvironmentStore {
 
   // -- Bridge (delegate) --
 
+  /**
+   * Switches the VS Code bridge of the open project on, which connects it, or off, which ends its
+   * session and forgets its binding token. The project keeps the choice.
+   */
+  setBridgeEnabled(bridgeEnabled: boolean): void {
+    this.updateUiPreferences({ bridgeEnabled });
+    if (bridgeEnabled) {
+      this.connectBridge();
+    } else {
+      this.host.endBridge();
+      clearBindingToken();
+    }
+  }
+
   /** Starts the VS Code bridge connection, lazily initializing the bridge handle if needed. */
   connectBridge(): void {
     this.host.connectBridge();
-  }
-
-  /**
-   * Ends the VS Code bridge session on purpose -- VS Code is told it ended --
-   * and discards the bridge handle, so the next connect presents whatever
-   * binding token is persisted then.
-   */
-  endBridge(): void {
-    this.host.endBridge();
   }
 
   /** Subscribes to bridge connection-status changes for `useSyncExternalStore`. */
@@ -1163,6 +1265,7 @@ export class MicrobitSimEnvironmentStore {
   dispose(): void {
     void this.brainEdits.flush();
     this._userCodeReflasher.cancelPending();
+    this.simulator.stop();
     this._speakerAudio.dispose();
     this._folderSession?.dispose();
     this.host.dispose();
@@ -1233,6 +1336,7 @@ export class MicrobitSimEnvironmentStore {
       brains.flatMap(({ id: brainId, microbits }) => microbits.map((microbit) => ({ ...microbit, brainId })))
     );
     this._brainListProjectId = projectId;
+    this.settleMicrobitView();
     for (const { id, brainId, flashState } of instances) {
       if (flashState.status === "empty" || changedBrainIds.includes(brainId)) {
         this.runBrainOn(id, brainId);
