@@ -9,8 +9,14 @@ export type BoardInputListener = (input: BoardInput, down: boolean) => void;
 /** A button on the board drawing. "A+B" holds the inputs A and B. */
 export type BoardButton = BoardInput | "A+B";
 
-/** What holds a button down: a pointer by its id, or a key by its name. */
+/** What holds a button down: a pointer by its id, a key by its name, or {@link kClickSource}. */
 type HoldSource = number | string;
+
+/** The hold of a click that came with no pointer and no key. */
+const kClickSource = "click";
+
+/** How long such a click holds a button, in milliseconds. */
+const kClickHoldMs = 150;
 
 /** Every input, in the order their changes are reported. */
 const kInputs: readonly BoardInput[] = ["A", "B", "logo"];
@@ -95,6 +101,7 @@ export interface HoldHandlers {
   onPointerLeave(event: PointerEvent<HTMLButtonElement>): void;
   onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void;
   onKeyUp(event: KeyboardEvent<HTMLButtonElement>): void;
+  onClick(event: MouseEvent<HTMLButtonElement>): void;
   onBlur(event: FocusEvent<HTMLButtonElement>): void;
   onContextMenu(event: MouseEvent<HTMLButtonElement>): void;
 }
@@ -104,6 +111,7 @@ export interface HoldHandlers {
  *
  * A pointer holds with its main button from down until up, cancel or leaving
  * the element. Space and Enter hold while down, without scrolling the page.
+ * A click with neither, as assistive technology sends, holds for a moment.
  * Losing focus releases every hold on the button. The context menu does not
  * open, since the pointer that opens one never reports its release.
  */
@@ -133,7 +141,18 @@ export function holdHandlers(holds: BoardHolds, button: BoardButton): HoldHandle
       }
     },
     onKeyUp(event) {
+      if (event.key === " ") {
+        // Firefox clicks as Space comes up, whatever became of its key down.
+        event.preventDefault();
+      }
       holds.release(button, event.key);
+    },
+    onClick(event) {
+      // The click of a pointer counts its presses, and those of the keys are prevented.
+      if (event.detail === 0) {
+        holds.press(button, kClickSource);
+        setTimeout(() => holds.release(button, kClickSource), kClickHoldMs);
+      }
     },
     onBlur() {
       holds.releaseButton(button);

@@ -26,10 +26,10 @@ Program a BBC micro:bit in your browser, try the program on a simulated one, the
 
 ## Try It
 
-1. **Add a brain.** Select **Add brain** and name it. The Brain Editor opens.
-2. **Build a rule.** Select a **+** in the rule and choose a tile from the dial at the bottom. Select **OK** to save.
-3. **Run it.** Choose your brain in the list on a simulated micro:bit, then press its buttons.
-4. **Change it.** Select **Edit** beside the brain. The simulator runs the new version when you select **OK**.
+1. **Start a project.** Select **New project** on the home screen. Its simulated micro:bit already runs a small brain with two rules.
+2. **Run it.** Press button A, then button B, on the simulated micro:bit.
+3. **Change it.** Select **Edit** beside the brain. Select a **+** in a rule and choose a tile from the dial at the bottom. The simulator runs the new version when you select **OK**.
+4. **Add another brain.** Select **Add brain** and name it. Choose it in the list on a simulated micro:bit to run it there.
 
 ## On a Real micro:bit
 

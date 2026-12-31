@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import type { BoardButton, HoldHandlers } from "./board-holds";
 import { BoardHolds, holdHandlers } from "./board-holds";
 
@@ -117,6 +117,28 @@ describe("a press by keyboard", () => {
     on("A").onKeyDown(key("Enter").event);
     on("A").onBlur(blur);
     on("A").onKeyUp(key("Enter").event);
+    assert.deepEqual(reports, ["A down", "A up"]);
+  });
+});
+
+describe("a click", () => {
+  const click = (detail: number) => ({ detail }) as Parameters<HoldHandlers["onClick"]>[0];
+
+  test("with no pointer and no key behind it holds for a moment", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { on, reports } = board();
+    on("A+B").onClick(click(0));
+    assert.deepEqual(reports, ["A down", "B down"]);
+    mock.timers.tick(1000);
+    assert.deepEqual(reports, ["A down", "B down", "A up", "B up"]);
+    mock.timers.reset();
+  });
+
+  test("that ends a press by pointer adds nothing", () => {
+    const { on, reports } = board();
+    on("A").onPointerDown(pointer().event);
+    on("A").onPointerUp(pointer().event);
+    on("A").onClick(click(1));
     assert.deepEqual(reports, ["A down", "A up"]);
   });
 });
