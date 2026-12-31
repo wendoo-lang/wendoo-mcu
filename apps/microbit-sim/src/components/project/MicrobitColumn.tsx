@@ -2,11 +2,11 @@ import { LayoutGrid } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { BrainDeploy } from "@/services/brain-deploy";
-import { microbitLabel } from "@/services/project-microbits";
+import { microbitLabel, microbitLabelParts } from "@/services/project-microbits";
 import type { SimulatorInstance } from "@/services/simulator";
-import { WendooLogotype } from "../WendooLogo";
 import { DeployButton } from "./DeployButton";
 import { LiveBoard } from "./LiveBoard";
+import { Mat } from "./Mat";
 import { MicrobitMenu } from "./MicrobitMenu";
 import { MicrobitTitle } from "./MicrobitTitle";
 import { RoundIconButton } from "./RoundIconButton";
@@ -42,28 +42,24 @@ export function MicrobitColumn({ instance, deploy, takesKeyboard, onShowAll, chi
   const brainName = brains.find(({ id }) => id === brainId)?.name ?? "";
   const ofBrain = instances.filter((other) => other.brainId === brainId);
   return (
-    <section
-      aria-label="micro:bit"
-      className="relative isolate flex min-h-0 min-w-0 flex-col bg-band bg-[linear-gradient(var(--color-band-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-band-grid)_1px,transparent_1px)] bg-size-[40px_40px] pb-15.5 text-band-foreground"
-    >
-      <WendooLogotype className="pointer-events-none absolute bottom-5 left-6 -z-10 h-7.5 w-auto text-white/24" />
+    <Mat aria-label="micro:bit" className="pb-15.5">
       <div className="flex min-h-0 grow flex-col gap-3 overflow-y-auto px-4.5 pt-3.5 @min-[1100px]/project:px-7">
         <div className="flex shrink-0 items-center gap-1 @min-[1100px]/project:gap-2">
           <MicrobitTitle ref={titleRef} instance={instance} ofBrain={ofBrain} brainName={brainName} />
-          <DeployButton deploy={deploy} brainId={brainId} />
+          <DeployButton deploy={deploy} brain={{ id: brainId, name: brainName }} look="word-first" />
           <RoundIconButton
             icon={LayoutGrid}
             label="Show all micro:bits"
             data-testid="show-all-microbits"
             onClick={onShowAll}
           />
-          <MicrobitMenu instance={instance} />
+          <MicrobitMenu instance={instance} label="More for this micro:bit" />
         </div>
         <div className="relative z-1 mx-auto mb-1.5 w-59 shrink-0 drop-shadow-[0_8px_0_var(--color-band-shade)] @min-[1100px]/project:w-86">
           <LiveBoard
             key={instance.id}
             instance={instance}
-            label={microbitLabel(instance, ofBrain, brainName)}
+            label={microbitLabel(microbitLabelParts(instance, ofBrain, brainName))}
             fingerTurnsBoard
           />
         </div>
@@ -71,6 +67,6 @@ export function MicrobitColumn({ instance, deploy, takesKeyboard, onShowAll, chi
           {children}
         </div>
       </div>
-    </section>
+    </Mat>
   );
 }

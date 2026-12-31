@@ -1019,10 +1019,9 @@ export class MicrobitSimEnvironmentStore {
    * The verbatim error diagnostics a brain surfaces: the stored per-rule
    * typecheck errors, the compile diagnostics of any broken user tile the brain
    * uses (deduplicated per distinct tile key), and the latest build/link/load
-   * failure of any of its micro:bits. These are the persistent
-   * compile/flash problems that drive the brain-list badge. Empty when the brain
-   * is not cached or is clean. Transient runtime faults are not included here;
-   * see {@link getBrainRuntimeFaults}.
+   * failure of any of its micro:bits. These are the persistent compile/flash
+   * problems. Empty when the brain is not cached or is clean. Transient runtime
+   * faults are not included here; see {@link getBrainRuntimeFaults}.
    */
   getBrainDiagnostics(brainId: string): readonly BrainDiagnosticEntry[] {
     const brain = this.host.getCachedBrain(brainId);
@@ -1046,11 +1045,15 @@ export class MicrobitSimEnvironmentStore {
     return this.getBrainDiagnostics(brainId).length > 0;
   }
 
+  /** Whether the brain runs on none of its micro:bits, since it could not be built or loaded. */
+  isBrainStopped(brainId: string): boolean {
+    return this.simulator.flashDiagnosticsForBrain(brainId).length > 0;
+  }
+
   /**
    * The bounded buffer of recent VM fiber faults raised by instances flashed
-   * from this brain, newest last, verbatim. These are transient runtime events
-   * shown only in the expanded brain panel; they do not affect the compile
-   * badge. Empty when the brain has no recorded faults.
+   * from this brain, newest last, verbatim. These are transient runtime events.
+   * Empty when the brain has no recorded faults.
    */
   getBrainRuntimeFaults(brainId: string): readonly BrainDiagnosticEntry[] {
     return this._runtimeFaults.get(brainId) ?? [];

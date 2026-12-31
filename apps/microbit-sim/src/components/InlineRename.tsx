@@ -1,5 +1,7 @@
 import { Check, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { NameField } from "./NameField";
 
 interface InlineRenameProps {
   value: string;
@@ -13,43 +15,12 @@ const kButtonClasses =
 
 /**
  * The page's main heading as a name that can be edited in place. Shows the value
- * with a pencil button; click to edit, Enter or the check to save, Escape or
- * blur to cancel. The pencil takes the keyboard back from a save or a cancel by key.
+ * with a pencil button, which turns it into a {@link NameField} with a check to
+ * save. The pencil takes the keyboard back from a save or a cancel by key.
  */
 export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const inputRef = useRef<HTMLInputElement>(null);
   const pencilRef = useRef<HTMLButtonElement>(null);
-  const returnsKeyboardRef = useRef(false);
-
-  useEffect(() => {
-    if (editing) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    } else if (returnsKeyboardRef.current) {
-      returnsKeyboardRef.current = false;
-      pencilRef.current?.focus();
-    }
-  }, [editing]);
-
-  function startEditing(): void {
-    setDraft(value);
-    setEditing(true);
-  }
-
-  function stopEditing(): void {
-    returnsKeyboardRef.current = true;
-    setEditing(false);
-  }
-
-  async function commit(): Promise<void> {
-    const name = draft.trim();
-    stopEditing();
-    if (name && name !== value) {
-      await onRename(name);
-    }
-  }
 
   if (!editing) {
     return (
@@ -62,7 +33,7 @@ export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) 
           aria-label={`Edit ${ariaLabel}`}
           title={`Edit ${ariaLabel}`}
           className={`${kButtonClasses} text-muted-foreground hover:text-foreground`}
-          onClick={startEditing}
+          onClick={() => setEditing(true)}
         >
           <Pencil className="size-5" aria-hidden="true" />
         </button>
@@ -71,34 +42,30 @@ export function InlineRename({ value, ariaLabel, onRename }: InlineRenameProps) 
   }
 
   return (
-    <div className="flex min-w-0 items-center">
-      <input
-        ref={inputRef}
-        data-testid="inline-rename-input"
-        aria-label={ariaLabel}
-        className="h-11 w-64 min-w-0 rounded-lg border border-input bg-background px-2.5 text-[1.0625rem] font-semibold text-foreground"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            void commit();
-          } else if (event.key === "Escape") {
-            stopEditing();
-          }
-        }}
-        onBlur={() => setEditing(false)}
-      />
+    <NameField
+      value={value}
+      label={ariaLabel}
+      className="w-64 text-[1.0625rem]"
+      onRename={onRename}
+      onClose={(isLeft) => {
+        if (isLeft) {
+          setEditing(false);
+          return;
+        }
+        flushSync(() => setEditing(false));
+        pencilRef.current?.focus();
+      }}
+    >
       <button
-        type="button"
+        type="submit"
         data-testid="inline-rename-save"
         aria-label={`Save ${ariaLabel}`}
         title={`Save ${ariaLabel}`}
         className={`${kButtonClasses} text-success`}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void commit()}
       >
         <Check className="size-5" aria-hidden="true" />
       </button>
-    </div>
+    </NameField>
   );
 }

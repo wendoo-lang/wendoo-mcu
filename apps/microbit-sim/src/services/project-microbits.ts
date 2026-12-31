@@ -52,15 +52,89 @@ export function completeBrainList(
   }));
 }
 
+/** The words that new brains are named by. None is the name of a tile. */
+const kBrainWords = [
+  "Comet",
+  "Pebble",
+  "Rocket",
+  "Biscuit",
+  "Maple",
+  "Waffle",
+  "Pickle",
+  "Noodle",
+  "Muffin",
+  "Turnip",
+  "Acorn",
+  "Cactus",
+  "Puffin",
+  "Otter",
+  "Badger",
+  "Beetle",
+  "Gecko",
+  "Falcon",
+  "Walrus",
+  "Meteor",
+  "Nebula",
+  "Saturn",
+  "Tornado",
+  "Thunder",
+  "Bubble",
+  "Kazoo",
+  "Banjo",
+  "Marble",
+  "Domino",
+  "Yeti",
+] as const;
+
 /**
- * The label of `microbit`, one of `microbits`: the name of its brain, followed
- * by its number among the micro:bits of that brain where it has several.
+ * A name for a brain added to those with `names`: a word that none of them has,
+ * whatever the case of its letters, or, where all are taken, a word with the
+ * smallest number from 2 on that makes it free. `random` picks the word; it
+ * answers as `Math.random` does.
  */
-export function microbitLabel<Microbit extends { readonly brainId: string }>(
+export function newBrainName(names: readonly string[], random: () => number = Math.random): string {
+  const taken = new Set(names.map((name) => name.toLowerCase()));
+  const pick = (words: readonly string[]) => words[Math.floor(random() * words.length)]!;
+  const isFree = (name: string) => !taken.has(name.toLowerCase());
+  const freeWords = kBrainWords.filter(isFree);
+  if (freeWords.length > 0) {
+    return pick(freeWords);
+  }
+  const word = pick(kBrainWords);
+  let number = 2;
+  while (!isFree(`${word} ${number}`)) {
+    number++;
+  }
+  return `${word} ${number}`;
+}
+
+/** The label of a micro:bit in its two parts. */
+export interface MicrobitLabelParts {
+  /** The name of its brain. */
+  readonly name: string;
+  /** What tells it from the others of its brain. Undefined for the only one. */
+  readonly number: string | undefined;
+}
+
+/**
+ * The parts of the label of `microbit`, one of `microbits`: the name of its brain,
+ * and its number among the micro:bits of that brain where it has several. The
+ * number has a "#" before it where the name ends in a digit: "Player 1 #2".
+ */
+export function microbitLabelParts<Microbit extends { readonly brainId: string }>(
   microbit: Microbit,
   microbits: readonly Microbit[],
   brainName: string
-): string {
+): MicrobitLabelParts {
   const ofBrain = microbits.filter(({ brainId }) => brainId === microbit.brainId);
-  return ofBrain.length > 1 ? `${brainName} ${ofBrain.indexOf(microbit) + 1}` : brainName;
+  if (ofBrain.length === 1) {
+    return { name: brainName, number: undefined };
+  }
+  const mark = /\d$/.test(brainName) ? "#" : "";
+  return { name: brainName, number: `${mark}${ofBrain.indexOf(microbit) + 1}` };
+}
+
+/** A label as one text, from what {@link microbitLabelParts} gives. */
+export function microbitLabel({ name, number }: MicrobitLabelParts): string {
+  return number === undefined ? name : `${name} ${number}`;
 }

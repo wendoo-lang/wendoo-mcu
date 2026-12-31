@@ -24,6 +24,7 @@ import {
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { ProjectActions } from "@/hooks/use-project-actions";
+import { fileStemOf } from "@/services/file-names";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { GithubIcon } from "../GithubIcon";
 import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "../menu-classes";
@@ -33,11 +34,6 @@ import { LibrariesDialog } from "./LibrariesDialog";
 import { RoundIconButton } from "./RoundIconButton";
 
 type OpenDialog = "none" | "libraries" | "bridge" | "settings";
-
-function projectFilename(name: string): string {
-  const slug = name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "");
-  return `${slug || "project"}.wendoo`;
-}
 
 interface MenuEntryProps {
   testId: string;
@@ -113,7 +109,7 @@ export function ProjectMenu({ projectActions }: { projectActions: ProjectActions
   const performExport = async () => {
     try {
       const content = await store.exportProject();
-      downloadTextFile(content, projectFilename(store.getActiveProjectName()));
+      downloadTextFile(content, `${fileStemOf(store.getActiveProjectName(), "project")}.wendoo`);
     } catch {
       toast.error("Export failed");
     }

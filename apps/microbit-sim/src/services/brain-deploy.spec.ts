@@ -41,7 +41,9 @@ const BRAINS: Readonly<Record<string, BrainDef>> = {
 /** The names of the files downloaded. */
 let downloads: string[];
 let writeToDrive: ReturnType<typeof mock.fn<(filename: string, hex: string) => Promise<void>>>;
-let pair: ReturnType<typeof mock.fn<() => Promise<void>>>;
+/** Whether a micro:bit is connected. */
+let isPaired: boolean;
+let pair: ReturnType<typeof mock.fn<() => Promise<boolean>>>;
 let flashHex: ReturnType<typeof mock.fn<(hex: string) => Promise<void>>>;
 /** How often each sort of toast was raised. */
 let toasts: () => { success: number; error: number; dismissed: number };
@@ -51,7 +53,8 @@ let pressToastAction: () => void;
 beforeEach(() => {
   downloads = [];
   writeToDrive = mock.fn(async () => {});
-  pair = mock.fn(async () => {});
+  isPaired = true;
+  pair = mock.fn(async () => true);
   flashHex = mock.fn(async () => {});
   const success = mock.method(toast, "success", () => 1);
   const error = mock.method(toast, "error", () => 1);
@@ -97,7 +100,7 @@ function deployBy({ drive = false, webUsb = false }: { drive?: boolean; webUsb?:
       flashesViaMicrobitDrive: drive,
       writeHexToMicrobitDrive: writeToDrive,
     },
-    { pair, flashHex },
+    { isPaired: () => isPaired, pair, flashHex },
     webUsb
   );
 }
@@ -124,8 +127,10 @@ describe("a flash", () => {
   for (const drive of [false, true]) {
     it(`refuses a brain too big for the device, until the person asks for it, ${drive ? "to the drive" : "over USB"}`, async () => {
       const target = drive ? writeToDrive : flashHex;
-      await deployBy({ drive, webUsb: true }).flash("big");
+      const deploy = deployBy({ drive, webUsb: true });
+      await deploy.flash("big");
       assert.equal(target.mock.callCount(), 0);
+      assert.equal(deploy.getFlashingBrainId(), undefined);
       assert.deepEqual(toasts(), { success: 0, error: 1, dismissed: drive ? 1 : 0 });
 
       pressToastAction();
@@ -139,25 +144,77 @@ describe("a flash", () => {
     flashHex.mock.mockImplementation(async () => {
       throw new Error("unplugged");
     });
-    await deployBy({ webUsb: true }).flash("small");
+    const deploy = deployBy({ webUsb: true });
+    await deploy.flash("small");
 
     assert.deepEqual(toasts(), { success: 0, error: 1, dismissed: 0 });
+    assert.equal(deploy.getFlashingBrainId(), undefined);
   });
 
-  it("writes one brain at a time to the drive, and says which", async () => {
-    let finish = () => {};
-    writeToDrive.mock.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
-    const deploy = deployBy({ drive: true });
-    const told: (string | undefined)[] = [];
-    deploy.subscribe(() => told.push(deploy.getWritingBrainId()));
-    const first = deploy.flash("small");
-    await deploy.flash("small");
-    assert.equal(writeToDrive.mock.callCount(), 1);
+  it("names a file on the drive after the brain", async () => {
+    await deployBy({ drive: true }).flash("small");
     assert.equal(writeToDrive.mock.calls[0]!.arguments[0], "Door-bell.hex");
+  });
 
-    finish();
-    await first;
-    assert.deepEqual(told, ["small", undefined]);
+  for (const during of ["the choosing of a micro:bit", "a transfer over USB", "a write to the drive"]) {
+    it(`is the only one during ${during}, says for which brain, and leaves the way free after it`, async () => {
+      let finish = () => {};
+      const waiting = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const drive = during === "a write to the drive";
+      isPaired = during === "a transfer over USB";
+      const target = drive ? writeToDrive : flashHex;
+      const slow = drive || isPaired ? target : pair;
+      if (slow === pair) {
+        pair.mock.mockImplementationOnce(() => waiting.then(() => true));
+      } else {
+        target.mock.mockImplementationOnce(() => waiting);
+      }
+      const deploy = deployBy({ drive, webUsb: true });
+      const told: (string | undefined)[] = [];
+      deploy.subscribe(() => told.push(deploy.getFlashingBrainId()));
+
+      const first = deploy.flash("small");
+      await deploy.flash("small");
+      await deploy.flash("big");
+      assert.equal(slow.mock.callCount(), 1);
+      assert.deepEqual(told, ["small"]);
+      finish();
+      await first;
+      assert.equal(target.mock.callCount(), 1);
+      assert.deepEqual(toasts(), { success: 1, error: 0, dismissed: 0 });
+
+      await deploy.flash("small");
+      assert.equal(target.mock.callCount(), 2);
+      assert.deepEqual(told, ["small", undefined, "small", undefined]);
+    });
+  }
+
+  it("asks for a micro:bit first where none is connected, at once in the press, and then writes to it", async () => {
+    isPaired = false;
+    const flashing = deployBy({ webUsb: true }).flash("small");
+    assert.equal(pair.mock.callCount(), 1);
+    await flashing;
+
+    assert.deepEqual([pair.mock.callCount(), flashHex.mock.callCount()], [1, 1]);
+    assert.deepEqual(toasts(), { success: 1, error: 0, dismissed: 0 });
+  });
+
+  it("takes choosing no micro:bit for no error, and tells of one that does not connect", async () => {
+    isPaired = false;
+    const deploy = deployBy({ webUsb: true });
+    pair.mock.mockImplementation(async () => false);
+    await deploy.flash("small");
+    assert.deepEqual(toasts(), { success: 0, error: 0, dismissed: 0 });
+
+    pair.mock.mockImplementation(async () => {
+      throw new Error("in use");
+    });
+    await deploy.flash("small");
+    assert.deepEqual(toasts(), { success: 0, error: 1, dismissed: 0 });
+    assert.equal(flashHex.mock.callCount(), 0);
+    assert.equal(deploy.getFlashingBrainId(), undefined);
   });
 
   it("can be tried again after a drive that was not there", async () => {
@@ -173,23 +230,12 @@ describe("a flash", () => {
   });
 
   it("of a brain that is gone writes nothing", async () => {
-    await deployBy({ webUsb: true }).flash("gone");
+    const deploy = deployBy({ webUsb: true });
+    await deploy.flash("gone");
 
     assert.equal(flashHex.mock.callCount(), 0);
     assert.equal(toasts().error, 1);
-  });
-});
-
-describe("connecting", () => {
-  it("tells of a micro:bit chosen, and takes choosing none for no error", async () => {
-    const deploy = deployBy({ webUsb: true });
-    await deploy.connect();
-    pair.mock.mockImplementation(async () => {
-      throw new Error("no device");
-    });
-    await deploy.connect();
-
-    assert.deepEqual(toasts(), { success: 1, error: 0, dismissed: 0 });
+    assert.equal(deploy.getFlashingBrainId(), undefined);
   });
 });
 

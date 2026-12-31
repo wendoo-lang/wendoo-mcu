@@ -9,6 +9,7 @@ import { act, createElement, Fragment } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { closeStandInPage, openStandInPage, type StandInNode } from "../test-only-dom";
 import type { MicrobitBoardProps } from "./MicrobitBoard";
 import type { BoardMotion } from "./use-board-hand";
 
@@ -132,143 +133,18 @@ describe("the board drawing", () => {
   });
 });
 
-/**
- * The part of a DOM node that React's client renderer touches while it mounts,
- * updates and unmounts a board and takes events at its root.
- */
-class StandInNode {
-  readonly attributes = new Map<string, string>();
-  readonly childNodes: StandInNode[] = [];
-  readonly style: Record<string, unknown> = { setProperty: () => {} };
-  readonly namespaceURI: string;
-  readonly nodeName: string;
-  readonly nodeType: number;
-  readonly ownerDocument: StandInNode;
-  parentNode: StandInNode | null = null;
-  textContent = "";
-  private readonly listeners: { type: string; capture: boolean; listener: (event: object) => void }[] = [];
-
-  constructor(name: string, namespace = "http://www.w3.org/1999/xhtml", ownerDocument?: StandInNode, nodeType = 1) {
-    this.nodeName = name;
-    this.namespaceURI = namespace;
-    this.nodeType = nodeType;
-    this.ownerDocument = ownerDocument ?? this;
-  }
-
-  get tagName(): string {
-    return this.nodeName;
-  }
-
-  createElement(name: string): StandInNode {
-    return new StandInNode(name.toUpperCase(), undefined, this);
-  }
-
-  createElementNS(namespace: string, name: string): StandInNode {
-    return new StandInNode(name, namespace, this);
-  }
-
-  setAttribute(name: string, value: unknown): void {
-    this.attributes.set(name, String(value));
-  }
-
-  removeAttribute(name: string): void {
-    this.attributes.delete(name);
-  }
-
-  appendChild(child: StandInNode): void {
-    this.insertBefore(child, null);
-  }
-
-  insertBefore(child: StandInNode, before: StandInNode | null): void {
-    child.parentNode?.removeChild(child);
-    child.parentNode = this;
-    this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, child);
-  }
-
-  removeChild(child: StandInNode): void {
-    this.childNodes.splice(this.childNodes.indexOf(child), 1);
-    child.parentNode = null;
-  }
-
-  addEventListener(type: string, listener: (event: object) => void, options: boolean | { capture?: boolean }): void {
-    const capture = typeof options === "boolean" ? options : Boolean(options?.capture);
-    this.listeners.push({ type, capture, listener });
-  }
-
-  removeEventListener(): void {}
-
-  focus(): void {}
-
-  setPointerCapture(): void {}
-
-  hasPointerCapture(): boolean {
-    return false;
-  }
-
-  getBoundingClientRect(): { top: number; width: number; height: number } {
-    return { top: 0, width: 400, height: 200 };
-  }
-
-  contains(node: StandInNode): boolean {
-    return node === this || (node.parentNode !== null && this.contains(node.parentNode));
-  }
-
-  /** Whether one of the comma-separated `selectors` is this node's tag, `[attribute]` or `[attribute=value]`. */
-  private matches(selectors: string): boolean {
-    return selectors.split(", ").some((selector) => {
-      const [, name, value] = selector.match(/^\[([\w-]+)(?:=([\w-]+))?\]$/) ?? [];
-      return name
-        ? this.attributes.has(name) && (value === undefined || this.attributes.get(name) === value)
-        : this.nodeName.toLowerCase() === selector;
-    });
-  }
-
-  closest(selectors: string): StandInNode | null {
-    return this.matches(selectors) ? this : (this.parentNode?.closest(selectors) ?? null);
-  }
-
-  /** Every descendant that matches `selectors`, in document order. */
-  all(selectors: string): StandInNode[] {
-    return this.childNodes.flatMap((child) => [...(child.matches(selectors) ? [child] : []), ...child.all(selectors)]);
-  }
-
-  /** Every descendant button standing for `id`, in document order. */
-  buttons(id: string): StandInNode[] {
-    return this.childNodes.flatMap((child) =>
-      child.attributes.get("data-board-button") === id ? [child] : child.buttons(id)
-    );
-  }
-
-  /** Delivers an event of `type` on `target` to the listeners of this node. */
-  deliver(type: string, target: StandInNode, fields: object): void {
-    const event = { type, target, timeStamp: 0, preventDefault: () => {}, stopPropagation: () => {}, ...fields };
-    for (const capture of [true, false]) {
-      for (const entry of this.listeners.filter((l) => l.type === type && l.capture === capture)) {
-        entry.listener(event);
-      }
-    }
-  }
-}
-
 describe("a mounted board", () => {
-  const globals = globalThis as { window?: unknown; document?: unknown; IS_REACT_ACT_ENVIRONMENT?: boolean };
   let container: StandInNode;
   let root: Root;
 
   beforeEach(() => {
-    const document = new StandInNode("#document", undefined, undefined, 9);
-    globals.document = document;
-    globals.window = { document, HTMLIFrameElement: class {}, event: undefined };
-    globals.IS_REACT_ACT_ENVIRONMENT = true;
-    container = document.createElement("div");
+    container = openStandInPage();
     root = createRoot(container as unknown as HTMLElement);
   });
 
   afterEach(() => {
     act(() => root.unmount());
-    globals.window = undefined;
-    globals.document = undefined;
-    globals.IS_REACT_ACT_ENVIRONMENT = undefined;
+    closeStandInPage();
   });
 
   const render = (element: ReactElement) => act(() => root.render(element));

@@ -5,20 +5,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@wendoo/ui";
-import { Check, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { type Ref, useEffect, useRef } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
-import { microbitLabel } from "@/services/project-microbits";
+import { microbitLabelParts } from "@/services/project-microbits";
 import type { SimulatorInstance } from "@/services/simulator";
 import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "../menu-classes";
-import { type BoardColor, kBoardPaints } from "../microbit-board/board-colors";
-
-/** The color of a micro:bit, before its label. */
-function ColorMark({ color }: { color: BoardColor }) {
-  return (
-    <span aria-hidden="true" className="size-3.5 shrink-0 rounded-sm" style={{ background: kBoardPaints[color] }} />
-  );
-}
+import { ColorMark } from "./ColorMark";
+import { DeleteMicrobitItem } from "./DeleteMicrobitItem";
+import { MicrobitLabel } from "./MicrobitLabel";
 
 interface MicrobitListProps {
   microbits: readonly SimulatorInstance[];
@@ -56,7 +51,9 @@ function MicrobitList({ microbits, shown, brainName }: MicrobitListProps) {
             className={`${kMenuItemClasses} ${isShown ? "bg-accent" : ""}`}
           >
             <ColorMark color={microbit.color} />
-            <span className="min-w-0 flex-1 truncate">{microbitLabel(microbit, microbits, brainName)}</span>
+            <span className="min-w-0 flex-1">
+              <MicrobitLabel {...microbitLabelParts(microbit, microbits, brainName)} />
+            </span>
             {isShown && <Check aria-hidden="true" />}
           </DropdownMenuItem>
         );
@@ -96,7 +93,7 @@ export function MicrobitTitle({ instance, ofBrain, brainName, ref }: MicrobitTit
             className="inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-xl bg-band-shade px-2.5 text-lg font-semibold @min-[1100px]/project:gap-2 @min-[1100px]/project:px-3 @min-[1100px]/project:text-[1.3125rem] text-band-foreground"
           >
             <ColorMark color={instance.color} />
-            <span className="min-w-0 truncate">{microbitLabel(instance, ofBrain, brainName)}</span>
+            <MicrobitLabel {...microbitLabelParts(instance, ofBrain, brainName)} />
             <ChevronDown aria-hidden="true" className="size-4.25 shrink-0" />
           </button>
         </DropdownMenuTrigger>
@@ -107,15 +104,7 @@ export function MicrobitTitle({ instance, ofBrain, brainName, ref }: MicrobitTit
             <Plus aria-hidden="true" />
             Add a micro:bit
           </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="delete-microbit"
-            disabled={ofBrain.length === 1}
-            className={`${kMenuItemClasses} text-destructive-ink focus:text-destructive-ink data-highlighted:text-destructive-ink`}
-            onClick={() => void store.removeMicrobit(instance.id)}
-          >
-            <Trash2 aria-hidden="true" />
-            Delete this micro:bit
-          </DropdownMenuItem>
+          <DeleteMicrobitItem instance={instance} isOnlyOfBrain={ofBrain.length === 1} />
         </DropdownMenuContent>
       </DropdownMenu>
     </h2>

@@ -110,6 +110,15 @@ export function BridgeConnectionStatus({
 }: BridgeConnectionStatusProps) {
   const [copied, setCopied] = useState(false);
   const view = bridgeConnectionView(status, paired, errorCode);
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return; // The browser allows no copying here. The code can be selected.
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   return (
     <div className="divide-y divide-border rounded-[0.875rem] border border-border">
       <div className="flex min-h-15 items-center gap-3 px-4 py-2">
@@ -131,12 +140,10 @@ export function BridgeConnectionStatus({
             </code>
             <button
               type="button"
+              data-testid="bridge-copy"
+              data-copied={copied}
               className={kActionClasses}
-              onClick={() => {
-                void navigator.clipboard.writeText(joinCode);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
+              onClick={() => void copy(joinCode)}
             >
               {copied ? (
                 <Check className="size-4.5" aria-hidden="true" />

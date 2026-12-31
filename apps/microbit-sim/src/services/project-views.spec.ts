@@ -36,6 +36,7 @@ import type { InstanceFiberFault } from "./simulator";
 import { heldLocks, openBrowser, waitingFrames } from "./test-only-browser";
 
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim-environment-store");
+const { shippedExamples } = await import("./shipped-examples");
 
 const BUTTON_A_TILE = "tile.sensor->microbit-v2.button-a";
 const BUTTON_B_TILE = "tile.sensor->microbit-v2.button-b";
@@ -703,6 +704,40 @@ describe("the app's store", () => {
 
       await store.closeProject();
       assert.equal(waitingFrames.size, 0);
+    });
+
+    it("lets a bell ring that a press rang by radio, through each change of view and without loading a program", async () => {
+      await store.openCopyOfExample(shippedExamples.find(({ id }) => id === "radio-doorbell")!);
+      const instances = store.simulator.getInstances();
+      const [button, bell] = instances;
+      const loads = instances.map(({ runtime }) => mock.method(runtime, "loadWodalProgramImage").mock);
+      const run = (frames: number) => {
+        for (let i = 0; i < frames; i++) {
+          store.simulator.tick(16);
+        }
+      };
+      const isRinging = () => bell!.snapshot().display.pixels.some((brightness) => brightness > 0);
+      const pressFor = (frames: number) => {
+        button!.microbit.setButtonPressed("A", true);
+        run(frames);
+        button!.microbit.setButtonPressed("A", false);
+      };
+
+      run(5);
+      pressFor(8);
+      store.showAllMicrobits();
+      run(3);
+      assert.ok(isRinging());
+      store.showMicrobit(bell!.id);
+      run(3);
+      assert.ok(isRinging());
+      store.showAllMicrobits();
+      run(300);
+      assert.ok(!isRinging());
+      pressFor(8);
+      run(3);
+      assert.ok(isRinging());
+      assert.ok(loads.every((load) => load.callCount() === 0));
     });
   });
 

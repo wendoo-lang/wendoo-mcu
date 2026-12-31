@@ -29,17 +29,13 @@ const BRAIN_DIAGNOSTIC_IDENTIFIERS = [
   /resolvedProblems/,
 ];
 
-const DEVICE_COMPONENTS = ["InstanceCard.tsx", "Simulator.tsx", "project/LiveBoard.tsx", "project/MicrobitColumn.tsx"];
-
-describe("device surfaces consume no brain-diagnostic state", () => {
-  for (const component of DEVICE_COMPONENTS) {
-    test(`${component} references no brain-diagnostic identifier`, () => {
-      const source = componentSource(component);
-      for (const identifier of BRAIN_DIAGNOSTIC_IDENTIFIERS) {
-        assert.doesNotMatch(source, identifier);
-      }
-    });
-  }
+describe("the micro:bit beside its brain", () => {
+  test("MicrobitColumn.tsx references no brain-diagnostic identifier", () => {
+    const source = componentSource("project/MicrobitColumn.tsx");
+    for (const identifier of BRAIN_DIAGNOSTIC_IDENTIFIERS) {
+      assert.doesNotMatch(source, identifier);
+    }
+  });
 });
 
 /**

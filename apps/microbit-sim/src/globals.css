@@ -137,6 +137,14 @@
   --color-band-rule: #071f22;
   --color-band-shade: #07393e;
   --color-band-border: #2f6a6e;
+  /* On that mat: the frame of a brain and its edge, the cell of a micro:bit in it, and the
+     dashes around what adds one -- app-local. */
+  --color-band-frame: #0b5359;
+  --color-band-frame-edge: #5fa9a6;
+  --color-band-cell: #0a4a50;
+  --color-band-dash: #6fb3ac;
+  /* The mark of a brain that is stopped by a problem -- app-local. */
+  --color-stopped: #ff8a7a;
   --drop-shadow-band-board: 0 12px 0 var(--color-band-shade);
   /* Grounds the micro:bits of a home-screen card stand on -- app-local. */
   --color-card-ground-blue: #2f6f8f;

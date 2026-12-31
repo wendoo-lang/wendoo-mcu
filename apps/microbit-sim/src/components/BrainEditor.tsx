@@ -71,7 +71,7 @@ interface BrainEditorProps {
 
 /** The zoom the editor first opens at, 1 being the rules' own size. A finger needs that size. */
 function openingZoom(): number {
-  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.7;
+  return window.matchMedia("(pointer: coarse)").matches ? 1 : 0.9;
 }
 
 /**

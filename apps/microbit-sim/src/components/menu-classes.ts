@@ -7,3 +7,6 @@ export const kMenuItemClasses =
 
 /** The line between two groups of entries. */
 export const kMenuSeparatorClasses = "mx-0 my-1.5 bg-border";
+
+/** The look of an entry that deletes something. */
+export const kMenuDestructiveItemClasses = `${kMenuItemClasses} text-destructive-ink focus:text-destructive-ink data-highlighted:text-destructive-ink`;

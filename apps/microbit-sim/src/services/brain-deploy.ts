@@ -1,5 +1,6 @@
 import { downloadTextFile, toast } from "@wendoo/ui";
 import { buildWodalProgramImage, checkDeviceStartupFit } from "@wendoo/wodal";
+import { fileStemOf } from "./file-names";
 import { microbitFirmwareHex, microbitFirmwareMetadata } from "./firmware-asset";
 import { patchFirmwareForImage, programJsonFromImage } from "./firmware-deploy";
 import { isRemovableDriveMissingError } from "./folder-host-mode";
@@ -23,11 +24,6 @@ interface FitOverride {
   proceed: () => void;
 }
 
-/** Slugifies a brain name for use as a download filename stem. */
-function filenameSlug(name: string): string {
-  return name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "brain";
-}
-
 /**
  * Takes the brains of the open project out of the app: onto a real micro:bit,
  * and into files. Each brain goes with every edit made so far. What happens, and
@@ -36,21 +32,21 @@ function filenameSlug(name: string): string {
 export class BrainDeploy {
   /** The way brains take to a real micro:bit, which stays the same while the page is open. */
   readonly route: DeployRoute;
-  private writingBrainId: string | undefined;
+  private flashingBrainId: string | undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly source: DeploySource,
-    private readonly flasher: Pick<MicrobitFlasher, "pair" | "flashHex">,
+    private readonly flasher: Pick<MicrobitFlasher, "isPaired" | "pair" | "flashHex">,
     isWebUsbSupported: boolean
   ) {
     this.route = source.flashesViaMicrobitDrive ? "drive" : isWebUsbSupported ? "usb" : "download";
   }
 
-  /** The brain being written to the MICROBIT drive, for `useSyncExternalStore`. One is written at a time. */
-  getWritingBrainId = (): string | undefined => this.writingBrainId;
+  /** The brain being flashed, from the choosing of a micro:bit on, for `useSyncExternalStore`. One is flashed at a time. */
+  getFlashingBrainId = (): string | undefined => this.flashingBrainId;
 
-  /** Subscribes to {@link getWritingBrainId}. Returns an unsubscribe function. */
+  /** Subscribes to {@link getFlashingBrainId}. Returns an unsubscribe function. */
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -58,19 +54,28 @@ export class BrainDeploy {
     };
   };
 
-  /** Asks the person to choose the micro:bit that {@link flash} writes to over WebUSB. */
-  async connect(): Promise<void> {
-    try {
-      await this.flasher.pair();
-      toast.success("micro:bit connected");
-    } catch {
-      // The user dismissed the device chooser; leave the unpaired state as-is.
+  /**
+   * Flashes a brain to a micro:bit over WebUSB, or to the MICROBIT drive where
+   * that is the {@link route}. Without a connected micro:bit the person is asked
+   * to choose one first, which a browser allows only right after a press; choosing
+   * none ends it. Does nothing while a brain is being flashed. A brain that cannot
+   * start on the device is refused, unless `skipFitCheck`.
+   */
+  async flash(brainId: string, skipFitCheck = false): Promise<void> {
+    if (this.flashingBrainId !== undefined) {
+      return;
     }
-  }
-
-  /** Flashes a brain to the connected micro:bit, or to the MICROBIT drive where that is the {@link route}. */
-  async flash(brainId: string): Promise<void> {
-    await (this.route === "drive" ? this.flashToDrive(brainId) : this.flashOverUsb(brainId));
+    this.setFlashingBrainId(brainId);
+    const fitOverride = skipFitCheck
+      ? undefined
+      : { label: "Flash anyway", proceed: () => void this.flash(brainId, true) };
+    try {
+      await (this.route === "drive"
+        ? this.flashToDrive(brainId, fitOverride)
+        : this.flashOverUsb(brainId, fitOverride));
+    } finally {
+      this.setFlashingBrainId(undefined);
+    }
   }
 
   /** Downloads the firmware with the brain in it as a `.hex` file, which a micro:bit takes on its drive. */
@@ -102,16 +107,17 @@ export class BrainDeploy {
     downloadTextFile(text, `${this.fileStem(brainId)}.brain`);
   }
 
-  private async flashOverUsb(brainId: string, skipFitCheck = false): Promise<void> {
-    const hex = this.buildHex(
-      brainId,
-      skipFitCheck ? undefined : { label: "Flash anyway", proceed: () => void this.flashOverUsb(brainId, true) }
-    );
-    if (hex === undefined) {
-      return;
-    }
-    const toastId = toast.loading("Flashing micro:bit...");
+  private async flashOverUsb(brainId: string, fitOverride: FitOverride | undefined): Promise<void> {
+    let toastId: string | number | undefined;
     try {
+      if (!this.flasher.isPaired() && !(await this.flasher.pair())) {
+        return;
+      }
+      const hex = this.buildHex(brainId, fitOverride);
+      if (hex === undefined) {
+        return;
+      }
+      toastId = toast.loading("Flashing micro:bit...");
       await this.flasher.flashHex(hex, (percentage) =>
         toast.loading(`Flashing micro:bit... ${Math.round(percentage)}%`, { id: toastId })
       );
@@ -121,17 +127,10 @@ export class BrainDeploy {
     }
   }
 
-  private async flashToDrive(brainId: string, skipFitCheck = false): Promise<void> {
-    if (this.writingBrainId !== undefined) {
-      return;
-    }
-    this.setWritingBrainId(brainId);
+  private async flashToDrive(brainId: string, fitOverride: FitOverride | undefined): Promise<void> {
     const toastId = toast.loading("Flashing micro:bit...");
     try {
-      const hex = this.buildHex(
-        brainId,
-        skipFitCheck ? undefined : { label: "Flash anyway", proceed: () => void this.flashToDrive(brainId, true) }
-      );
+      const hex = this.buildHex(brainId, fitOverride);
       if (hex === undefined) {
         toast.dismiss(toastId);
         return;
@@ -147,8 +146,6 @@ export class BrainDeploy {
       } else {
         toast.error(`Flash failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId });
       }
-    } finally {
-      this.setWritingBrainId(undefined);
     }
   }
 
@@ -196,11 +193,11 @@ export class BrainDeploy {
 
   /** The name of a brain's files, without their extension. Read it after the brain, whose waiting edits can rename it. */
   private fileStem(brainId: string): string {
-    return filenameSlug(this.source.getBrains().find(({ id }) => id === brainId)?.name ?? "");
+    return fileStemOf(this.source.getBrains().find(({ id }) => id === brainId)?.name ?? "", "brain");
   }
 
-  private setWritingBrainId(brainId: string | undefined): void {
-    this.writingBrainId = brainId;
+  private setFlashingBrainId(brainId: string | undefined): void {
+    this.flashingBrainId = brainId;
     for (const listener of this.listeners) {
       listener();
     }
