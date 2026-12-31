@@ -26,8 +26,8 @@ const { MicrobitSimEnvironmentStore: StoreClass } = await import("@/services/mic
 const { MicrobitSimEnvironmentProvider } = await import("@/contexts/microbit-sim-environment");
 const { BrainDeploy } = await import("@/services/brain-deploy");
 const { AllMicrobits } = await import("./AllMicrobits");
+const { toast } = await import("@wendoo/ui");
 
-const BUTTON_TILE = "tile.sensor->microbit-v2.button-a";
 const CLEAR_TILE = "tile.actuator->microbit-v2.display-clear";
 
 describe("the view of all micro:bits", () => {
@@ -243,7 +243,7 @@ describe("the view of all micro:bits", () => {
     for (const node of page.all("button")) {
       assert.ok(nameOf(node) || node.text);
     }
-    for (const testId of ["deploy-button", "brain-edit", "brain-actions", "brain-problems", "add-microbit"]) {
+    for (const testId of ["deploy-button", "brain-edit", "brain-actions", "add-microbit"]) {
       const names = all(testId).map(nameOf);
       assert.ok(names.length > 0 && names.every((name, i) => name.includes(store.getBrains()[i]!.name)), testId);
     }
@@ -405,59 +405,145 @@ describe("the view of all micro:bits", () => {
     });
   });
 
-  describe("the mark of a brain with problems", () => {
-    /** For each frame whether its mark says stopped, or undefined where it has none, with the rows of each list. */
+  describe("a brain with a problem", () => {
+    const [STOPPED, WARNED] = ["stopped", "warned"];
+
+    /** For each frame what the mark on its Edit says, or undefined where it has none. */
     const marks = () =>
-      all("brain-frame").map((node) => {
-        const [mark] = all("brain-problems", node);
-        return mark && [mark.attributes.get("data-stopped"), all("brain-runtime-fault-row", node).length];
+      all("brain-frame").map((node) => all("brain-problem-mark", node)[0]?.attributes.get("data-trouble"));
+
+    /** For each board whether it is drawn as stopped. */
+    const stoppedBoards = () =>
+      all("microbit-cell").map((cell) => {
+        const board = cell.all("[role=group]")[0]!;
+        const isStopped = board.attributes.has("data-stopped");
+        assert.equal(Boolean(board.childNodes[0]!.style.filter), isStopped);
+        return isStopped;
       });
 
-    it("is there for a brain that is stopped, for one with a warning and for one with a fault, as each comes and goes", async () => {
-      await setBrains(["Stopped", 2], ["Warned", 1], ["Faulty", 1], ["Well", 1]);
-      await addTile(1, RuleSide.When, BUTTON_TILE);
+    async function recordFault(place: number): Promise<void> {
+      const fault = {
+        instanceId: microbitsOf(place)[0]!.id,
+        brainId: brainId(place),
+        err: { tag: "fault", message: "" },
+      };
+      (store as unknown as { recordRuntimeFault(fault: InstanceFiberFault): void }).recordRuntimeFault(
+        fault as unknown as InstanceFiberFault
+      );
+    }
+
+    async function undo(place: number): Promise<void> {
+      store.brainEdits.open(brainId(place))!.history.undo();
+      store.brainEdits.close();
+      await store.brainEdits.flush();
+    }
+
+    it("has a mark on its Edit, one for a stopped brain and one for a warning, as each comes and goes", async () => {
+      await setBrains(["Stopped", 2], ["Warned", 1], ["Well", 1]);
+      await addTile(1, RuleSide.Do, CLEAR_TILE);
       await show();
-      assert.deepEqual(marks(), [undefined, undefined, undefined, undefined]);
+      const names = () => all("brain-edit").map((node) => node.attributes.get("aria-label"));
+      const namesBefore = names();
+      assert.deepEqual(marks(), [undefined, undefined, undefined]);
 
       await act(async () => {
         await addTile(0, RuleSide.When, CLEAR_TILE);
         await addTile(1, RuleSide.Do, CLEAR_TILE);
-        await addTile(1, RuleSide.Do, CLEAR_TILE);
-        const fault = {
-          instanceId: microbitsOf(2)[0]!.id,
-          brainId: brainId(2),
-          fiberId: 1,
-          err: { tag: "fault", message: "" },
-        };
-        (store as unknown as { recordRuntimeFault(fault: InstanceFiberFault): void }).recordRuntimeFault(
-          fault as unknown as InstanceFiberFault
-        );
       });
-      assert.deepEqual(marks(), [["true", 0], ["false", 0], ["false", 1], undefined]);
+      assert.deepEqual(marks(), [STOPPED, WARNED, undefined]);
       assert.deepEqual(
-        all("brain-frame").map((node) => all("brain-diagnostic-row", node).length > 0),
-        [true, true, false, false]
+        names().map((name, i) => name === namesBefore[i]),
+        [false, false, true],
+        "the name of Edit says it too"
       );
-
-      await act(async () => {
-        store.brainEdits.open(brainId(0))!.history.undo();
-        store.brainEdits.close();
-        await store.brainEdits.flush();
-      });
-      assert.equal(marks()[0], undefined);
-    });
-
-    it("leaves the micro:bits as they are, with nothing of the problems on them", async () => {
-      await setBrains(["Lamp", 2]);
-      await addTile(0, RuleSide.When, CLEAR_TILE);
-      await show();
-
-      const texts = store.getBrainDiagnostics(brainId(0)).flatMap(({ message, location }) => [message, location]);
-      assert.ok(texts.length > 0 && texts.every((text) => frame(0).text.includes(text)));
-      for (const cell of all("microbit-cell")) {
-        assert.ok(texts.every((text) => !cell.text.includes(text)));
+      for (const mark of all("brain-problem-mark")) {
+        assert.equal(mark.attributes.get("aria-hidden"), "true");
       }
+
+      await act(() => undo(0));
+      assert.deepEqual(marks(), [undefined, WARNED, undefined]);
     });
+
+    it("has one for a runtime fault only where the project has the console that lists it", async () => {
+      await setBrains(["Faulty", 1], ["Well", 1]);
+      await show();
+      await act(() => recordFault(0));
+      assert.deepEqual(marks(), [undefined, undefined]);
+
+      const content = "export const one = 1;\n";
+      await act(async () =>
+        store.host.applyExternalProjectFileChange({ action: "write", path: "src/one.ts", content, newEtag: "e1" })
+      );
+      assert.deepEqual(marks(), [WARNED, undefined]);
+    });
+
+    it("has every board drawn as stopped where it is, with its buttons, and none for a warning", async () => {
+      await setBrains(["Stopped", 2], ["Warned", 1]);
+      await show();
+      const names = () => all("microbit-cell").map((cell) => cell.all("[role=group]")[0]!.attributes.get("aria-label"));
+      const running = names();
+      assert.deepEqual(stoppedBoards(), [false, false, false]);
+      await act(async () => {
+        await addTile(0, RuleSide.When, CLEAR_TILE);
+        await addTile(1, RuleSide.Do, CLEAR_TILE);
+        await addTile(1, RuleSide.Do, CLEAR_TILE);
+      });
+      assert.deepEqual(stoppedBoards(), [true, true, false]);
+      assert.deepEqual(
+        names().map((name, i) => name === running[i]),
+        [false, false, true]
+      );
+      assert.equal(page.buttons("A").length, 3);
+
+      await act(() => undo(0));
+      assert.deepEqual(stoppedBoards(), [false, false, false]);
+      assert.deepEqual(names(), running);
+    });
+
+    it("leaves the board of a brain that is stopped while it shows a picture with no light and no sound", async () => {
+      await setBrains(["Lamp", 1]);
+      await show();
+      const [{ microbit }] = microbitsOf(0) as [ReturnType<typeof microbitsOf>[0]];
+      const draw = () => act(async () => store.simulator.tick(16));
+      const lit = () => all("board-led").filter((led) => led.attributes.get("data-brightness") !== "0").length;
+      microbit.display.setPixelValue(2, 2, 255);
+      await draw();
+      assert.equal(lit(), 1);
+      await act(() => addTile(0, RuleSide.When, CLEAR_TILE));
+      await draw();
+      assert.deepEqual([lit(), all("board-sound").length], [0, 0]);
+    });
+
+    for (const [webUsb, method] of [
+      [true, "flash"],
+      [false, "downloadHex"],
+    ] as const) {
+      it(`cannot be taken by ${method} to a micro:bit while it is stopped, and says so when that is asked`, async () => {
+        // Ten brains have frames too narrow for the button, so the way stands in their menus.
+        await setBrains(...Array.from({ length: 10 }, (_, i) => [`${i}`, 1] as const));
+        await addTile(0, RuleSide.When, CLEAR_TILE);
+        const deploy = await show({ webUsb });
+        const take = mock.method(deploy, method, async () => {});
+        const told = mock.method(toast, "error", () => "");
+        const entries = () => all("brain-deploy");
+        assert.deepEqual(entries().map(isDisabled), [true, ...new Array(9).fill(false)]);
+        await press(entries()[0]!);
+        assert.deepEqual([take.mock.callCount(), told.mock.callCount()], [0, 1]);
+
+        await act(async () => setBrains(["Stopped", 1], ["Well", 1]));
+        await act(() => addTile(0, RuleSide.When, CLEAR_TILE));
+        const buttons = () => all("deploy-button");
+        assert.deepEqual(buttons().map(isDisabled), [true, false]);
+        assert.ok(!buttons()[0]!.attributes.has("disabled"));
+        await press(buttons()[0]!);
+        assert.deepEqual([take.mock.callCount(), told.mock.callCount()], [0, 2]);
+        await press(buttons()[1]!);
+        assert.deepEqual(take.mock.calls[0]!.arguments, [brainId(1)]);
+
+        await act(() => undo(0));
+        assert.deepEqual(buttons().map(isDisabled), [false, false]);
+      });
+    }
   });
 
   it("offers a brain where the project has none, and nothing else", async () => {

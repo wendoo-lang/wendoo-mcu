@@ -31,6 +31,12 @@ export interface MicrobitBoardProps {
   /** Accessible name of the board. */
   label: string;
   /**
+   * Whether what the micro:bit should run cannot run. The board then has little of
+   * its color left, and its accessible name says so. What it shows and what can be
+   * pressed on it stay as the other props say.
+   */
+  isStopped?: boolean;
+  /**
    * Hears of each input that a press on the drawing puts down or lets up. With
    * it, the board has buttons to press: A, B, the logo and A+B. Without it, the
    * board is a picture that takes neither pointer nor focus.
@@ -42,6 +48,14 @@ export interface MicrobitBoardProps {
   temperature?: BoardReading;
   /** With it, the board can be dragged to tilt and shake it, and has a joystick that does the same. */
   motion?: BoardMotion;
+}
+
+/** Little enough color to tell a stopped board from one that runs, and enough to tell it by its color. */
+const kStoppedFilter = "saturate(.35) contrast(.78) brightness(1.08)";
+
+/** The accessible name of the board `label` while it is stopped. */
+export function stoppedBoardLabel(label: string): string {
+  return `${label}, stopped`;
 }
 
 /**
@@ -59,6 +73,7 @@ export function MicrobitBoard({
   color = "blue",
   soundPlaying = false,
   label,
+  isStopped = false,
   onInputChange,
   lightLevel,
   temperature,
@@ -86,7 +101,8 @@ export function MicrobitBoard({
 
   return (
     <div
-      {...{ role: interactive ? "group" : "img", "aria-label": label }}
+      {...{ role: interactive ? "group" : "img", "aria-label": isStopped ? stoppedBoardLabel(label) : label }}
+      data-stopped={isStopped || undefined}
       className={[
         "relative w-full",
         interactive ? "select-none" : "pointer-events-none",
@@ -104,7 +120,10 @@ export function MicrobitBoard({
             ? "size-full transition-transform duration-350 ease-[cubic-bezier(.2,1.3,.4,1)]"
             : "size-full"
         }
-        style={motion && { transform: `perspective(1100px) ${boardTurn(isDragged ? heldBoard.tilt : kLevel)}` }}
+        style={{
+          ...(motion && { transform: `perspective(1100px) ${boardTurn(isDragged ? heldBoard.tilt : kLevel)}` }),
+          ...(isStopped && { filter: kStoppedFilter }),
+        }}
       >
         <BoardPicture
           leds={leds}

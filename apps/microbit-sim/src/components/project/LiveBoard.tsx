@@ -19,7 +19,8 @@ interface LiveBoardProps {
  * the id of the `instance` as its `key`.
  */
 export function LiveBoard({ instance, label, fingerTurnsBoard }: LiveBoardProps) {
-  const { simulator, boardControls } = useMicrobitSimEnvironment();
+  const store = useMicrobitSimEnvironment();
+  const { simulator, boardControls } = store;
   const controls = useSyncExternalStore(boardControls.subscribe, () => boardControls.of(instance.brainId));
   useSyncExternalStore(simulator.subscribeToFrame, simulator.getFrame);
   // Shows what was set before the next frame, so that quick keys each go on from the last.
@@ -29,6 +30,7 @@ export function LiveBoard({ instance, label, fingerTurnsBoard }: LiveBoardProps)
   return (
     <MicrobitBoard
       label={label}
+      isStopped={store.isBrainStopped(instance.brainId)}
       color={instance.color}
       leds={display.pixels}
       soundPlaying={speaker.playing !== undefined}

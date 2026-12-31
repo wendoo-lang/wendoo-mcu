@@ -1,9 +1,16 @@
 import { useDocsSidebar } from "@wendoo/docs";
-import { type BrainEditingState, BrainEditorDialog, BrainEditorProvider, type EditedBrain } from "@wendoo/ui";
+import {
+  type BrainEditingState,
+  BrainEditorDialog,
+  BrainEditorProvider,
+  type EditedBrain,
+  useBrainEditorConfig,
+} from "@wendoo/ui";
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { buildMicrobitBrainEditorConfig } from "@/brain/editor-config";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { BrainDeploy } from "@/services/brain-deploy";
+import { useBrainConsole } from "./project/BrainConsole";
 
 /**
  * Gives the open project's tiles, libraries and documentation to the brain editor
@@ -78,13 +85,18 @@ function openingZoom(): number {
  * A brain of the open project in the brain editor, which stands in `area` for as
  * long as this is mounted, its edits going live as they are made. It opens in the
  * brain's one editing state. As it goes, or turns to another brain, it ends
- * whatever the assistant is still doing and sends what waits live. Render it in a
+ * whatever the assistant is still doing and sends what waits live. The console
+ * stands under the rules where the project has one. Render it in a
  * {@link ProjectBrainEditorProvider}.
  */
 export function BrainEditor({ brainId, deploy, area, leavesKeyboard, onEditedBrain }: BrainEditorProps) {
   const store = useMicrobitSimEnvironment();
   const { assistant } = store;
   const [editingState, setEditingState] = useState<BrainEditingState | undefined>();
+  const brainConsole = useBrainConsole(brainId);
+  const brokenTileAction = brainConsole?.brokenTileAction;
+  const projectConfig = useBrainEditorConfig();
+  const config = useMemo(() => ({ ...projectConfig, brokenTileAction }), [projectConfig, brokenTileAction]);
   const [zoom, setZoom] = useState(() => store.brainEditorZoom ?? openingZoom());
 
   useEffect(() => {
@@ -101,22 +113,25 @@ export function BrainEditor({ brainId, deploy, area, leavesKeyboard, onEditedBra
 
   return (
     editingState && (
-      <BrainEditorDialog
-        continuous
-        hideFooter
-        neverCloses
-        isOpen
-        onOpenChange={() => {}}
-        area={area}
-        leavesKeyboard={leavesKeyboard}
-        editingState={editingState}
-        zoom={{ value: zoom, onChange: setZoom }}
-        onEditedBrain={onEditedBrain}
-        brainExports={[
-          { label: "Export .hex", run: () => deploy.downloadHex(brainId) },
-          { label: "Export .mcprogram", run: () => deploy.downloadProgram(brainId) },
-        ]}
-      />
+      <BrainEditorProvider config={config}>
+        <BrainEditorDialog
+          continuous
+          hideFooter
+          neverCloses
+          isOpen
+          onOpenChange={() => {}}
+          area={area}
+          leavesKeyboard={leavesKeyboard}
+          editingState={editingState}
+          zoom={{ value: zoom, onChange: setZoom }}
+          panelUnderRules={brainConsole?.panel}
+          onEditedBrain={onEditedBrain}
+          brainExports={[
+            { label: "Export .hex", run: () => deploy.downloadHex(brainId) },
+            { label: "Export .mcprogram", run: () => deploy.downloadProgram(brainId) },
+          ]}
+        />
+      </BrainEditorProvider>
     )
   );
 }

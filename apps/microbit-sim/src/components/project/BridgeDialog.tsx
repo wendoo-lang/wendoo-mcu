@@ -4,7 +4,6 @@ import { BookOpen } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import { BridgeConnectionStatus, BridgeViewMark, bridgeConnectionView } from "../BridgeConnectionStatus";
-import { CompileDiagnosticsConsole } from "../CompileDiagnosticsConsole";
 
 /** The open project's bridge as the store has it: whether it is switched on, and its connection. */
 function useBridge() {
@@ -24,17 +23,12 @@ export function BridgeStateMark() {
 }
 
 /**
- * The VS Code bridge of the open project: its switch and its connection, the way
- * to the page about it, and what the latest compile of the project found wrong.
- * Its top edge stays where it is as its content grows.
+ * The VS Code bridge of the open project: its switch and its connection, and the
+ * way to the page about it. Its top edge stays where it is as its content grows.
  */
 export function BridgeDialog({ onClose }: { onClose: () => void }) {
   const store = useMicrobitSimEnvironment();
   const { bridgeEnabled, ...connection } = useBridge();
-  const compileDiagnostics = useSyncExternalStore(
-    store.subscribeToCompileDiagnostics,
-    store.getCompileDiagnosticsSnapshot
-  );
   const { open: openDocs, navigateToEntry } = useDocsSidebar();
   return (
     <Dialog
@@ -82,12 +76,6 @@ export function BridgeDialog({ onClose }: { onClose: () => void }) {
           <BookOpen aria-hidden="true" className="size-4.5" />
           How to connect VS Code
         </button>
-        {compileDiagnostics.length > 0 && (
-          <section className="mt-2.5 border-t border-border pt-4">
-            <h3 className="mb-2 font-medium">Build issues</h3>
-            <CompileDiagnosticsConsole diagnostics={compileDiagnostics} />
-          </section>
-        )}
       </DialogContent>
     </Dialog>
   );

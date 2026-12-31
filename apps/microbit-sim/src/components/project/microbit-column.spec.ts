@@ -302,6 +302,17 @@ describe("the assistant in the column of one micro:bit", () => {
       assert.deepEqual(changes, ["A down", "A up", "B down", "B up"]);
     });
 
+    it("is drawn as stopped, and named so, while the brain is", async () => {
+      await showFull();
+      const board = () => smallBoard()!.all("[role=img]")[0]!;
+      const nameRunning = smallBoard()!.attributes.get("aria-label");
+      assert.ok(!board().attributes.has("data-stopped"));
+      mock.method(store, "isBrainStopped", () => true);
+      await act(async () => store.simulator.tick(16));
+      assert.ok(board().attributes.has("data-stopped"));
+      assert.notEqual(smallBoard()!.attributes.get("aria-label"), nameRunning);
+    });
+
     it("lets go of what is held as the size changes, to it and from it", async () => {
       const changes = await showFull();
       await send("pointerdown", page.buttons("A")[0]!, pointer);

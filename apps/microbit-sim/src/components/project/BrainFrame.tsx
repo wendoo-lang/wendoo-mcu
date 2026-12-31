@@ -12,13 +12,16 @@ import { BrainMenu } from "./BrainMenu";
 import { type FramePlace, kFrameMeasures } from "./boards-layout";
 import { DeployButton } from "./DeployButton";
 import { MicrobitCell } from "./MicrobitCell";
-import { ProblemMark } from "./ProblemMark";
+import { ProblemMark, useBrainTrouble } from "./ProblemMark";
 
 /** From this width on, in CSS pixels, a frame has room for the words on Flash and Edit beside a name of eight letters. */
 const kRoomForWords = 430;
 
 /** A frame narrower than this, in CSS pixels, has no room for a Flash button beside such a name. */
 const kRoomForFlash = 315;
+
+/** What Edit says of what troubles its brain. */
+const kEditNotes = { stopped: "A problem stops this brain", warned: "This brain has a warning" } as const;
 
 interface BrainFrameProps {
   brain: BrainRecord;
@@ -52,6 +55,7 @@ export function BrainFrame({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { border, paddingTop, padding, nameRow, cellGap, cellPadding, addRow } = kFrameMeasures;
   const { id, name } = brain;
+  const trouble = useBrainTrouble(id);
   const hasWords = place.width >= kRoomForWords;
   const hasFlash = place.width >= kRoomForFlash;
   // The field of a name takes the place of the buttons where they leave it too little.
@@ -99,15 +103,15 @@ export function BrainFrame({
             <button
               type="button"
               data-testid="brain-edit"
-              aria-label={`Edit ${name}`}
-              title={`Edit ${name}`}
+              aria-label={`Edit ${name}${trouble ? `. ${kEditNotes[trouble]}` : ""}`}
+              title={trouble ? kEditNotes[trouble] : `Edit ${name}`}
               className={`inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.75 rounded-full bg-white text-[0.9375rem] font-semibold text-band-shade transition-colors hover:bg-white/85 ${hasWords ? "pr-4 pl-3" : ""}`}
               onClick={onEdit}
             >
               <Pencil aria-hidden="true" className="size-4.25" />
               {hasWords && "Edit"}
             </button>
-            <ProblemMark brain={brain} />
+            {trouble && <ProblemMark trouble={trouble} />}
           </span>
         )}
         <BrainMenu

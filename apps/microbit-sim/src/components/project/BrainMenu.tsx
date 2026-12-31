@@ -54,8 +54,8 @@ export function BrainMenu({ brain, deploy, hasDeployEntry, onRename, onDelete, r
           <>
             <DropdownMenuItem
               data-testid="brain-deploy"
-              disabled={isUnavailable}
-              className={kMenuItemClasses}
+              aria-disabled={isUnavailable}
+              className={`${kMenuItemClasses} aria-disabled:opacity-60`}
               onClick={runDeploy}
             >
               <DeployIcon aria-hidden="true" className={iconClasses} />

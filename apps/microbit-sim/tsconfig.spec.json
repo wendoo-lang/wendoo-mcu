@@ -13,15 +13,12 @@
     "src/extension-tests/**/*.ts",
     "../../external/wendoo-lang/packages/docs/src/**/*.tsx",
     "../../external/wendoo-lang/packages/assistant-panel/src/**/*.tsx",
-    "../../external/wendoo-lang/packages/ui/src/brain-editor/BrainEditorContext.tsx",
-    "../../external/wendoo-lang/packages/ui/src/brain-editor/EditedBrainContext.tsx",
+    "../../external/wendoo-lang/packages/ui/src/brain-editor/**/*.tsx",
     "../../external/wendoo-lang/packages/ui/src/markdown/**/*.tsx",
     "src/brain/image-literal-type.tsx",
     "src/components/project/AssistantSidePanel.tsx",
     "src/components/BoardsDrawing.tsx",
-    "src/components/BrainDiagnostics.tsx",
     "src/components/BridgeConnectionStatus.tsx",
-    "src/components/CompileDiagnosticsConsole.tsx",
     "src/components/ConsoleOutputList.tsx",
     "src/components/ConfirmDialog.tsx",
     "src/components/Modal.tsx",
@@ -38,6 +35,7 @@
     "src/components/microbit-board/Overlay.tsx",
     "src/components/project/AllMicrobits.tsx",
     "src/components/project/AssistantSizeArrow.tsx",
+    "src/components/project/BrainConsole.tsx",
     "src/components/project/BrainFrame.tsx",
     "src/components/project/BrainMenu.tsx",
     "src/components/project/ColorMark.tsx",
@@ -54,5 +52,5 @@
     "src/components/project/RoundIconButton.tsx",
     "src/components/project/SmallLiveBoard.tsx"
   ],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist", "../../external/wendoo-lang/packages/ui/src/**/*.spec.tsx"]
 }

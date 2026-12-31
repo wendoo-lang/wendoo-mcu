@@ -66,7 +66,7 @@ import { type AppSettings, loadAppSettings, normalizeAppSettings, persistAppSett
 import { assistantProviders } from "./assistant-providers";
 import { clearBindingToken, loadBindingToken, saveBindingToken } from "./binding-token-persistence";
 import { BoardControlsByBrain } from "./board-controls";
-import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
+import { type BrainRuntimeFault, flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards, parseCardBoards } from "./card-boards";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
 import { microbitLibraryOfferToasts } from "./library-offer-toasts";
@@ -87,6 +87,7 @@ import {
   translateMicrobitSimAppChunk,
 } from "./project-io";
 import { colorOfAddedMicrobit, completeBrainList, microbitColorsOf } from "./project-microbits";
+import { holdsTypeScript } from "./project-typescript";
 import type { ShippedExample } from "./shipped-examples";
 import { type InstanceFiberFault, MicrobitSimulator, type SimulatorInstance } from "./simulator";
 import { SpeakerAudio } from "./speaker-audio";
@@ -102,6 +103,8 @@ const microbitMounts: readonly Mount[] = [];
 
 /** Volume name a micro:bit in mass-storage mode mounts as. */
 const MICROBIT_VOLUME_NAME = "MICROBIT";
+
+const NO_FAULTS: readonly BrainRuntimeFault[] = [];
 
 /** A brain's id and current display name, read from its definition, for the brain-list UI. */
 export interface BrainRecord {
@@ -215,13 +218,15 @@ export class MicrobitSimEnvironmentStore {
   private readonly _brainsListeners = new Set<() => void>();
   private readonly _activeProjectListeners = new Set<() => void>();
 
-  /** Bounded per-brain buffer of the latest VM fiber faults, newest last. Keyed by brain id. */
-  private readonly _runtimeFaults = new Map<string, readonly BrainDiagnosticEntry[]>();
+  /** Bounded per-brain buffer of different VM fiber faults, the latest to appear last. Keyed by brain id. */
+  private readonly _runtimeFaults = new Map<string, readonly BrainRuntimeFault[]>();
   private _runtimeFaultsRevision = 0;
   private readonly _runtimeFaultsListeners = new Set<() => void>();
 
   /** Maximum faults retained per brain in {@link _runtimeFaults}; older faults are dropped. */
   private static readonly RUNTIME_FAULT_CAP = 20;
+
+  private _hasTypeScript = false;
 
   private _appSettings: AppSettings = loadAppSettings();
   private readonly _appSettingsListeners = new Set<AppSettingsListener>();
@@ -328,6 +333,13 @@ export class MicrobitSimEnvironmentStore {
       onMotionGone: (brainId) => this.setLevel(brainId),
     });
     this.host.subscribeToDocRevision(() => this.boardControls.update(this._brainIds));
+    this.subscribeToHasTypeScript(() => {
+      this._hasTypeScript =
+        this.host.activeProjectManifest !== undefined &&
+        [this.projectFileSystem.exportSnapshot(), ...this.host.installedExtensionContent.values()].some((files) =>
+          holdsTypeScript(files.keys())
+        );
+    });
     // The instance-list listener fires on fleet changes (add/remove/flash), not on per-tick device updates.
     this.simulator.subscribeToInstances(() => {
       this.settleMicrobitView();
@@ -591,12 +603,29 @@ export class MicrobitSimEnvironmentStore {
     this.settleMicrobitView();
   }
 
-  /** Turns to the view of one, on the first micro:bit of the brain `brainId`, as {@link showMicrobit} does. */
+  /**
+   * Turns to the view of one, on the first micro:bit of the brain `brainId`, as {@link showMicrobit}
+   * does. The brain opens at the page of its first problem, or, without one on a page, where it was left.
+   */
   showBrain(brainId: string): void {
     const first = this.simulator.getInstances().find((instance) => instance.brainId === brainId);
     if (first) {
+      const pageId = this.pageOfFirstProblem(brainId);
+      if (pageId !== undefined) {
+        this.brainEdits.open(brainId)?.showPageOfId(pageId);
+      }
       this.showMicrobit(first.id);
     }
+  }
+
+  /** Id of the first page of a brain with a problem on it: one that stops the brain, where it is stopped. */
+  private pageOfFirstProblem(brainId: string): string | undefined {
+    const isStopped = this.isBrainStopped(brainId);
+    const pagesWithProblem = this.getBrainDiagnostics(brainId)
+      .filter(({ severity }) => !isStopped || severity === "error")
+      .map(({ pageId }) => pageId);
+    const pages = this.host.getCachedBrain(brainId)?.pages().toArray() ?? [];
+    return pages.map((page) => page.pageId()).find((pageId) => pagesWithProblem.includes(pageId));
   }
 
   /** Turns to the view of all micro:bits. */
@@ -844,9 +873,7 @@ export class MicrobitSimEnvironmentStore {
     this.simulator.setInstances(this.simulator.getInstances().filter(({ brainId }) => brainId !== id));
     this.rebuildBrains();
     this.notifyBrainsChanged();
-    if (this._runtimeFaults.delete(id)) {
-      this.notifyRuntimeFaultsChanged();
-    }
+    this.forgetRuntimeFaults(id);
     await this.persistBrainList();
   }
 
@@ -954,7 +981,9 @@ export class MicrobitSimEnvironmentStore {
   reflashBrain(brainId: string): void {
     const input = this.buildInputForBrain(brainId);
     if (input) {
-      this.simulator.reflash(brainId, input);
+      if (this.simulator.reflash(brainId, input)) {
+        this.forgetRuntimeFaults(brainId);
+      }
       this.boardControls.update(this._brainIds);
     }
   }
@@ -1063,12 +1092,13 @@ export class MicrobitSimEnvironmentStore {
   }
 
   /**
-   * The bounded buffer of recent VM fiber faults raised by instances flashed
-   * from this brain, newest last, verbatim. These are transient runtime events.
-   * Empty when the brain has no recorded faults.
+   * The bounded buffer of VM fiber faults raised by the micro:bits of this brain,
+   * the latest to appear last, verbatim. One that repeats, on whichever micro:bit, is in it once.
+   * Empty when the brain has no recorded faults. The same array until a fault is recorded or
+   * dropped, with {@link subscribeToRuntimeFaults} for `useSyncExternalStore`.
    */
-  getBrainRuntimeFaults(brainId: string): readonly BrainDiagnosticEntry[] {
-    return this._runtimeFaults.get(brainId) ?? [];
+  getBrainRuntimeFaults(brainId: string): readonly BrainRuntimeFault[] {
+    return this._runtimeFaults.get(brainId) ?? NO_FAULTS;
   }
 
   /** Subscribes to runtime-fault buffer changes for `useSyncExternalStore`. Returns an unsubscribe function. */
@@ -1079,24 +1109,38 @@ export class MicrobitSimEnvironmentStore {
     };
   };
 
-  /** Snapshot of the current runtime-fault revision for `useSyncExternalStore`; bumped on each recorded fault. */
+  /** Snapshot of the current runtime-fault revision for `useSyncExternalStore`; bumped as a fault is recorded or dropped. */
   getRuntimeFaultsRevision = (): number => {
     return this._runtimeFaultsRevision;
   };
 
-  /** Appends a fiber fault to its brain's bounded buffer and notifies subscribers. Faults with no brain are dropped. */
+  /**
+   * Appends a fiber fault to its brain's bounded buffer and notifies subscribers. Does nothing for a
+   * fault with no brain, and for one of the code and message of a fault in the buffer.
+   */
   private recordRuntimeFault(fault: InstanceFiberFault): void {
     if (!fault.brainId) {
       return;
     }
-    const existing = this._runtimeFaults.get(fault.brainId) ?? [];
-    const next = [...existing, runtimeFaultToEntry(fault)];
+    const existing = this.getBrainRuntimeFaults(fault.brainId);
+    const recorded = runtimeFaultToEntry(fault);
+    if (existing.some(({ code, message }) => code === recorded.code && message === recorded.message)) {
+      return;
+    }
+    const next = [...existing, recorded];
     const capped =
       next.length > MicrobitSimEnvironmentStore.RUNTIME_FAULT_CAP
         ? next.slice(next.length - MicrobitSimEnvironmentStore.RUNTIME_FAULT_CAP)
         : next;
     this._runtimeFaults.set(fault.brainId, capped);
     this.notifyRuntimeFaultsChanged();
+  }
+
+  /** Drops the faults of the brain `brainId`, which is gone or runs another program now. */
+  private forgetRuntimeFaults(brainId: string): void {
+    if (this._runtimeFaults.delete(brainId)) {
+      this.notifyRuntimeFaultsChanged();
+    }
   }
 
   private notifyRuntimeFaultsChanged(): void {
@@ -1180,6 +1224,25 @@ export class MicrobitSimEnvironmentStore {
   /** Snapshot of the current doc revision for `useSyncExternalStore`. */
   getDocRevisionSnapshot = (): number => {
     return this.host.getDocRevisionSnapshot();
+  };
+
+  /**
+   * Whether the open project has TypeScript of its own, or a library with TypeScript that the person
+   * installed, for `useSyncExternalStore`.
+   */
+  getHasTypeScript = (): boolean => {
+    return this._hasTypeScript;
+  };
+
+  /** Subscribes to {@link getHasTypeScript}. Returns an unsubscribe function. */
+  subscribeToHasTypeScript = (listener: () => void): (() => void) => {
+    // A file of the project changes the one, a library the other.
+    const unsubscribers = [this.host.subscribeToVfsRevision(listener), this.host.subscribeToDocRevision(listener)];
+    return () => {
+      for (const unsubscribe of unsubscribers) {
+        unsubscribe();
+      }
+    };
   };
 
   // -- Extension resolution warnings (delegate) --
@@ -1339,6 +1402,9 @@ export class MicrobitSimEnvironmentStore {
     }
     for (const brainId of removed) {
       this.brainEdits.forget(brainId);
+    }
+    for (const brainId of [...changed, ...removed]) {
+      this.forgetRuntimeFaults(brainId);
     }
     await this.restoreBrainList(this.activeProjectId(), changed);
   }

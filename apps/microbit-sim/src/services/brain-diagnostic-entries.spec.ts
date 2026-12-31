@@ -16,7 +16,6 @@ describe("runtimeFaultToEntry", () => {
   const baseFault = (err: InstanceFiberFault["err"]): InstanceFiberFault => ({
     instanceId: "instance-1",
     brainId: "brain-1",
-    fiberId: 7,
     err,
   });
 

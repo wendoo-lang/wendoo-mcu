@@ -30,7 +30,7 @@ export function DeployButton({ deploy, brain, look }: DeployButtonProps) {
       data-testid="deploy-button"
       aria-label={label}
       title={label}
-      // Not `disabled`, which would drop the keyboard while a brain is flashed.
+      // Not `disabled`, which would drop the keyboard while a brain is flashed, and the press that asks why.
       aria-disabled={isUnavailable}
       onClick={run}
       className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-primary text-[0.9375rem] font-semibold whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/85 aria-disabled:cursor-default aria-disabled:opacity-60 ${classes.button}`}

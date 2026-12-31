@@ -1,47 +1,51 @@
-/** One row of a console-output list: a location prefix and the message text. */
+import type { Ref } from "react";
+
+/** One row of a console-output list: how severe it is, where it is, and the message text. */
 export interface ConsoleOutputRow {
-  /** Location prefix rendered before the message (a rule path, a `path:line:col`). */
+  readonly severity: "error" | "warning" | "info";
+  /** Where it is, before the message: a `path:line:col`, or the name of a brain. */
   readonly location: string;
   /** The message text; wraps in full, never truncated. */
   readonly message: string;
 }
 
+const kSeverityClasses: Readonly<Record<ConsoleOutputRow["severity"], string>> = {
+  error: "text-stopped",
+  warning: "text-warning",
+  info: "",
+};
+
 interface ConsoleOutputListProps {
   /** The rows to list, in order. */
   rows: readonly ConsoleOutputRow[];
-  /** Maximum visible single-line rows before the region scrolls. */
-  maxVisibleRows: 5 | 10;
-  /** Test id of the list container. */
-  testId: string;
-  /** Test id of each row. */
-  rowTestId: string;
-  /** Additional container classes for per-surface framing. */
-  className?: string;
+  /** Accessible name of the list. */
+  label: string;
+  /** The list, which can take the keyboard to be scrolled. */
+  ref?: Ref<HTMLUListElement>;
 }
 
-/**
- * Console-output list: dense monospace rows on the panel surface, selectable
- * for copying. Messages line-wrap in full; the region has a fixed maximum
- * height of `maxVisibleRows` single-line rows and scrolls beyond it, so a
- * long list never pushes the page further.
- */
-export function ConsoleOutputList({ rows, maxVisibleRows, testId, rowTestId, className }: ConsoleOutputListProps) {
-  const heightClass = maxVisibleRows === 10 ? "max-h-80" : "max-h-40";
+/** Console output: dense monospace rows, selectable for copying, that fill the height of what they stand in and scroll. */
+export function ConsoleOutputList({ rows, label, ref }: ConsoleOutputListProps) {
   return (
     <ul
-      data-testid={testId}
-      data-maxrows={maxVisibleRows}
-      className={`${heightClass} select-text overflow-y-auto bg-panel px-3 py-1 font-mono text-xs leading-5 text-muted-foreground ${className ?? ""}`}
+      ref={ref}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by the keyboard
+      tabIndex={0}
+      aria-label={label}
+      data-testid="console-output"
+      className="size-full select-text overflow-y-auto px-4 pt-1 pb-3 font-mono text-[0.8125rem] leading-relaxed text-muted-foreground -outline-offset-2"
     >
-      {rows.map((row, index) => (
+      {rows.map(({ severity, location, message }, index) => (
         <li
           // Console rows carry no identity; the stable key is their position.
           // biome-ignore lint/suspicious/noArrayIndexKey: rows re-render as one unit
           key={index}
-          data-testid={rowTestId}
-          className="wrap-break-word py-0.5"
+          data-testid="console-output-row"
+          data-severity={severity}
+          className="wrap-anywhere py-0.75"
         >
-          <span className="text-foreground/80">{row.location}:</span> {row.message}
+          <span className={kSeverityClasses[severity]}>{severity}</span>{" "}
+          <span className="text-foreground">{location}:</span> {message}
         </li>
       ))}
     </ul>

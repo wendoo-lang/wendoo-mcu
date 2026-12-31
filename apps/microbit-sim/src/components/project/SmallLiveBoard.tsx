@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { SimulatorInstance } from "@/services/simulator";
 import { BoardKey } from "../microbit-board/BoardKey";
-import { MicrobitBoard } from "../microbit-board/MicrobitBoard";
+import { MicrobitBoard, stoppedBoardLabel } from "../microbit-board/MicrobitBoard";
 import { useBoardHolds } from "../microbit-board/use-board-holds";
 import { setLiveInput } from "./live-inputs";
 
@@ -20,7 +20,8 @@ interface SmallLiveBoardProps {
  * `instance` as its `key`.
  */
 export function SmallLiveBoard({ instance, label, onShowWhole }: SmallLiveBoardProps) {
-  const { simulator } = useMicrobitSimEnvironment();
+  const store = useMicrobitSimEnvironment();
+  const { simulator } = store;
   useSyncExternalStore(simulator.subscribeToFrame, simulator.getFrame);
   const [down, setDown] = useState({ A: false, B: false });
   const holds = useBoardHolds((input, isDown) => {
@@ -28,11 +29,12 @@ export function SmallLiveBoard({ instance, label, onShowWhole }: SmallLiveBoardP
     setLiveInput(instance.microbit, input, isDown);
   });
   const { display, speaker } = instance.snapshot();
+  const isStopped = store.isBrainStopped(instance.brainId);
   return (
     <div className="flex shrink-0 items-center gap-3">
       <button
         type="button"
-        aria-label={`Show the whole board of ${label}`}
+        aria-label={`Show the whole board of ${isStopped ? stoppedBoardLabel(label) : label}`}
         title="Show the whole board"
         data-testid="show-whole-board"
         onClick={onShowWhole}
@@ -40,6 +42,7 @@ export function SmallLiveBoard({ instance, label, onShowWhole }: SmallLiveBoardP
       >
         <MicrobitBoard
           label={label}
+          isStopped={isStopped}
           color={instance.color}
           leds={display.pixels}
           down={down}

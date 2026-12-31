@@ -416,11 +416,13 @@ describe("library uninstall -> offer reinstall -- production store wiring", () =
     const { store, embedRecord, brainId, instanceId } = await seedRestartedFlashedProject();
     try {
       assert.deepEqual(store.getBrainDiagnostics(brainId), [], "the healthy brain carries no error-badge state");
+      assert.equal(store.getHasTypeScript(), true, "an installed library with TypeScript counts as TypeScript");
       const revisionBeforeUninstall = store.getBrainDiagnosticsRevision();
       const uninstall = await uninstallCutebot(store, embedRecord);
       // The uninstall is the transaction that degrades the brain: its report
       // carries the brain-located new problems the toast surfaces.
       assert.equal(uninstall.report?.committed, true);
+      assert.equal(store.getHasTypeScript(), false, "the libraries that come with the app do not");
       assert.equal(uninstall.report?.outcome.kind, "worsened", "removing an in-use library worsens the outcome");
       assert.ok(
         uninstall.report?.outcome.newProblems.some((problem) => problem.location === brainId),
@@ -450,6 +452,7 @@ describe("library uninstall -> offer reinstall -- production store wiring", () =
       );
       assert.ok(reinstall.ok && reinstall.action.ok, "the offer reinstall runs");
       assert.equal(reinstall.report?.committed, true, "the offer reinstall transaction commits");
+      assert.equal(store.getHasTypeScript(), true, "nor does the count miss a library that is installed later");
       await settle();
 
       // The heal: the reinstall's recompile re-flashed the associated instance

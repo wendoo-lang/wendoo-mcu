@@ -19,7 +19,12 @@ export class StandInNode {
   /** The selected range of a field, which React keeps through an update. */
   selectionStart = 0;
   selectionEnd = 0;
-  private readonly listeners: { type: string; capture: boolean; listener: (event: object) => void }[] = [];
+  /** Of the document: its body, which is the document itself. */
+  body: StandInNode = this;
+  /** Of the document: its fonts, all of them loaded. */
+  readonly fonts = { status: "loaded" };
+  readonly offsetWidth = 0;
+  private listeners: { type: string; capture: boolean; listener: (event: object) => void }[] = [];
 
   constructor(name: string, namespace = "http://www.w3.org/1999/xhtml", ownerDocument?: StandInNode, nodeType = 1) {
     this.nodeName = name;
@@ -72,6 +77,10 @@ export class StandInNode {
   removeChild(child: StandInNode): void {
     this.childNodes.splice(this.childNodes.indexOf(child), 1);
     child.parentNode = null;
+    const { activeElement } = this.ownerDocument;
+    if (activeElement && child.contains(activeElement)) {
+      this.ownerDocument.activeElement = null;
+    }
   }
 
   addEventListener(type: string, listener: (event: object) => void, options: boolean | { capture?: boolean }): void {
@@ -79,7 +88,20 @@ export class StandInNode {
     this.listeners.push({ type, capture, listener });
   }
 
-  removeEventListener(): void {}
+  removeEventListener(type: string, listener: (event: object) => void, options: boolean | { capture?: boolean }): void {
+    const capture = typeof options === "boolean" ? options : Boolean(options?.capture);
+    this.listeners = this.listeners.filter(
+      (entry) => entry.type !== type || entry.capture !== capture || entry.listener !== listener
+    );
+  }
+
+  get isConnected(): boolean {
+    return this.ownerDocument.contains(this);
+  }
+
+  querySelector(selectors: string): StandInNode | null {
+    return this.all(selectors)[0] ?? null;
+  }
 
   /** The document of a page has no root element. Each node is its own document's root. */
   get documentElement(): StandInNode {
@@ -164,6 +186,8 @@ export function openStandInPage(): StandInNode {
     document,
     HTMLIFrameElement: class {},
     event: undefined,
+    setTimeout,
+    clearTimeout,
   });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.createElement("div");

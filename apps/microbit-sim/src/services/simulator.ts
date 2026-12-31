@@ -36,9 +36,6 @@ export interface InstanceFiberFault {
   /** Brain the faulting instance runs. */
   readonly brainId: string;
 
-  /** Id of the fiber that faulted. */
-  readonly fiberId: number;
-
   /** The VM error value, carrying the fault code and message verbatim. */
   readonly err: ErrorValue;
 }
@@ -106,8 +103,7 @@ export class SimulatorInstance implements InstanceIdentity {
       ...(onFiberFault
         ? {
             vmEvents: {
-              onFiberFault: ({ fiberId, err }) =>
-                onFiberFault({ instanceId: this.id, brainId: this.brainId, fiberId, err }),
+              onFiberFault: ({ err }) => onFiberFault({ instanceId: this.id, brainId: this.brainId, err }),
             },
           }
         : {}),
@@ -208,16 +204,19 @@ export class MicrobitSimulator {
 
   /**
    * Builds `input` and loads it onto every instance of `brainId` that does not run
-   * the same program already. Those that do run on.
+   * the same program already. Those that do run on. Answers whether any did not.
    */
-  reflash(brainId: string, input: WodalBuildInput): void {
+  reflash(brainId: string, input: WodalBuildInput): boolean {
     const program = buildProgram(input);
+    let hasLoaded = false;
     for (const instance of this.instances_) {
       const runsIt = program.json !== undefined && instance.programJson === program.json;
       if (instance.brainId === brainId && !runsIt) {
         this.load(instance, program);
+        hasLoaded = true;
       }
     }
+    return hasLoaded;
   }
 
   /** Loads what a build gave onto `instance`, or stops it where the build failed, and records the flash state. */

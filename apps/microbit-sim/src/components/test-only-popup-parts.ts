@@ -1,4 +1,4 @@
-/** The parts of Radix's menus, pop-overs and dialogs that `test-only-popups` puts in their place. */
+/** The parts of Radix's menus and dialogs that `test-only-popups` puts in their place. */
 
 import {
   type ComponentProps,
@@ -55,7 +55,7 @@ export function Item({ disabled, onClick, ...props }: ComponentProps<"div"> & { 
   return createElement("div", {
     role: "menuitem",
     ...props,
-    "aria-disabled": disabled,
+    "aria-disabled": disabled ?? props["aria-disabled"],
     onClick: (event) => {
       if (!disabled) {
         onClick?.(event);

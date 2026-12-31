@@ -306,10 +306,7 @@ describe("the app's store", () => {
       await store.switchProject(first.id);
       const stopAll = mock.method(store.assistant, "stopAll");
       const brainId = store.getBrains()[0]!.id;
-      const fault = { instanceId: "any", brainId, fiberId: 1, err: { tag: "fault", message: "" } };
-      (store as unknown as { recordRuntimeFault(fault: InstanceFiberFault): void }).recordRuntimeFault(
-        fault as unknown as InstanceFiberFault
-      );
+      recordFault(store, brainId);
       assert.equal(waitingFrames.size, 1);
       assert.equal(store.getBrainRuntimeFaults(brainId).length, 1);
 
@@ -895,6 +892,14 @@ describe("the app's store", () => {
   });
 });
 
+/** Have a fault of the brain `brainId` recorded as one of its micro:bits raises it. */
+function recordFault(store: MicrobitSimEnvironmentStore, brainId: string): void {
+  const fault = { instanceId: "any", brainId, err: { tag: "fault", message: "" } };
+  (store as unknown as { recordRuntimeFault(fault: InstanceFiberFault): void }).recordRuntimeFault(
+    fault as unknown as InstanceFiberFault
+  );
+}
+
 describe("the app's store in folder host mode", () => {
   /** The text of each manifest the app wrote into the folder, in order. */
   let manifestWrites: string[];
@@ -1083,6 +1088,30 @@ describe("the app's store in folder host mode", () => {
 
     assert.equal(store.brainEdits.open(id), undefined);
     assert.ok(!(id in lastManifest().brains));
+  });
+
+  it("forgets the faults of a brain changed or deleted from outside, and no others", async () => {
+    await store.initialize();
+    const [changed, deleted, untouched] = [
+      await store.addBrain("Changed"),
+      await store.addBrain("Deleted"),
+      await store.addBrain("Untouched"),
+    ];
+    for (const id of [changed, deleted, untouched]) {
+      recordFault(store, id);
+    }
+    const heard = mock.fn();
+    store.subscribeToRuntimeFaults(heard);
+    const manifest = lastManifest();
+    manifest.brains[changed].name = "Renamed";
+    delete manifest.brains[deleted];
+    await writeFromOutside(manifest, listedBrains(manifest));
+
+    assert.deepEqual(
+      [changed, deleted, untouched].map((id) => store.getBrainRuntimeFaults(id).length),
+      [0, 0, 1]
+    );
+    assert.ok(heard.mock.callCount() > 0);
   });
 
   it("restarts the micro:bits of a brain changed from outside, and drops those of a deleted one", async () => {

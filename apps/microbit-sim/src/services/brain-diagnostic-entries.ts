@@ -13,14 +13,21 @@ export function flashDiagnosticToEntry(diagnostic: FlashDiagnostic): BrainDiagno
   return { code: 0, location: diagnostic.code, message: diagnostic.message };
 }
 
+/** What went wrong in a brain as it ran, whichever of its micro:bits it was on. */
+export interface BrainRuntimeFault {
+  /** The VM's code of the error. */
+  readonly code: number;
+  readonly message: string;
+}
+
 /**
- * Maps a VM fiber fault into a {@link BrainDiagnosticEntry} for the brain
- * runtime-fault panel. The error's own message is used verbatim when present;
- * a fault with no usable message gets a synthesized message naming its code.
+ * Maps a VM fiber fault into a {@link BrainRuntimeFault} of its brain. The
+ * error's own message is used verbatim when present; a fault with no usable
+ * message gets a synthesized message naming its code.
  *
  * @param fault - The runtime fiber fault to map.
  */
-export function runtimeFaultToEntry(fault: InstanceFiberFault): BrainDiagnosticEntry {
+export function runtimeFaultToEntry(fault: InstanceFiberFault): BrainRuntimeFault {
   const message = fault.err.message.trim().length > 0 ? fault.err.message : `Runtime fault (code ${fault.err.code}).`;
-  return { code: fault.err.code, location: `fiber ${fault.fiberId}`, message };
+  return { code: fault.err.code, message };
 }
