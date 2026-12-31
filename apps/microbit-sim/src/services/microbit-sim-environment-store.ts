@@ -64,6 +64,7 @@ import { type AppSettings, loadAppSettings, normalizeAppSettings, persistAppSett
 import { assistantProviders } from "./assistant-providers";
 import { loadBindingToken, saveBindingToken } from "./binding-token-persistence";
 import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
+import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards, parseCardBoards } from "./card-boards";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
 import { microbitLibraryOfferToasts } from "./library-offer-toasts";
 import { microbitDefaultExtensions, microbitEmbeddedExtensions } from "./microbit-embedded-extensions";
@@ -182,6 +183,15 @@ function persistUiPreferences(projectId: string, prefs: UiPreferences): void {
     localStorage.setItem(`${UI_PREFS_KEY_PREFIX}${projectId}`, JSON.stringify(prefs));
   } catch {
     // storage full or unavailable
+  }
+}
+
+/** Removes the UI preferences stored for a project. No-ops when storage is unavailable. */
+function deleteUiPreferences(projectId: string): void {
+  try {
+    localStorage.removeItem(`${UI_PREFS_KEY_PREFIX}${projectId}`);
+  } catch {
+    // storage unavailable
   }
 }
 
@@ -356,6 +366,9 @@ export class MicrobitSimEnvironmentStore {
       for (const instance of this.simulator.getInstances()) {
         this._speakerAudio.sync(instance.id, instance.snapshot().speaker.playing);
       }
+    });
+    this.host.onProjectSaving(() => {
+      void this.saveCardBoards();
     });
     this.host.onProjectUnloading(() => {
       this.letGoOfProject();
@@ -618,9 +631,46 @@ export class MicrobitSimEnvironmentStore {
     await this.host.closeProject();
   }
 
-  /** Deletes a project that is not open. */
+  /** Deletes a project that is not open, with what its card shows and its UI preferences. */
   async deleteProject(id: string): Promise<void> {
     await this.projectManager.delete(id);
+    deleteUiPreferences(id);
+    try {
+      await this.projectManager.deleteAppData(CARD_BOARDS_KEY, id);
+    } catch (error) {
+      logger.error("[microbit-sim] deleting the card of a deleted project failed", error);
+    }
+  }
+
+  /**
+   * Stores what the open project's card shows, from its displays as they are
+   * now. The write is handed to the store before this returns, so a later
+   * {@link loadCardBoards} reads it. Never rejects. Stores nothing while no
+   * fleet has been restored, after a load that could not read a stored record,
+   * and in folder host mode.
+   */
+  async saveCardBoards(): Promise<void> {
+    if (this._folderSession || this._fleetProjectId === undefined || this.host.projectRecordFailure) {
+      return;
+    }
+    const boards = cardBoardsOf(this.simulator.getInstances().map((instance) => instance.snapshot().display.pixels));
+    try {
+      await this.projectManager.saveAppData(CARD_BOARDS_KEY, JSON.stringify(boards), this._fleetProjectId);
+    } catch (error) {
+      logger.error("[microbit-sim] saving what the project's card shows failed", error);
+    }
+  }
+
+  /**
+   * What the card of the project `id`, open or not, shows. A project with no
+   * readable record of it shows the micro:bits of its stored fleet dark, or one
+   * where it has none.
+   */
+  async loadCardBoards(id: string): Promise<CardBoards> {
+    return (
+      parseCardBoards(await this.readAppData(CARD_BOARDS_KEY, id)) ??
+      darkCardBoards(parseSimulatorState(await this.readAppData(SIMULATOR_STATE_KEY, id))?.order.length ?? 0)
+    );
   }
 
   /** Renames the active project. */

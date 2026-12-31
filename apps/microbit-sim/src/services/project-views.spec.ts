@@ -25,6 +25,7 @@ import {
 import { logger } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { name as appName } from "../../package.json";
+import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards } from "./card-boards";
 import type { AppView, MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 import { BRAINS_INDEX_KEY, SIMULATOR_STATE_KEY } from "./project-io";
 import type { InstanceFiberFault } from "./simulator";
@@ -345,6 +346,110 @@ describe("the app's store", () => {
     });
   });
 
+  describe("the card of a project", () => {
+    /** Light the micro:bits of the open project's fleet, each at one LED of its own, at `brightness`. */
+    function light(brightness: number): CardBoards {
+      const displays = store.simulator.getInstances().map(({ microbit }, i) => {
+        microbit.display.clear();
+        microbit.display.setPixelValue(i, 0, brightness);
+        return Array.from({ length: 25 }, (_, led) => (led === i ? brightness : 0));
+      });
+      return cardBoardsOf(displays);
+    }
+
+    it("shows each project's own boards as they were last seen, by way of home and without it", async () => {
+      const [first, second] = await makeTwoProjects();
+      await store.switchProject(first.id);
+      const ofFirst = light(255);
+      await store.switchProject(second.id);
+      const ofSecond = light(100);
+      await store.closeProject();
+
+      assert.equal(ofFirst.total, 3);
+      assert.equal(ofSecond.total, 2);
+      assert.deepEqual(await store.loadCardBoards(first.id), ofFirst);
+      assert.deepEqual(await store.loadCardBoards(second.id), ofSecond);
+      await loadPage("new tab");
+      assert.deepEqual(await store.loadCardBoards(first.id), ofFirst);
+    });
+
+    it("shows the last change to what reads it as the app turns to home", async () => {
+      const [first] = await makeTwoProjects();
+      let read: Promise<CardBoards> | undefined;
+      store.subscribeToView(() => {
+        if (store.getView() === "home") {
+          read = store.loadCardBoards(first.id);
+        }
+      });
+      for (const brightness of [10, 20]) {
+        await store.switchProject(first.id);
+        const shown = light(brightness);
+        await store.closeProject();
+        assert.deepEqual(await read, shown);
+      }
+    });
+
+    it("is stored while the project stays open, as when the page is hidden", async () => {
+      const [first] = await makeTwoProjects();
+      await store.switchProject(first.id);
+      const shown = light(255);
+      await store.saveCardBoards();
+
+      await loadPage("same tab");
+      assert.deepEqual(await store.loadCardBoards(first.id), shown);
+    });
+
+    it("shows three of five boards, and how many there are", async () => {
+      await store.createProject();
+      const id = openId();
+      while (store.simulator.getInstances().length < 5) {
+        store.simulator.addInstance();
+      }
+      light(255);
+      await store.closeProject();
+
+      const { total, boards } = await store.loadCardBoards(id);
+      assert.equal(total, 5);
+      assert.deepEqual(
+        boards.map((leds) => leds.indexOf(255)),
+        [0, 1, 2]
+      );
+    });
+
+    it("shows the stored fleet dark without a record or with a malformed one, and one dark board without a fleet", async () => {
+      const [first] = await makeTwoProjects();
+      await stored.deleteAppData(first.id, CARD_BOARDS_KEY);
+      assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards(3));
+
+      const board = Array(25).fill(0);
+      const malformed = [
+        { total: 1, boards: [[0]] },
+        { total: 1, boards: [[256, ...board.slice(1)]] },
+        { total: 2, boards: [board] },
+      ];
+      for (const record of ["{", "null", ...malformed.map((value) => JSON.stringify(value))]) {
+        await stored.saveAppData(first.id, CARD_BOARDS_KEY, record);
+        assert.deepEqual(await store.loadCardBoards(first.id), darkCardBoards(3), record);
+      }
+
+      await stored.deleteAppData(first.id, SIMULATOR_STATE_KEY);
+      const { total, boards } = await store.loadCardBoards(first.id);
+      assert.equal(total, 1);
+      assert.deepEqual(boards, [board]);
+    });
+
+    it("is not part of an export", async () => {
+      const [first] = await makeTwoProjects();
+      await store.switchProject(first.id);
+      light(255);
+      await store.saveCardBoards();
+
+      const { app } = JSON.parse(await store.exportProject()).manifest;
+      assert.deepEqual(Object.keys(app), [appName]);
+      assert.deepEqual(Object.keys(app[appName]).sort(), ["brainOrder", "simulator"]);
+    });
+  });
+
   describe("creating and importing", () => {
     it("opens each new project, with a brain on its one micro:bit, under the next free name", async () => {
       await store.createProject();
@@ -375,6 +480,22 @@ describe("the app's store", () => {
   });
 
   describe("deleting", () => {
+    it("removes what the project's card shows and its UI preferences, and leaves those of another", async () => {
+      const [first, second] = await makeTwoProjects();
+      for (const { id } of [first, second]) {
+        await store.switchProject(id);
+        store.updateUiPreferences({ bridgeEnabled: true });
+      }
+      await store.closeProject();
+      await store.deleteProject(first.id);
+
+      const preferencesOf = (id: string) => localStorage.getItem(`${appName}:project-ui:${id}`);
+      assert.equal(await stored.loadAppData(first.id, CARD_BOARDS_KEY), undefined);
+      assert.equal(preferencesOf(first.id), null);
+      assert.notEqual(await stored.loadAppData(second.id, CARD_BOARDS_KEY), undefined);
+      assert.notEqual(preferencesOf(second.id), null);
+    });
+
     it("removes a project from the list at home and leaves the others", async () => {
       const [first, second] = await makeTwoProjects();
       await store.deleteProject(first.id);
@@ -476,6 +597,15 @@ describe("the app's store in folder host mode", () => {
     assert.equal(store.simulator.getInstances().length, 1);
     assert.deepEqual(views, ["project"]);
     assert.equal(store.chrome.showHome, false);
+  });
+
+  it("stores nothing for a card", async () => {
+    await store.initialize();
+    const saving = mock.method(store.projectManager, "saveAppData");
+    await store.saveCardBoards();
+    await store.closeProject();
+
+    assert.ok(saving.mock.calls.every(({ arguments: [key] }) => key !== CARD_BOARDS_KEY));
   });
 
   it("takes up a fleet written into the folder from outside without writing back a part of it", async () => {

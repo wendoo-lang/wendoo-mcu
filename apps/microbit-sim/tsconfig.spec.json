@@ -15,6 +15,7 @@
     "../../external/wendoo-lang/packages/assistant-panel/src/**/*.tsx",
     "../../external/wendoo-lang/packages/ui/src/markdown/**/*.tsx",
     "src/brain/image-literal-type.tsx",
+    "src/components/BoardsDrawing.tsx",
     "src/components/BrainDiagnostics.tsx",
     "src/components/BridgeConnectionStatus.tsx",
     "src/components/CompileDiagnosticsConsole.tsx",

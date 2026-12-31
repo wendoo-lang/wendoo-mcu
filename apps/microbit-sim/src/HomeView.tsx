@@ -1,14 +1,24 @@
 import { useDocsSidebar } from "@wendoo/docs";
-import { Button, type ProjectCardItem, ProjectGroups } from "@wendoo/ui";
+import { Button, type ExampleCardItem, type ProjectCardItem, ProjectGroups } from "@wendoo/ui";
 import { BookOpen, Settings } from "lucide-react";
 import { type RefObject, useMemo, useState } from "react";
+import { BoardsDrawing } from "./components/BoardsDrawing";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { WendooLogotype } from "./components/WendooLogo";
 import type { ProjectActions } from "./hooks/use-project-actions";
 import { useProjectList } from "./hooks/use-project-list";
-import { exampleCardItems, shippedExamples } from "./services/shipped-examples";
+import { cardBoardColorOf, cardBoardsOf, cardGroundOf } from "./services/card-boards";
+import { exampleWords, shippedExamples } from "./services/shipped-examples";
 
-const EXAMPLE_CARDS = exampleCardItems();
+const EXAMPLE_CARDS = shippedExamples.map(
+  (example): ExampleCardItem => ({
+    id: example.id,
+    ...exampleWords(example),
+    drawing: (
+      <BoardsDrawing {...cardBoardsOf(example.boards)} ground={example.ground} firstColor={example.firstColor} />
+    ),
+  })
+);
 
 interface HomeViewProps {
   projectActions: ProjectActions;
@@ -22,7 +32,15 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
   const { toggle: toggleDocs, isOpen: isDocsOpen } = useDocsSidebar();
   const projects = useProjectList();
   const cards = useMemo(
-    () => projects?.map(({ id, name, updatedAt }): ProjectCardItem => ({ id, title: name, lastUsedAt: updatedAt })),
+    () =>
+      projects?.map(
+        ({ manifest: { id, name, updatedAt }, boards }): ProjectCardItem => ({
+          id,
+          title: name,
+          lastUsedAt: updatedAt,
+          drawing: <BoardsDrawing {...boards} ground={cardGroundOf(id)} firstColor={cardBoardColorOf(id)} />,
+        })
+      ),
     [projects]
   );
   const { isChanging, openProject, createProject, openExample, importProject, deleteProject } = projectActions;

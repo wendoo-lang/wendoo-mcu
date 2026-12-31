@@ -24,7 +24,7 @@ import type { SimulatorInstance } from "./simulator";
 import { openBrowser } from "./test-only-browser";
 
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim-environment-store");
-const { exampleCardItems, shippedExamples } = await import("./shipped-examples");
+const { exampleWords, shippedExamples } = await import("./shipped-examples");
 const { starterDocument } = await import("./starter-project");
 
 /** Every shipped document's text, by the name of its file. */
@@ -319,13 +319,13 @@ describe("the shipped projects", () => {
       }
     });
 
-    it("the examples stand in a fixed order, each with its own document, a name, a description and a picture", () => {
+    it("the examples stand in a fixed order, each with its own document, a name and a description", () => {
       assert.deepEqual(
         shippedExamples.map(({ id, document }) => [id, document]),
         ["heartbeat", "coin-toss", "radio-doorbell", "night-light"].map((file) => [file, DOCUMENTS[file]])
       );
-      for (const { title, description, picture } of exampleCardItems()) {
-        assert.ok(title && description && picture);
+      for (const { title, description } of shippedExamples.map(exampleWords)) {
+        assert.ok(title && description);
       }
     });
 
@@ -362,9 +362,13 @@ describe("the shipped projects", () => {
       assert.notDeepEqual(await recordsOf(second.id), secondRecords);
     });
 
-    it("stays at home when a copy cannot be made", async () => {
-      mock.method(store.projectManager, "createFromSnapshot", async () => {
-        throw new Error("full");
+    it("stays at home, with no project left, when a copy cannot be stored whole", async () => {
+      const { put } = IDBObjectStore.prototype;
+      mock.method(IDBObjectStore.prototype, "put", function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+        if (this.name === "appData") {
+          throw new Error("full");
+        }
+        return key === undefined ? put.call(this, value) : put.call(this, value, key);
       });
 
       await assert.rejects(store.openCopyOfExample(shippedExamples[0]!));

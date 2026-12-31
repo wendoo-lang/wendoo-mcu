@@ -1,11 +1,11 @@
 import { readProjectDocument } from "@wendoo/app-host";
-import type { ExampleCardItem } from "@wendoo/ui";
+import type { BoardColor } from "@/components/microbit-board/board-colors";
 import { name as appName } from "../../package.json";
 import coinTossDocument from "../../projects/coin-toss.wendoo?raw";
 import heartbeatDocument from "../../projects/heartbeat.wendoo?raw";
 import nightLightDocument from "../../projects/night-light.wendoo?raw";
 import radioDoorbellDocument from "../../projects/radio-doorbell.wendoo?raw";
-import { boardsPictureUrl } from "./example-picture";
+import type { CardGround } from "./card-boards";
 
 /** A project the app ships as an example. Its document holds its name and the description its card shows. */
 export interface ShippedExample {
@@ -19,6 +19,10 @@ export interface ShippedExample {
    * top left.
    */
   readonly boards: readonly (readonly number[])[];
+  /** The color they stand on. */
+  readonly ground: CardGround;
+  /** The color of the first of them. */
+  readonly firstColor: BoardColor;
 }
 
 /** The brightness values of a display drawn as text, a word for each row: `#` is a lit LED, `.` an unlit one. */
@@ -28,23 +32,41 @@ function frame(art: string): readonly number[] {
 
 /** The examples the app ships, in the order the home screen shows them. */
 export const shippedExamples: readonly ShippedExample[] = [
-  { id: "heartbeat", document: heartbeatDocument, boards: [frame(".#.#. ##### ##### .###. ..#..")] },
-  { id: "coin-toss", document: coinTossDocument, boards: [frame("..... .#.#. ..... #...# .###.")] },
+  {
+    id: "heartbeat",
+    document: heartbeatDocument,
+    boards: [frame(".#.#. ##### ##### .###. ..#..")],
+    ground: "rose",
+    firstColor: "blue",
+  },
+  {
+    id: "coin-toss",
+    document: coinTossDocument,
+    boards: [frame("..... .#.#. ..... #...# .###.")],
+    ground: "indigo",
+    firstColor: "yellow",
+  },
   {
     id: "radio-doorbell",
     document: radioDoorbellDocument,
     boards: [frame("..... ..... ..... ..... ....."), frame("..#.. .###. .###. ##### ..#..")],
+    ground: "teal",
+    firstColor: "red",
   },
-  { id: "night-light", document: nightLightDocument, boards: [frame("##### ##### ##### ##### #####")] },
+  {
+    id: "night-light",
+    document: nightLightDocument,
+    boards: [frame("##### ##### ##### ##### #####")],
+    ground: "violet",
+    firstColor: "green",
+  },
 ];
 
-/** {@link shippedExamples} as their cards show them. */
-export function exampleCardItems(): ExampleCardItem[] {
-  return shippedExamples.map(({ id, document, boards }) => {
-    const { content, diagnostics } = readProjectDocument(document, appName);
-    if (!content) {
-      throw new Error(`the example ${id} is invalid: ${diagnostics[0]?.message}`);
-    }
-    return { id, title: content.name, description: content.description, picture: boardsPictureUrl(boards) };
-  });
+/** The name and the description of an example, as its document gives them. Throws when the document is invalid. */
+export function exampleWords({ id, document }: ShippedExample): { title: string; description: string } {
+  const { content, diagnostics } = readProjectDocument(document, appName);
+  if (!content) {
+    throw new Error(`the example ${id} is invalid: ${diagnostics[0]?.message}`);
+  }
+  return { title: content.name, description: content.description };
 }

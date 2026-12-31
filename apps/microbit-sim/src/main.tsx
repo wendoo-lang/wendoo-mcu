@@ -32,10 +32,11 @@ async function bootstrap(mount: HTMLElement): Promise<void> {
     store.dispose();
   };
   window.addEventListener("pagehide", disposeStore, { once: true });
-  // Going hidden commits the pending project save; the store stays alive.
+  // Going hidden commits the pending project save and what the project's card shows; the store stays alive.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
       void store.projectManager.flushAutoSave();
+      void store.saveCardBoards();
     }
   });
 

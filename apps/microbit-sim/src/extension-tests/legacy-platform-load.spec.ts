@@ -32,6 +32,7 @@ import {
 } from "../services/microbit-extension-coordinates";
 import { MICROBIT_SIM_APP_CHUNK_KEY, translateMicrobitSimAppChunk } from "../services/project-io";
 import { unresolvedLibraryCoordinates } from "../services/resolution-warnings";
+import { memoryStorage } from "../services/test-only-browser";
 import {
   CODAL_POSITION_VERSION_REF,
   CUTEBOT_GH_REF,
@@ -41,23 +42,6 @@ import {
 
 // The app-host reads localStorage/sessionStorage; provide an in-memory shim
 // alongside fake-indexeddb so the host runs headlessly.
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, String(value));
-    },
-  } as Storage;
-}
 const globalShim = globalThis as unknown as { localStorage?: Storage; sessionStorage?: Storage };
 globalShim.localStorage ??= memoryStorage();
 globalShim.sessionStorage ??= memoryStorage();

@@ -23,26 +23,10 @@ import {
   MICROBIT_V2_LIB_REFERENCE,
 } from "../services/microbit-extension-coordinates";
 import { buildMicrobitSimExportDocument } from "../services/project-io";
+import { memoryStorage } from "../services/test-only-browser";
 
 // The app-host reads localStorage/sessionStorage for app-side caches; provide an in-memory shim
 // alongside fake-indexeddb so the host runs headlessly.
-function memoryStorage(): Storage {
-  const data = new Map<string, string>();
-  return {
-    get length() {
-      return data.size;
-    },
-    clear: () => data.clear(),
-    getItem: (key) => data.get(key) ?? null,
-    key: (index) => [...data.keys()][index] ?? null,
-    removeItem: (key) => {
-      data.delete(key);
-    },
-    setItem: (key, value) => {
-      data.set(key, String(value));
-    },
-  } as Storage;
-}
 const globalShim = globalThis as unknown as { localStorage?: Storage; sessionStorage?: Storage };
 globalShim.localStorage ??= memoryStorage();
 globalShim.sessionStorage ??= memoryStorage();

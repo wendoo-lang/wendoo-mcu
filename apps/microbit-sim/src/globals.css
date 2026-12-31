@@ -77,6 +77,13 @@
   --color-ring: #7bcdc2;
   /* Header bar -- app-local; the brand near-black behind the signature strip. */
   --color-header: #111111;
+  /* Grounds the micro:bits of a home-screen card stand on -- app-local. */
+  --color-card-ground-blue: #2f6f8f;
+  --color-card-ground-ochre: #8a6a1f;
+  --color-card-ground-teal: #0f7a72;
+  --color-card-ground-rose: #a83f52;
+  --color-card-ground-indigo: #3f5fa8;
+  --color-card-ground-violet: #6b5a9c;
   /* Brain editor canvas: neutral near-blacks recessed below the editor frame
      (--color-card #2e2e2e); rule cards sit between the desk and the frame. */
   --color-brain-desk-from: #121212;

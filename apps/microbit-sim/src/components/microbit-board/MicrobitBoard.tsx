@@ -1,10 +1,11 @@
 import { memo, useId, useState } from "react";
 import { boardLedColor, boardLedGlowOpacity, kBoardLedGlowStops } from "../../led-palette";
 import { BoardButtons } from "./BoardButtons";
-import { kBoardHeight, kBoardViewBox, kBoardWidth, kCapCenters, kLogoLight } from "./board-geometry";
+import { type BoardColor, kBoardPaints } from "./board-colors";
+import { kBoardHeight, kBoardViewBox, kBoardWidth, kCapCenters, kColoredParts, kLogoLight } from "./board-geometry";
 import type { BoardInput, BoardInputListener } from "./board-holds";
 
-/** URL of the board's artwork: everything but the LEDs, the caps and the lit logo. */
+/** URL of the board's artwork: everything but the LEDs, the caps, the lit logo and the parts in the board's color. */
 const kArtworkUrl = new URL("./board-artwork.svg", import.meta.url).href;
 
 /** LEDs in a row of the display. */
@@ -16,6 +17,8 @@ export interface MicrobitBoardProps {
   leds: readonly number[];
   /** The inputs to draw as down, besides those a press on this drawing holds. */
   down?: Readonly<Partial<Record<BoardInput, boolean>>>;
+  /** The color of the board. Blue when omitted. */
+  color?: BoardColor;
   /** Whether to draw sound waves at both sides of the board. */
   soundPlaying?: boolean;
   /** Accessible name of the board. */
@@ -36,7 +39,14 @@ export interface MicrobitBoardProps {
  * away, is released through the last `onInputChange` given. Give the board a
  * `key` per device, so that a press is released on the device it began on.
  */
-export function MicrobitBoard({ leds, down, soundPlaying = false, label, onInputChange }: MicrobitBoardProps) {
+export function MicrobitBoard({
+  leds,
+  down,
+  color = "blue",
+  soundPlaying = false,
+  label,
+  onInputChange,
+}: MicrobitBoardProps) {
   const [held, setHeld] = useState<Readonly<Partial<Record<BoardInput, boolean>>>>({});
   const glowId = useId();
   const isDown = {
@@ -65,6 +75,7 @@ export function MicrobitBoard({ leds, down, soundPlaying = false, label, onInput
             ))}
           </radialGradient>
         </defs>
+        <path data-board-color={color} d={kColoredParts} fill={kBoardPaints[color]} fillRule="evenodd" />
         {leds.map((brightness, i) => {
           const column = i % kLedColumns;
           const row = Math.trunc(i / kLedColumns);
