@@ -197,32 +197,37 @@ and acceleration - e.g. `accelerometer.pitch` to steer continuously - without a 
 
 ## Simulator (apps/microbit-sim)
 
-A **gesture-picker dropdown**, one per simulated device, at the top of each micro:bit simulator
-card, above the 5x5 screen. Selecting a gesture **injects an animated x/y/z sample sequence**
-into that device's `Accelerometer.feedSample(...)`, driving the **real wodal gesture detector** to
-recognize it (WYSIWYG); it never writes the gesture enum directly.
+A micro:bit whose brain uses motion is tilted and shaken on its drawn board: by dragging the board,
+by a **joystick** on it, and by the joystick's **list**. Each feeds x/y/z samples into that device's
+`Accelerometer.feedSample(...)`, driving the **real wodal gesture detector** (WYSIWYG); none writes
+the gesture enum directly.
 
-- **Contents:** `none` + the eight polled gestures - shake; tilt left/right/up/down; face up;
-  face down; freefall. Gesture-only: no x/y/z or pitch/roll sliders or readouts. (Impact, a
-  magnitude impulse rather than a polled gesture, is not among the dropdown's gestures.)
-- **Behavior:**
+- **By hand:** a drag, or an arrow key held on the joystick, holds a tilt of up to 62 degrees and
+  springs back to rest as it ends. The reading is true to the angle. The detector reports a tilt
+  from 54 degrees on, where an axis passes 800 mg; aslant, neither axis may pass it.
+- **Shake by hand:** the detector needs about four swings a second, so the app recognizes an easier
+  movement to and fro itself and plays the shake of the list. Until that movement has been calm for
+  half a second the board reads level, so that it is felt as one shake.
+- **The list:** `level` + the eight polled gestures - shake; tilt left/right/up/down; face up;
+  face down; freefall. (Impact, a magnitude impulse rather than a polled gesture, is not among them.)
   - **Posture gestures** (tilt left/right/up/down, face up/down) are **sticky**: the injected
     sample ramps to the posture and holds; the detector keeps reporting it until the selection
-    changes.
+    changes or a hand takes hold.
   - **shake / freefall** are **momentary**: the injected sequence plays once (shake = an
     oscillating sample crossing CODAL's shake tolerance enough times to trip the zero-crossing
-    detector; freefall = a ~0 g sample for its window), then the device returns to the idle
-    reading and the dropdown resets to `none`.
-  - **`none`** returns the accelerometer to the idle reading.
-- **Idle reading:** `(480, -600, -640)` mg (from +-36.87 deg / asin 0.6; magnitude ~1000 mg;
-  every axis under the 800 mg tilt/face threshold, so the detector reports None). The wodal
-  `Accelerometer` default of `(0, 0, -1000)` mg is not used as idle because flat face-up registers
-  as the FaceUp gesture.
-- **Ownership:** `wodal` owns the **injection driver** (the `feedSample` sample-sequence animation
-  + scheduler), reusable by any front-end; it feeds at the device sample period (~20 ms, off
+    detector; freefall = a ~0 g sample for its window), then the device returns to the reading a
+    hand holds, or to rest. The shake is shaped so that, from rest, the detector reports it for
+    three samples (60 ms), which a brain that thinks 20 times a second or more always sees. Right
+    after a drag it can last up to 140 ms.
+  - **`level`** returns the accelerometer to rest.
+- **Reading at rest:** `(0, 0, -790)` mg, a level board. z stays within 790 mg at rest and in a tilt,
+  since the true `(0, 0, -1000)` of a flat board registers as the FaceUp gesture.
+- **Ownership:** `wodal` owns the **injection driver** (`GestureInjector`: the sample sequences, a
+  reading held from outside, the scheduler) and the step from an angle to a reading
+  (`tiltedSample`), reusable by any front-end; it feeds at the device sample period (~20 ms, off
   `accelerometer.getPeriod()`), decoupled from the brain tick (zero-or-more detector steps per
   `think()` as elapsed time crosses the period), so recognized durations match the device.
-  `apps/microbit-sim` owns the dropdown UI and calls the driver for the chosen gesture / `none`.
+  `apps/microbit-sim` owns the board, the joystick and the list, and calls the driver.
 
 ## CODAL capability coverage
 

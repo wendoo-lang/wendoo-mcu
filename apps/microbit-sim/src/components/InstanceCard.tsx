@@ -3,11 +3,8 @@ import { MoreHorizontal, Pencil } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { SimulatorInstance } from "@/services/simulator";
-import { GesturePicker } from "./GesturePicker";
 import { kIconTriggerClasses } from "./icon-trigger";
-import { LightLevelSlider } from "./LightLevelSlider";
 import { LiveBoard } from "./project/LiveBoard";
-import { TemperatureSlider } from "./TemperatureSlider";
 
 interface InstanceCardProps {
   instance: SimulatorInstance;
@@ -20,9 +17,7 @@ interface InstanceCardProps {
 
 /**
  * One simulator instance: its label, red while its brain has errors, its live
- * board, and a device-inputs and actions panel behind the kebab. The panel
- * holds the synthetic device inputs (gesture, light level) and the Reset /
- * Remove actions.
+ * board, and a panel with the Reset and Remove actions behind the kebab.
  */
 export function InstanceCard({ instance, label, isOnlyOfBrain, onEdit }: InstanceCardProps) {
   const store = useMicrobitSimEnvironment();
@@ -63,36 +58,27 @@ export function InstanceCard({ instance, label, isOnlyOfBrain, onEdit }: Instanc
               </button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-56">
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                  <p className="text-xs font-semibold text-muted-foreground">Inputs</p>
-                  <GesturePicker instance={instance} onSelected={() => setActionsOpen(false)} />
-                  <LightLevelSlider instance={instance} />
-                  <TemperatureSlider instance={instance} />
-                </div>
-                <div className="-mx-4 h-px bg-muted" />
-                <div className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    data-testid="instance-reset"
-                    className="rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => {
-                      setActionsOpen(false);
-                      store.resetInstance(instance.id);
-                    }}
-                  >
-                    Reset Device
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="instance-remove"
-                    disabled={isOnlyOfBrain}
-                    className="rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-accent hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
-                    onClick={() => void store.removeMicrobit(instance.id)}
-                  >
-                    Remove Device
-                  </button>
-                </div>
+              <div className="flex flex-col gap-1">
+                <button
+                  type="button"
+                  data-testid="instance-reset"
+                  className="rounded px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    store.resetInstance(instance.id);
+                  }}
+                >
+                  Reset Device
+                </button>
+                <button
+                  type="button"
+                  data-testid="instance-remove"
+                  disabled={isOnlyOfBrain}
+                  className="rounded px-2 py-1.5 text-left text-sm text-destructive hover:bg-accent hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
+                  onClick={() => void store.removeMicrobit(instance.id)}
+                >
+                  Remove Device
+                </button>
               </div>
             </PopoverContent>
           </Popover>

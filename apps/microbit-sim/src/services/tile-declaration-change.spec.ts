@@ -10,38 +10,18 @@ import "fake-indexeddb/auto";
 import "./test-only-vite-modules";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { fileURLToPath } from "node:url";
-import type { EmbeddedExtension } from "@wendoo/bridge-app";
-import { buildEmbeddedExtensionFromDir } from "@wendoo/bridge-app/node";
 import { logger } from "@wendoo/core/app";
 import { type IBrainDef, type IBrainTileDef, RuleSide } from "@wendoo/core/brain";
 import { AddTileCommand, type BrainRuleDef } from "@wendoo/core/brain/model";
 import type { BrainEditingState } from "@wendoo/ui/brain-editor/brain-editing-state";
 import { buildWodalProgramImage } from "@wendoo/wodal";
 import { programJsonFromImage } from "./firmware-deploy";
-import {
-  CODAL_LIB_COORDINATE,
-  CORE_LIB_COORDINATE,
-  MICROBIT_V2_LIB_COORDINATE,
-  MICROBIT_V2_TARGET_COORDINATE,
-} from "./microbit-extension-coordinates";
 import type { MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 import { openBrowser } from "./test-only-browser";
+import { embedTargetLibrary } from "./test-only-target-library";
 import { DEFAULT_USER_CODE_REFLASH_DEBOUNCE_MS } from "./user-code-reflasher";
 
-// The stub's list, empty until a spec fills it.
-const embeddedExtensions = (await import("virtual:wendoo-embedded-extensions")).default as EmbeddedExtension[];
-
-const dirOf = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-embeddedExtensions.push(
-  buildEmbeddedExtensionFromDir(dirOf("../.."), MICROBIT_V2_TARGET_COORDINATE, "target"),
-  buildEmbeddedExtensionFromDir(
-    dirOf("../../../../packages/wodal/targets/microbit-v2/lib"),
-    MICROBIT_V2_LIB_COORDINATE
-  ),
-  buildEmbeddedExtensionFromDir(dirOf("../../../../packages/wodal/lib"), CODAL_LIB_COORDINATE),
-  buildEmbeddedExtensionFromDir(dirOf("../../../../external/wendoo-lang/packages/core/lib"), CORE_LIB_COORDINATE)
-);
+await embedTargetLibrary();
 
 const { MicrobitSimEnvironmentStore: StoreClass } = await import("./microbit-sim-environment-store");
 

@@ -18,6 +18,8 @@ import type { BrainTileLiteralDef } from "@wendoo/core/brain/tiles";
 import { imageGridBytes } from "@wendoo/wodal";
 import { AccelerometerGesture } from "@wendoo/wodal/targets/microbit-v2";
 import { name as appName } from "../../package.json";
+import { BoardHand } from "../components/microbit-board/board-hand";
+import { liveMotionOf } from "../components/project/live-motion";
 import { MICROBIT_V2_TARGET_COORDINATE, MICROBIT_V2_TARGET_REFERENCE } from "./microbit-extension-coordinates";
 import type { MicrobitSimEnvironmentStore } from "./microbit-sim-environment-store";
 import { BRAIN_LIST_KEY, type ListedBrain, translateMicrobitSimAppChunk } from "./project-io";
@@ -239,6 +241,51 @@ describe("the shipped projects", () => {
       }
       assert.deepEqual(new Set(landed), new Set(faces));
     });
+
+    for (const grip of ["board", "joystick"] as const) {
+      for (const [perSecond, frameMs] of [2, 4, 6].flatMap((perSecond) => [16, 33, 50].map((ms) => [perSecond, ms]))) {
+        it(`a shake of the ${grip} by hand, ${perSecond} times a second, tosses one coin in frames of ${frameMs} ms`, async () => {
+          const [device] = (await open("coin-toss")) as [SimulatorInstance];
+          const [coin] = picturesOfBrainOn(device) as [Picture];
+          mock.timers.enable({ apis: ["setTimeout"] });
+          const boardWidth = 344;
+          const reach = grip === "board" ? 80 : 20;
+          const hand = new BoardHand({
+            onMove: () => {},
+            onTilt: (tilt) => liveMotionOf(device).onTilt(tilt),
+            onShake: () => liveMotionOf(device).onGesture(AccelerometerGesture.Shake),
+          });
+          let ms = 0;
+          const seen: { isShake: boolean; picture: Picture }[] = [];
+          const frame = (isShaking: boolean) => {
+            for (const end = ms + frameMs; ms < end; ms++) {
+              mock.timers.tick(1);
+              if (isShaking && ms % 8 === 0) {
+                hand.move(1, reach * Math.sin((ms / 1000) * perSecond * 2 * Math.PI), 0, ms);
+              }
+            }
+            store.simulator.tick(frameMs);
+            const isShake = device.microbit.accelerometer.getGesture() === AccelerometerGesture.Shake;
+            seen.push({ isShake, picture: pictureOn(device) });
+          };
+
+          hand.press(grip, 1, 0, 0, boardWidth);
+          while (ms < 3000) {
+            frame(true);
+          }
+          hand.release(1);
+          while (ms < 7000) {
+            frame(false);
+          }
+          mock.timers.reset();
+
+          assert.equal(seen.filter(({ isShake }, i) => isShake && !seen[i - 1]?.isShake).length, 1);
+          const shown = changesOf(seen.map(({ picture }) => picture));
+          assert.equal(shown.length, 3);
+          assert.deepEqual(shown.slice(0, 2), [DARK, coin]);
+        });
+      }
+    }
 
     it("radio doorbell rings the second micro:bit, each time, and leaves the first as it was", async () => {
       const [button, bell] = (await open("radio-doorbell")) as [SimulatorInstance, SimulatorInstance];

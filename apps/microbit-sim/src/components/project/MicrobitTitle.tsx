@@ -10,8 +10,8 @@ import { type Ref, useEffect, useRef } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import { microbitLabel } from "@/services/project-microbits";
 import type { SimulatorInstance } from "@/services/simulator";
+import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "../menu-classes";
 import { type BoardColor, kBoardPaints } from "../microbit-board/board-colors";
-import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "./menu-classes";
 
 /** The color of a micro:bit, before its label. */
 function ColorMark({ color }: { color: BoardColor }) {

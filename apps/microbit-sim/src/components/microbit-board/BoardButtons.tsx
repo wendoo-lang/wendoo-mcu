@@ -1,8 +1,9 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
-import { kBoardViewBox, kCapCenters, kLogoLight } from "./board-geometry";
+import { kCapCenters, kLogoLight, kMinHitArea } from "./board-geometry";
 import type { BoardButton, BoardInput, BoardInputListener } from "./board-holds";
 import { BoardHolds, holdHandlers } from "./board-holds";
+import { Overlay } from "./Overlay";
 
 /**
  * Where each button takes a press, as shares of the board. A hit area is at
@@ -15,9 +16,6 @@ const kHitAreas: Readonly<Record<BoardButton, CSSProperties>> = {
   "A+B": { right: "1.8%", top: "61%", width: "17.5%", height: "15.8%" },
   logo: { left: "50%", top: "6%", width: "24%", height: "18%", transform: "translateX(-50%)" },
 };
-
-/** The smallest hit area, held to a share of the board so that neighbors on a tiny board stay apart. */
-const kMinHitArea: CSSProperties = { minWidth: "min(44px, 32%)", minHeight: "min(44px, 39%)" };
 
 /**
  * The buttons laid over a board drawing: A, B, the logo and A+B, each with the
@@ -85,18 +83,5 @@ function CapFrame({ cx, cy }: { cx: number; cy: number }) {
     <Overlay className="opacity-0 peer-hover:opacity-85 peer-focus-visible:opacity-85">
       <rect x={cx - 31} y={cy - 31} width={62} height={62} rx={8} fill="none" stroke="#ffffff" strokeWidth={4} />
     </Overlay>
-  );
-}
-
-/** An SVG in board units over the whole board, which lets presses through. */
-function Overlay({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <svg
-      viewBox={kBoardViewBox}
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 size-full overflow-visible ${className}`}
-    >
-      {children}
-    </svg>
   );
 }

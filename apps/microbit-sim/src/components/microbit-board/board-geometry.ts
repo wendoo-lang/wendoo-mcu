@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 /** Width of the board drawing, in its own units. */
 export const kBoardWidth = 499;
 
@@ -29,3 +31,6 @@ export const kLogoLight = {
   stroke: "#fff6cf",
   strokeWidth: 10.6,
 } as const;
+
+/** The smallest area in which a button takes a press, held to a share of the board so that neighbors on a tiny board stay apart. */
+export const kMinHitArea: CSSProperties = { minWidth: "min(44px, 32%)", minHeight: "min(44px, 39%)" };

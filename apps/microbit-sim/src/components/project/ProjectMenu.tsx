@@ -26,10 +26,10 @@ import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { ProjectActions } from "@/hooks/use-project-actions";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { GithubIcon } from "../GithubIcon";
+import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "../menu-classes";
 import { SettingsDialog } from "../SettingsDialog";
 import { BridgeDialog, BridgeStateMark } from "./BridgeDialog";
 import { LibrariesDialog } from "./LibrariesDialog";
-import { kMenuClasses, kMenuItemClasses, kMenuSeparatorClasses } from "./menu-classes";
 import { RoundIconButton } from "./RoundIconButton";
 
 type OpenDialog = "none" | "libraries" | "bridge" | "settings";

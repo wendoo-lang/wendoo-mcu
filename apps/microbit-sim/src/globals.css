@@ -211,6 +211,16 @@
   --color-brain-pill-hover: oklch(92.9% 0.013 255.508);
   --color-brain-pill-edge: oklch(86.9% 0.022 252.894);
   --color-brain-pill-ink: oklch(37.2% 0.044 257.287);
+  /* The knob of a board's joystick as the micro:bit is shaken -- app-local. */
+  --animate-board-rattle: board-rattle 0.18s linear 4;
+  @keyframes board-rattle {
+    25% {
+      translate: -15px 0;
+    }
+    75% {
+      translate: 15px 0;
+    }
+  }
   --radius: 0.5rem;
   --radius-button: 9999px;
   --font-sans: "Lexend", ui-sans-serif, system-ui, sans-serif;

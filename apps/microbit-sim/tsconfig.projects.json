@@ -18,13 +18,15 @@
         "src/components/BridgeConnectionStatus.tsx",
         "src/components/CompileDiagnosticsConsole.tsx",
         "src/components/ConsoleOutputList.tsx",
-        "src/components/GesturePicker.tsx",
         "src/components/InstanceCard.tsx",
-        "src/components/LightLevelSlider.tsx",
-        "src/components/TemperatureSlider.tsx",
         "src/components/UninstallImpactMessage.tsx",
         "src/components/microbit-board/BoardButtons.tsx",
-        "src/components/microbit-board/MicrobitBoard.tsx"
+        "src/components/microbit-board/BoardJoystick.tsx",
+        "src/components/microbit-board/BoardLabel.tsx",
+        "src/components/microbit-board/BoardPicture.tsx",
+        "src/components/microbit-board/BoardScale.tsx",
+        "src/components/microbit-board/MicrobitBoard.tsx",
+        "src/components/microbit-board/Overlay.tsx"
       ]
     },
     {

@@ -59,11 +59,13 @@ import {
   type WodalDeviceProfile,
   WodalDeviceProfileId,
 } from "@wendoo/wodal";
+import { AccelerometerGesture } from "@wendoo/wodal/targets/microbit-v2";
 import { microBitV2TargetFacts } from "@wendoo/wodal/targets/microbit-v2/target-facts";
 import { name as appName } from "../../package.json";
 import { type AppSettings, loadAppSettings, normalizeAppSettings, persistAppSettings } from "./app-settings";
 import { assistantProviders } from "./assistant-providers";
 import { clearBindingToken, loadBindingToken, saveBindingToken } from "./binding-token-persistence";
+import { BoardControlsByBrain } from "./board-controls";
 import { flashDiagnosticToEntry, runtimeFaultToEntry } from "./brain-diagnostic-entries";
 import { CARD_BOARDS_KEY, type CardBoards, cardBoardsOf, darkCardBoards, parseCardBoards } from "./card-boards";
 import { type AppChrome, appChromeForMode, connectMicrobitFolderSession, isFolderHostMode } from "./folder-host-mode";
@@ -248,6 +250,9 @@ export class MicrobitSimEnvironmentStore {
   /** The open project's brains as the editor edits them, by brain id. */
   readonly brainEdits: LiveBrainEdits<string>;
 
+  /** Which controls the micro:bits of each brain of the open project have on their boards, by brain id. */
+  readonly boardControls: BoardControlsByBrain;
+
   private constructor(
     host: AppEnvironmentHost,
     activeDeviceProfile: WodalDeviceProfile,
@@ -303,6 +308,12 @@ export class MicrobitSimEnvironmentStore {
       getBrainDef: (brainId) => this.host.getCachedBrain(brainId),
       reflashBrain: (brainId) => this.reflashBrain(brainId),
     });
+    this.boardControls = new BoardControlsByBrain({
+      getBrainDef: (brainId) => this.host.getCachedBrain(brainId),
+      brainHasErrors: (brainId) => this.brainHasErrors(brainId),
+      onMotionGone: (brainId) => this.setLevel(brainId),
+    });
+    this.host.subscribeToDocRevision(() => this.boardControls.update(this._brainIds));
     // The instance-list listener fires on fleet changes (add/remove/flash), not on per-tick device updates.
     this.simulator.subscribeToInstances(() => {
       this.settleMicrobitView();
@@ -475,6 +486,7 @@ export class MicrobitSimEnvironmentStore {
     this.simulator.setInstances([]);
     this._userCodeReflasher.cancelPending();
     this._brainIds = [];
+    this.boardControls.update([]);
     this.rebuildBrains();
     this.notifyBrainsChanged();
     this._runtimeFaults.clear();
@@ -800,6 +812,7 @@ export class MicrobitSimEnvironmentStore {
     if (!this._brainIds.includes(id)) {
       this._brainIds = [...this._brainIds, id];
       this.startMicrobit(id);
+      this.boardControls.update(this._brainIds);
     }
     this.rebuildBrains();
     this.notifyBrainsChanged();
@@ -815,6 +828,7 @@ export class MicrobitSimEnvironmentStore {
       return;
     }
     this._brainIds = this._brainIds.filter((brainId) => brainId !== id);
+    this.boardControls.update(this._brainIds);
     this.simulator.setInstances(this.simulator.getInstances().filter(({ brainId }) => brainId !== id));
     this.rebuildBrains();
     this.notifyBrainsChanged();
@@ -929,6 +943,16 @@ export class MicrobitSimEnvironmentStore {
     const input = this.buildInputForBrain(brainId);
     if (input) {
       this.simulator.reflash(brainId, input);
+      this.boardControls.update(this._brainIds);
+    }
+  }
+
+  /** Puts every micro:bit of the brain `brainId` level, whatever posture it was given. */
+  private setLevel(brainId: string): void {
+    for (const instance of this.simulator.getInstances()) {
+      if (instance.brainId === brainId) {
+        instance.gestureInjector.select(AccelerometerGesture.None);
+      }
     }
   }
 
@@ -1342,6 +1366,7 @@ export class MicrobitSimEnvironmentStore {
         this.runBrainOn(id, brainId);
       }
     }
+    this.boardControls.update(this._brainIds);
     this.rebuildBrains();
     this.notifyBrainsChanged();
     if (JSON.stringify(stored) !== JSON.stringify(this.brainListSnapshot())) {

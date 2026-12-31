@@ -1,5 +1,5 @@
 export { AccelerometerGesture, type Sample3D } from "../../core/accelerometer";
-export { GestureInjector, type GestureSampleTarget, IDLE_SAMPLE } from "../../core/gesture-injector";
+export { GestureInjector, type GestureSampleTarget, IDLE_SAMPLE, tiltedSample } from "../../core/gesture-injector";
 export {
   type IncomingRadioPacket,
   RADIO_RAW_PACKET_TYPE,
