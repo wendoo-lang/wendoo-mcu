@@ -21,7 +21,7 @@ nothing localized is ever stored or executed.
    brain documents, bytecode, trace output, and golden fixtures all remain
    English-stable. A saved brain opened under any locale is byte-identical; switching
    locale is a pure re-render. The one exception is user-created content seeded from a
-   localized default (a new page named "Unnamed Page" in the user's language): the seeded
+   localized default (a new page named "Page 1" in the user's language): the seeded
    value becomes ordinary user content at creation time and is never re-localized.
 
 3. **Structured data first, prose at the edge.** Anything that must be displayed in the
