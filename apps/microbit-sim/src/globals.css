@@ -51,6 +51,8 @@
   --color-foreground: var(--color-home-foreground);
   --color-muted-foreground: var(--color-home-muted);
   --color-border: var(--color-home-border);
+  --color-panel: var(--color-home-panel);
+  --color-secondary: var(--color-home-secondary);
 }
 
 @layer base {
@@ -130,7 +132,10 @@
   --color-home: #0c1213;
   --color-home-foreground: #f2f7f7;
   --color-home-muted: #b3bdbd;
-  --color-home-border: #263233;
+  --color-home-border: #2f4446;
+  /* Its raised surfaces, such as the card that makes a project, and the marks on them. */
+  --color-home-panel: #1a2f32;
+  --color-home-secondary: #2f6064;
   /* The band at its top: a teal mat with a grid, its text and its rules' ground. */
   --color-band: #0d5c63;
   --color-band-grid: #ffffff14;
