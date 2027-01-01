@@ -40,7 +40,8 @@ interface AllMicrobitsProps {
 
 /**
  * The view of all micro:bits: a frame for each brain with its micro:bits, all
- * live. Its heading takes the keyboard as it comes, and after a deletion.
+ * live. Its heading, which only screen readers meet, takes the keyboard as it
+ * comes, and after a deletion.
  */
 export function AllMicrobits({ deploy, layout: pageLayout, onEditBrain, onOpenMicrobit }: AllMicrobitsProps) {
   const store = useMicrobitSimEnvironment();
@@ -76,15 +77,10 @@ export function AllMicrobits({ deploy, layout: pageLayout, onEditBrain, onOpenMi
           style={layout && { padding: `${layout.padding.top}px ${layout.padding.side}px ${layout.padding.bottom}px` }}
         >
           <div
-            className={isSideways ? "sr-only" : "flex items-center justify-between gap-3"}
+            className={isSideways ? "sr-only" : "flex items-center justify-end"}
             style={isSideways ? undefined : { height: kFrameMeasures.heading, marginBottom: kFrameMeasures.headingGap }}
           >
-            <h2
-              ref={headingRef}
-              id={headingId}
-              tabIndex={-1}
-              className="min-w-0 truncate text-[1.3125rem] font-semibold outline-none"
-            >
+            <h2 ref={headingRef} id={headingId} tabIndex={-1} className="sr-only">
               All micro:bits
             </h2>
             {!isEmpty && !isSideways && <AddBrainButton onAdded={onEditBrain} />}

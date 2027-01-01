@@ -104,6 +104,8 @@ three sizes:
 
 ## The view of all
 
+Its heading is for screen readers alone.
+
 Each brain is a frame with its name, Flash, Edit, a "..." menu, its micro:bits, and a button that adds
 one. The brains stand in the order of the project.
 
