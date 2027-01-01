@@ -60,7 +60,6 @@ Add any of `tile:tile.modifier->modifier.color.red` `tile:tile.modifier->modifie
 ## See Also
 
 `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.qyPhWctORp9bXYAc`
-`tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jLqjYRy2bAwR3`
 `tile:tile.shaper->once`
 
 ```assistant

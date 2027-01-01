@@ -7,7 +7,7 @@
     "extensions": {
       "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2",
       "wendoo-lang/lib-elecfreaks-cutebot": "gh:wendoo-lang/lib-elecfreaks-cutebot@8df5fa26afc7787e145cfa49e419740c6493a853",
-      "wendoo-lang/lib-yahboom-gamepad": "gh:wendoo-lang/lib-yahboom-gamepad@3e23c8e1790b9235f81e3b12653606297c5caae0"
+      "wendoo-lang/lib-yahboom-gamepad": "gh:wendoo-lang/lib-yahboom-gamepad@ab842214fc2fa0bb6e5871bb0c953c9c899bd32a"
     },
     "brains": {
       "gkIOi3pfMfDsy6yC": {
@@ -36,7 +36,7 @@
                   {
                     "k": "action",
                     "area": "sensor",
-                    "id": "cz4jLqjYRy2bAwR3",
+                    "id": "qyPhWctORp9bXYAc",
                     "ns": "wendoo-lang/lib-yahboom-gamepad"
                   }
                 ],

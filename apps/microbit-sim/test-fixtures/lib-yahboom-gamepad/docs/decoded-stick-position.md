@@ -36,7 +36,7 @@ Returns the stick position held in the bytes that `tile:tile.sensor->microbit-v2
 
 `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.tojMWwFmS0eDjcpH`
 `tile:tile.sensor->microbit-v2.radio-receive-buffer`
-`tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jLqjYRy2bAwR3`
+`tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.qyPhWctORp9bXYAc`
 
 ```assistant
 Prefer "receive stick position", which needs no buffer. Place this one under a WHEN whose sensor produced a buffer ("radio receive buffer"): it reads that received value itself, and takes no argument of its own. It never fails: a missing, short, or foreign packet decodes to the centered (0, 0), the idle stick, so downstream math is always safe -- but that also means garbage radio traffic reads as "stick at rest", not as an error. Read the axes through the x and y accessor tiles.

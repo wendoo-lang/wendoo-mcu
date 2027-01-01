@@ -37,29 +37,35 @@ Buffer tiles, user-code conversions, Buffer as a first-class value with `Buffer.
 ## Tiles
 
 ```
-[stick] [up?] [down?] [left?] [right?]         boolean level; bare: any direction active
+[stick] [up?] [down?] [left?] [right?]         inline; the position struct {x, y}; with words: only while a listed direction is active
+[pushed]                                       shaper; passes a position along while it is off center
 [button] [red?] [green?] [blue?] [yellow?]     boolean level; bare: any button pressed
-[stick position]                               inline; the position struct {x, y} (accessor tiles)
+[receive stick position]                       the newest position received over radio; does not fire when none arrived
 [decoded stick position]                       inline; decodes the WHEN-result packet -> position {x, y}; centered (0,0) when none
 ```
 
 - **There is no separate packet tile.** The position IS the value; its wire form is produced by the
   registered **position -> Buffer conversion** (see the pairing section), so the broadcast rule is
-  simply `WHEN always DO [radio send [stick position]]`. `[stick position]` is inline (it
-  participates in expressions like `random` does, no gating) deliberately: the broadcast must
+  simply `WHEN always DO [radio send [stick]]`. A bare `[stick]` is ungated (it
+  participates in expressions like `random` does) deliberately: the broadcast must
   encode the **centered** stick too - the chassis distinguishes "centered" from "signal lost" (the
   hold window keys on the latter). A stick-gated source would only broadcast on deflection.
 - **Non-exclusive direction/color modifiers.** Each modifier may appear at most once, any subset
-  together (`bag` of optional modifiers). The tile is true while the current state matches **any**
+  together (`bag` of optional modifiers). The tile fires while the current state matches **any**
   listed modifier (`[stick][up][left]` = up or left; the vendor state is single-valued, so multiple
-  modifiers widen the match). Bare tile = any direction / any button - per the standard bare-tile
-  posture.
+  modifiers widen the match). A bare `[button]` is true for any button. A bare `[stick]` always
+  returns the position, `(0, 0)` at rest, so as a WHEN it always fires; `[stick][pushed]` fires only
+  while the stick is off center.
+- **A stick reading joins conditions.** A **position -> boolean conversion** reads any position as
+  true, so `[stick][left] and [button][red]` works; a stick that matches no listed direction gives
+  no position, which counts as false.
 - **Colors name the buttons**: red = B1, green = B2, blue = B3, yellow = B4.
 - **Level signals, like buttons.** True while held; edge / one-shot behavior comes from composed
   shapers (`external/wendoo-lang/docs/specs/shapers.md`), not tile variants.
 - **Stick press: deferred.** The hardware press (P8) exists and, in the vendor model, suppresses
-  direction (the direction tiles read false while pressed), but a `[stick pressed]` tile is not in
-  the first cut - add it when wanted, following the `[button]` pattern.
+  direction (the direction words match nothing while pressed; the bare `[stick]` still reads), but a
+  `[stick pressed]` tile is not in the first cut - add it when wanted, following the `[button]`
+  pattern.
 - **Shared modifier vocabulary**: `modifier.direction.up/.down/.left/.right` (left/right are the SAME
   shared ids the Cutebot movement tiles use - a direction modifier is copy/paste-interchangeable
   across the two surfaces) and `modifier.color.red/.green/.blue/.yellow`.
@@ -67,11 +73,11 @@ Buffer tiles, user-code conversions, Buffer as a first-class value with `Buffer.
 ## Stick position: a `position` struct value
 
 The continuous stick position is a **`position` struct** `{ x, y }`, produced by the inline
-`[stick position]` sensor and read through the editor's struct **accessor tiles** -
-`[stick position][x]` / `[stick position][y]`. Because the sensor is inline and ungated, the
+`[stick]` sensor and read through the editor's struct **accessor tiles** -
+`[stick][x]` / `[stick][y]`. Because the bare sensor is inline and ungated, the
 position is usable in any expression of any rule - radio is not involved: a local game can move a
 dot around the micro:bit display from the stick alone
-(`WHEN always DO [set dot x [stick position][x]] ...` - chase games, pixel-collecting games). There
+(`WHEN always DO [set dot x [stick][x]] ...` - chase games, pixel-collecting games). There
 are no separate x/y output tiles; the struct + accessors are the one way to read the stick.
 
 **`position` is a shared user-declared struct type** - not a platform type. It is declared once in
@@ -133,8 +139,8 @@ Position is a storable one" below.
   (the consumers map axes independently); nominal width ~10% of span, tuned from the measured rest
   jitter of the real handle. Jitter beyond the deadzone is filtered downstream by the Movement
   arbitrator's opt-in smoothing, not by the gamepad.
-- The position is a continuous reading, live regardless of which direction state (or press) is
-  active; each evaluation of `[stick position]` samples the pins and builds a fresh struct.
+- The bare position is a continuous reading, live regardless of which direction state (or press) is
+  active; each evaluation of `[stick]` samples the pins and builds a fresh struct.
 - Raw 0-1023 reads stay available to power users on the Device API surface of the example.
 
 ## Usage sketch (user code)
@@ -159,13 +165,13 @@ export const Position = StructType({
 });
 export type Position = StructOf<typeof Position>;
 
-// stick-position.ts -- the inline producer
+// stick.ts -- the inline producer (its optional direction words are left out here)
 import { Sensor, type Context } from "wendoo";
 import { Position } from "@lib/wendoo-lang/lib-codal-position";
 import { readStickX, readStickY } from "./stick-read";
 
 export default Sensor({
-  name: "stick position",
+  name: "stick",
   returnType: Position,   // config ref required: the annotation alone cannot resolve a cross-module type
   onExecute(ctx: Context): Position {
     return Position({ x: readStickX(ctx), y: readStickY(ctx) });
@@ -228,7 +234,7 @@ export default Sensor({
   wires them:
 
   ```
-  gamepad brain:  WHEN [always]                DO [radio send [stick position]]
+  gamepad brain:  WHEN [always]                DO [radio send [stick]]
   chassis brain:  WHEN [radio receive buffer]  DO [cutebot drive]
   ```
 
@@ -257,7 +263,7 @@ the shipped game engine extends with its own conversions (ActorRef -> Vector2, V
 here bound to a **compiled user function** rather than a host function (the one extension: a
 conversion whose emission is an ordinary call to a linked user function; no VM change). The
 compiler inserts it wherever a position fills a Buffer-expected slot, and the picker offers
-`[stick position]` there as a conversion match. Consequences of "implicit": the conversion is
+`[stick]` there as a conversion match. Consequences of "implicit": the conversion is
 program-wide - a position is accepted by ANY Buffer slot (`i2c write`, a user tile's Buffer param),
 always producing the state-packet bytes; that is the meaning of giving the position a canonical
 byte form. Decoding is deliberately NOT a conversion - an arbitrary buffer is not a position; the
@@ -292,7 +298,7 @@ never stored - the editor offers no "create variable of type Buffer" tile and no
 tile (a buffer is never typed by hand), even though user code can hold a buffer value. `Position` opts the other way: `variables: true` offers "create variable of type
 position" (the editor's existing per-type variable-factory mechanism - the game engine's ActorRef
 registers `variableFactory: true` the same way), so a brain can snapshot the stick
-(`set dotPos [stick position]` - brain-variable deep-copy gives value semantics, which is right for
+(`set dotPos [stick]` - brain-variable deep-copy gives value semantics, which is right for
 a position) and read it later via the accessors (`[dotPos][x]`). A stored user-typed variable
 serializes its type in the brain document; a reload with the defining module removed degrades to
 the missing-tile handling, never a crash. The two flags together show the point: storability is a
@@ -317,24 +323,24 @@ Headless compile-and-run examples (the line-sensor/movement test pattern), with 
 digital pin values:
 
 - Direction states from injected raw values: each vendor threshold band, the deadzone, and press
-  dominance (press active -> direction tiles false; the `[stick pressed]` tile itself is deferred).
+  dominance (press active -> direction words match nothing; the `[stick pressed]` tile itself is deferred).
 - Modifier OR-matching: a multi-modifier stick/button tile fires on each listed state and not on
-  others; bare tiles fire on any.
+  others; a bare `[button]` fires on any, a bare `[stick]` always, `[stick][pushed]` only off center.
 - The position: injected raw values produce the exact centered/normalized `x`/`y` fields (including
   the rest-position snap to 0 and clamping), read through the accessor tiles in a real compiled
-  brain; the local no-radio flow runs (`[stick position][x]` driving a display value).
+  brain; the local no-radio flow runs (`[stick][x]` driving a display value).
 - Buttons: each color maps to its pin, LOW-active, multi-color OR-matching.
 - Stage-1 pairing: a gamepad brain + a chassis brain in one project round-trip a directional command
   over the sim radio ether into a movement influence.
 - Stage-2 pairing: the full continuous-steering loop over the sim ether - injected raw stick values
-  -> `[radio send [stick position]]` (the conversion encodes) -> radio Buffer send/receive ->
+  -> `[radio send [stick]]` (the conversion encodes) -> radio Buffer send/receive ->
   `[decoded stick position]` reads the received packet from the WHEN result and returns the position
   -> `cutebot drive` -> exact wheel writes. Plus decoder totality (a valid packet
   decodes; no packet / short / wrong magic -> the centered `(0,0)` position, never nil) and the
   packet-atomicity property (`[decoded stick position][x]` and `[decoded stick position][y]` read
   downstream always come from the same packet). `[decoded stick position]` under a WHEN with no
   Buffer result is rejected at compile time, with a diagnostic naming the tile.
-- The conversion: the picker offers `[stick position]` in a Buffer-expected slot as a conversion
+- The conversion: the picker offers `[stick]` in a Buffer-expected slot as a conversion
   match; the emitted conversion produces the exact state-packet bytes (trace-pinned); a second
   Buffer-expected consumer (e.g. `i2c write`) accepts a position through the same conversion - the
   program-wide reach, exercised, not assumed.

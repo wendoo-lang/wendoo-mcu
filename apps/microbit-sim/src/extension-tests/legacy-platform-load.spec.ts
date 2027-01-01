@@ -107,7 +107,7 @@ export default Actuator({ id: "fbkHu4V3tO8EQ8Bd", name: "my actuator", onExecute
 /** The dependent-library files whose Position imports the load must resolve, under the migrated coordinates. */
 const POSITION_DEPENDENT_PATHS: readonly string[] = [
   `.libraries/${CUTEBOT_EXT_COORDINATE}/drive.ts`,
-  `.libraries/${YAHBOOM_GAMEPAD_EXT_COORDINATE}/stick-position.ts`,
+  `.libraries/${YAHBOOM_GAMEPAD_EXT_COORDINATE}/stick.ts`,
   `.libraries/${YAHBOOM_GAMEPAD_EXT_COORDINATE}/decoded-stick-position.ts`,
   `.libraries/${YAHBOOM_GAMEPAD_EXT_COORDINATE}/position-to-buffer.ts`,
 ];

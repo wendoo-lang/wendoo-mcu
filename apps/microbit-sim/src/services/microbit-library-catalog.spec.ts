@@ -129,6 +129,10 @@ describe("microbit library catalog document", () => {
         YAHBOOM_GAMEPAD_EXT_COORDINATE,
         [
           {
+            ref: `gh:${YAHBOOM_GAMEPAD_EXT_COORDINATE}@3e23c8e1790b9235f81e3b12653606297c5caae0`,
+            version: "0.3.7",
+          },
+          {
             ref: `gh:${YAHBOOM_GAMEPAD_EXT_COORDINATE}@12f72121df8756044232093f8cb7978badfe9b74`,
             version: "0.3.6",
           },

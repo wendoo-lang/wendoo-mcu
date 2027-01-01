@@ -352,8 +352,8 @@ describe("cutebot drive by position", () => {
   }
 
   test("an empty slot drives by a position the WHEN gives, as the filled slot does", () => {
-    const filled = runRules("drive filled slot", [["always", ["cutebot drive", "stick position"]]]);
-    const empty = runRules("drive empty slot", [["stick position", ["cutebot drive"]]]);
+    const filled = runRules("drive filled slot", [["always", ["cutebot drive", "stick"]]]);
+    const empty = runRules("drive empty slot", [["stick", ["cutebot drive"]]]);
     for (const tick of [1, 2, 3]) {
       assert.notDeepEqual(wheelsAt(filled, tick), [0, 0], `the held stick moves the wheels on tick ${tick}`);
       assert.deepEqual(wheelsAt(empty, tick), wheelsAt(filled, tick), `same wheels on tick ${tick}`);
@@ -364,7 +364,7 @@ describe("cutebot drive by position", () => {
     const env = environment.current!;
     const brainDef = BrainDef.emptyBrainDef(env.brainServices, "drive slot over when");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
-    __test__appendTile(rule.when(), userTile("stick position"));
+    __test__appendTile(rule.when(), userTile("stick"));
     __test__appendTile(rule.do(), userTile("cutebot drive"));
     __test__appendTile(rule.do(), positionVariable(env, brainDef, "unset"));
     const result = run(env, brainDef, [{ analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: HORIZONTAL_REST } }]);
@@ -436,10 +436,7 @@ describe("cutebot drive by position", () => {
       offered.has(userTile("decoded stick position").tileId),
       "the whole decoded position is offered for the drive slot"
     );
-    assert.ok(
-      offered.has(userTile("stick position").tileId),
-      "the stick position sensor is offered for the drive slot"
-    );
+    assert.ok(offered.has(userTile("stick").tileId), "the stick sensor is offered for the drive slot");
     assert.ok(offered.has(posVar.tileId), "a position variable is offered for the drive slot");
   });
 });
@@ -560,7 +557,7 @@ describe("position -> Buffer conversion reach", () => {
     // conversion matches there.
     const scratch = BrainDef.emptyBrainDef(env.brainServices, "radio send picker");
     const posVar = positionVariable(env, scratch, "aimed");
-    const stickSensor = userTile("stick position");
+    const stickSensor = userTile("stick");
     const ctx = buildInsertionContext({
       side: RuleSide.Do,
       existingTiles: List.from([hostTile(env, mkActuatorTileId(RADIO_SEND))]),
@@ -583,7 +580,7 @@ describe("position -> Buffer conversion reach", () => {
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), userTile("always"));
     __test__appendTile(rule.do(), userTile("buffer fold"));
-    __test__appendTile(rule.do(), userTile("stick position"));
+    __test__appendTile(rule.do(), userTile("stick"));
     // Stick at x = 50 (raw 226), y = -25 (raw 667) -> packet [0x47, 150, 75].
     const result = run(env, brainDef, [
       { analog: { [VERTICAL_PIN]: 667, [HORIZONTAL_PIN]: 226 }, digital: { [PRESS_PIN]: 1 } },
@@ -679,16 +676,16 @@ describe("radio pairing", () => {
     assert.deepEqual(decodeWheels(wheels.get(2)!), [50, 50], "the received command drives the chassis forward");
   });
 
-  test("stage 2: injected stick -> send [stick position] -> receive -> decode -> drive -> exact wheels", () => {
+  test("stage 2: injected stick -> send [stick] -> receive -> decode -> drive -> exact wheels", () => {
     const env = environment.current!;
-    // Gamepad: WHEN [always] DO [radio send [stick position]] -- the spec's
+    // Gamepad: WHEN [always] DO [radio send [stick]] -- the spec's
     // real wiring. The inline position sensor fills the send tile's choice
     // value slot, and the position -> Buffer conversion encodes the packet.
     const gamepad = BrainDef.emptyBrainDef(env.brainServices, "gamepad stage 2");
     const broadcast = gamepad.pages().get(0)!.children().get(0)!;
     __test__appendTile(broadcast.when(), userTile("always"));
     __test__appendTile(broadcast.do(), hostTile(env, mkActuatorTileId(RADIO_SEND)));
-    __test__appendTile(broadcast.do(), userTile("stick position"));
+    __test__appendTile(broadcast.do(), userTile("stick"));
 
     // Chassis: WHEN [radio receive buffer] DO
     //   [cutebot drive [decoded stick position]].

@@ -131,12 +131,12 @@ describe("microbit published libraries -- the gamepad depends on the Position li
     // library's own namespace -- proof the `@lib` struct-type reference resolves
     // across the library boundary at runtime.
     const tiles = collectMetadataFromCompile(result);
-    const stickPosition = tiles.find((t) => t.name === "stick position");
-    assert.ok(stickPosition, "the gamepad's Position-returning sensor is registered");
-    assert.equal(stickPosition.namespace, YAHBOOM_GAMEPAD_EXT_COORDINATE);
+    const stick = tiles.find((t) => t.name === "stick");
+    assert.ok(stick, "the gamepad's Position-returning sensor is registered");
+    assert.equal(stick.namespace, YAHBOOM_GAMEPAD_EXT_COORDINATE);
     assert.ok(result.bundle, "a compiled bundle is produced");
     assert.ok(
-      result.bundle.actions.get(stickPosition.key),
+      result.bundle.actions.get(stick.key),
       "the Position-returning sensor's action is lowered into the bundle"
     );
 

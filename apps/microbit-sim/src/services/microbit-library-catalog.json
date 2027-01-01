@@ -47,16 +47,20 @@
     {
       "kind": "library",
       "coordinate": "wendoo-lang/lib-yahboom-gamepad",
-      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@3e23c8e1790b9235f81e3b12653606297c5caae0",
+      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@ab842214fc2fa0bb6e5871bb0c953c9c899bd32a",
       "name": "Yahboom Gamepad",
-      "version": "0.3.7",
-      "description": "Yahboom GHBit gamepad driver for the micro:bit (v2): the thumb-stick direction and continuous position sensors, the colored-button sensor, the radio stick-position receiver, the received-packet decoder, and the position-to-packet radio encoding.",
+      "version": "0.3.8",
+      "description": "Use the Yahboom gamepad with your micro:bit: read its thumb stick and colored buttons, and drive a robot over radio.",
       "targets": {
         "wendoo-lang/lib-microbit-v2": {
           "packageVersion": ">=0.2.0"
         }
       },
       "priors": [
+        {
+          "ref": "gh:wendoo-lang/lib-yahboom-gamepad@3e23c8e1790b9235f81e3b12653606297c5caae0",
+          "version": "0.3.7"
+        },
         {
           "ref": "gh:wendoo-lang/lib-yahboom-gamepad@12f72121df8756044232093f8cb7978badfe9b74",
           "version": "0.3.6"
@@ -96,7 +100,7 @@
       "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@8df5fa26afc7787e145cfa49e419740c6493a853"
     },
     "wendoo-lang/lib-microbit-yahboom-gamepad": {
-      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@3e23c8e1790b9235f81e3b12653606297c5caae0"
+      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@ab842214fc2fa0bb6e5871bb0c953c9c899bd32a"
     }
   }
 }

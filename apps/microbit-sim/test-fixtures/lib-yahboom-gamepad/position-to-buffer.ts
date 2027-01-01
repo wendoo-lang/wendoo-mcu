@@ -4,7 +4,7 @@ import { BufferType, Conversion } from "wendoo";
 /**
  * Encodes a {@link Position} as the three-byte packet of
  * {@link encodePosition}. Registered as an implicit conversion, so a position fills
- * any Buffer-expected slot - `[radio send [stick position]]` broadcasts the
+ * any Buffer-expected slot - `[radio send [stick]]` broadcasts the
  * stick with no explicit encode step. Decoding is deliberately not a conversion:
  * an arbitrary buffer is not a position (see the decoder tile).
  */

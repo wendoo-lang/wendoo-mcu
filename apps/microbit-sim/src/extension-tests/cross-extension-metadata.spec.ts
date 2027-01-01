@@ -19,7 +19,7 @@ import type { EmbeddedExtension } from "@wendoo/bridge-app";
 import { applyCompiledUserTiles, collectMetadataFromCompile, resolveProjectExtensions } from "@wendoo/bridge-app";
 import { buildEmbeddedExtensionFromDir } from "@wendoo/bridge-app/node";
 import type { WendooEnvironment } from "@wendoo/core/app";
-import { mkActuatorTileId, mkSensorTileId } from "@wendoo/core/app";
+import { mkActionTileId } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
 import { createWorkspaceCompiler, type WorkspaceCompileResult, type WorkspaceSnapshot } from "@wendoo/ts-compiler";
 import { createMicroBitV2Environment } from "@wendoo/wodal/targets/microbit-v2";
@@ -155,7 +155,7 @@ describe("cross-extension user-tile metadata", () => {
     const bundle = result.bundle;
     assert.ok(bundle, "the compile produced an action bundle");
     for (const tile of bundle.tiles) {
-      if (tile.kind === "sensor" || tile.kind === "actuator") {
+      if (tile.kind === "sensor" || tile.kind === "actuator" || tile.kind === "shaper") {
         continue;
       }
       assert.ok(iconlessKinds.has(tile.kind), `unexpected library tile kind without an icon contract: ${tile.kind}`);
@@ -164,7 +164,7 @@ describe("cross-extension user-tile metadata", () => {
     applyCompiledUserTiles(env, result);
     const resolveTileVisual = createMicrobitTileVisualResolver((url) => `resolved:${url}`);
     for (const entry of metadata) {
-      const tileId = entry.kind === "sensor" ? mkSensorTileId(entry.key) : mkActuatorTileId(entry.key);
+      const tileId = mkActionTileId(entry.kind, entry.key);
       let tileDef: IBrainTileDef | undefined;
       for (const catalog of env.tileCatalogs()) {
         tileDef ??= catalog.get(tileId);
@@ -183,7 +183,7 @@ describe("cross-extension user-tile metadata", () => {
 
     const registry = createMicrobitDocsRegistry(env, metadata);
     for (const entry of metadata) {
-      const tileId = entry.kind === "sensor" ? mkSensorTileId(entry.key) : mkActuatorTileId(entry.key);
+      const tileId = mkActionTileId(entry.kind, entry.key);
       assert.equal(registry.tiles.get(tileId)?.content, entry.docsMarkdown, `registry content for ${tileId}`);
     }
   });
@@ -202,7 +202,7 @@ describe("cross-extension user-tile metadata", () => {
         addOnCoordinates.has(entry.namespace),
         `metadata namespace is a library coordinate: ${entry.key} -> ${entry.namespace}`
       );
-      const tileId = entry.kind === "sensor" ? mkSensorTileId(entry.key) : mkActuatorTileId(entry.key);
+      const tileId = mkActionTileId(entry.kind, entry.key);
       let tileDef: IBrainTileDef | undefined;
       for (const catalog of env.tileCatalogs()) {
         tileDef ??= catalog.get(tileId);

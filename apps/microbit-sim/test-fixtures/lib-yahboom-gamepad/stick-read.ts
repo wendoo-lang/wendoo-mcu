@@ -51,7 +51,7 @@ const DEADZONE = 50;
 
 /**
  * Raw reading below which an axis counts as deflected toward its LOW direction
- * (up / right), for the discrete direction tiles. Wider than {@link DEADZONE}:
+ * (up / right), for the stick's direction words. Wider than {@link DEADZONE}:
  * the direction band is the vendor's coarse thresholded state, distinct from the
  * continuous position dead band.
  */
@@ -81,7 +81,7 @@ export function readVerticalRaw(ctx: Context): number {
 
 /**
  * Reads the raw horizontal axis (analog pin 2) as the ADC delivers it, 0-1023.
- * Exposed for power users; the direction and position tiles work in game
+ * Exposed for power users; the tiles work in game
  * convention instead.
  */
 export function readHorizontalRaw(ctx: Context): number {

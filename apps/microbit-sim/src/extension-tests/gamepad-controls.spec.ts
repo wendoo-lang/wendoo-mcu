@@ -312,7 +312,7 @@ describe("Yahboom gamepad stick direction", () => {
     assert.deepEqual(marksAt(result, 5), [], "both axes centered is no direction");
   });
 
-  test("a press dominates: every direction reads false while the stick is pressed", () => {
+  test("a press silences the direction words, while the bare tile still reads the position", () => {
     const env = environment.current!;
     const brainDef = brainWithRules(env, "gamepad press dominance", [
       { when: "stick", whenMods: ["direction.up"], do: "mark up" },
@@ -323,10 +323,10 @@ describe("Yahboom gamepad stick direction", () => {
       stickStep(100, HORIZONTAL_REST, { [PRESS_PIN]: LOW }), // up deflection but pressed
     ]);
     assert.deepEqual(marksAt(result, 1), [MARK.up, MARK.bare], "up fires while not pressed");
-    assert.deepEqual(marksAt(result, 2), [], "press suppresses the direction entirely");
+    assert.deepEqual(marksAt(result, 2), [MARK.bare], "pressed: no direction word matches, the bare tile fires");
   });
 
-  test("direction modifiers OR-match and the bare tile fires on any direction", () => {
+  test("direction modifiers OR-match and the bare tile fires wherever the stick is", () => {
     const env = environment.current!;
     const brainDef = BrainDef.emptyBrainDef(env.brainServices, "gamepad direction or-match");
     const page = brainDef.pages().get(0)!;
@@ -336,7 +336,7 @@ describe("Yahboom gamepad stick direction", () => {
     orRule.when().appendTile(sharedModifier("direction.up"));
     orRule.when().appendTile(sharedModifier("direction.left"));
     orRule.do().appendTile(userTile("mark up-left"));
-    // Bare [stick] fires on any direction.
+    // Bare [stick] always returns a position, so it always fires.
     const bareRule = page.appendNewRule()!;
     bareRule.when().appendTile(userTile("stick"));
     bareRule.do().appendTile(userTile("mark bare"));
@@ -352,7 +352,48 @@ describe("Yahboom gamepad stick direction", () => {
     assert.deepEqual(marksAt(result, 2), [MARK.bare, MARK.upLeft], "left: both the OR tile and bare fire");
     assert.deepEqual(marksAt(result, 3), [MARK.bare], "down: only the bare tile fires");
     assert.deepEqual(marksAt(result, 4), [MARK.bare], "right: only the bare tile fires");
-    assert.deepEqual(marksAt(result, 5), [], "centered: nothing fires");
+    assert.deepEqual(marksAt(result, 5), [MARK.bare], "centered: only the bare tile fires");
+  });
+
+  test("the pushed shaper fires while the stick is off center, in any direction", () => {
+    const env = environment.current!;
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "gamepad stick pushed");
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    rule.when().appendTile(userTile("stick"));
+    rule.when().appendTile(userTile("pushed"));
+    rule.do().appendTile(userTile("mark bare"));
+
+    const result = run(env, brainDef, [
+      stickStep(VERTICAL_REST, HORIZONTAL_REST), // centered
+      stickStep(100, HORIZONTAL_REST), // up
+      stickStep(VERTICAL_REST, 900), // left
+      stickStep(528, 472), // inside the dead zone
+    ]);
+    assert.deepEqual(marksAt(result, 1), [], "centered: nothing fires");
+    assert.deepEqual(marksAt(result, 2), [MARK.bare], "up fires");
+    assert.deepEqual(marksAt(result, 3), [MARK.bare], "left fires");
+    assert.deepEqual(marksAt(result, 4), [], "the dead zone counts as centered");
+  });
+
+  test("a stick direction joins a button through the and operator", () => {
+    const env = environment.current!;
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "gamepad stick and button");
+    const rule = brainDef.pages().get(0)!.children().get(0)!;
+    rule.when().appendTile(userTile("stick"));
+    rule.when().appendTile(sharedModifier("direction.left"));
+    rule.when().appendTile(new BrainTileOperatorDef("and", {}, env.brainServices));
+    rule.when().appendTile(userTile("button"));
+    rule.when().appendTile(sharedModifier("color.red"));
+    rule.do().appendTile(userTile("mark left"));
+
+    const result = run(env, brainDef, [
+      stickStep(VERTICAL_REST, 900, { [RED_PIN]: LOW }), // left and red
+      stickStep(VERTICAL_REST, 900), // left only
+      stickStep(VERTICAL_REST, HORIZONTAL_REST, { [RED_PIN]: LOW }), // red only
+    ]);
+    assert.deepEqual(marksAt(result, 1), [MARK.left], "both hold: fires");
+    assert.deepEqual(marksAt(result, 2), [], "no button: does not fire");
+    assert.deepEqual(marksAt(result, 3), [], "no direction: does not fire");
   });
 });
 
@@ -445,19 +486,19 @@ describe("Yahboom gamepad buttons", () => {
 });
 
 describe("Yahboom gamepad stick position", () => {
-  /** A brain that mirrors [stick position][x] and [stick position][y] through the accessors. */
+  /** A brain that mirrors [stick][x] and [stick][y] through the accessors. */
   function observeBrain(env: WendooEnvironment, name: string): BrainDef {
     const brainDef = BrainDef.emptyBrainDef(env.brainServices, name);
     const page = brainDef.pages().get(0)!;
     const xRule = page.children().get(0)!;
     xRule.when().appendTile(userTile("always"));
     xRule.do().appendTile(userTile("observe x"));
-    xRule.do().appendTile(userTile("stick position"));
+    xRule.do().appendTile(userTile("stick"));
     xRule.do().appendTile(accessorTile(env, "x"));
     const yRule = page.appendNewRule()!;
     yRule.when().appendTile(userTile("always"));
     yRule.do().appendTile(userTile("observe y"));
-    yRule.do().appendTile(userTile("stick position"));
+    yRule.do().appendTile(userTile("stick"));
     yRule.do().appendTile(accessorTile(env, "y"));
     return brainDef;
   }
@@ -487,9 +528,9 @@ describe("Yahboom gamepad position struct type", () => {
   test("the struct type is registered and a tile declares it as a returnType", () => {
     const env = environment.current!;
     // The go/no-go probe: the type resolves by its symbol identity, and the
-    // stick-position sensor built against `returnType: Position`.
+    // stick sensor built against `returnType: Position`.
     assert.ok(env.brainServices.runtime.types.resolveByName(POSITION_IDENTITY), "position type is registered");
-    assert.ok(userTile("stick position"), "the stick-position tile referencing Position compiled");
+    assert.ok(userTile("stick"), "the stick tile referencing Position compiled");
     assert.ok(userTile("decoded stick position"), "the decoder tile referencing Position compiled");
   });
 
@@ -547,12 +588,12 @@ describe("Yahboom gamepad position struct type", () => {
     }
   });
 
-  test("the accessor tiles are offered in the picker after the stick-position value sensor", () => {
+  test("the accessor tiles are offered in the picker after the stick value sensor", () => {
     const env = environment.current!;
     const typeId = positionTypeId(env);
     // The inline value sensor stands alone as a complete value, so its struct
     // accessors are offered on the same footing as a position variable's.
-    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from([userTile("stick position")]) });
+    const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: List.from([userTile("stick")]) });
     const result = suggestTiles(ctx, List.from([...env.tileCatalogs()]), env.brainServices);
     const offered = new Set<string>();
     for (let i = 0; i < result.exact.size(); i++) offered.add(result.exact.get(i).tileDef.tileId);
@@ -566,12 +607,12 @@ describe("Yahboom gamepad position struct type", () => {
     const brainDef = BrainDef.emptyBrainDef(env.brainServices, "gamepad position variable");
     const posVar = positionVariable(env, brainDef, "dot");
     const page = brainDef.pages().get(0)!;
-    // r1: dot := stick position (snapshot the whole struct into a variable).
+    // r1: dot := stick (snapshot the whole struct into a variable).
     const assignRule = page.children().get(0)!;
     assignRule.when().appendTile(userTile("always"));
     assignRule.do().appendTile(posVar);
     assignRule.do().appendTile(new BrainTileOperatorDef("assign", {}, env.brainServices));
-    assignRule.do().appendTile(userTile("stick position"));
+    assignRule.do().appendTile(userTile("stick"));
     // r2/r3: read [dot][x] / [dot][y] back through the accessors.
     const xRule = page.appendNewRule()!;
     xRule.when().appendTile(userTile("always"));

@@ -4,7 +4,7 @@
 
 # Receive Stick Position
 
-Returns the `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jLqjYRy2bAwR3` that a gamepad sends over radio. The rule fires each time one arrives.
+Returns the `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.qyPhWctORp9bXYAc` position that a gamepad sends over radio. The rule fires each time one arrives.
 
 ```brain
 {
@@ -45,16 +45,16 @@ With the Cutebot library, put **cutebot drive** alone on the **DO** side. It use
 
 ## Good to Know
 
-- The gamepad needs a rule that sends its `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jLqjYRy2bAwR3` with `tile:tile.actuator->microbit-v2.radio-send`.
+- The gamepad needs a rule that sends its `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.qyPhWctORp9bXYAc` with `tile:tile.actuator->microbit-v2.radio-send`.
 - Both micro:bits need the same radio group. See `tile:tile.actuator->microbit-v2.set-radio-group`.
 - Other radio messages are ignored.
 
 ## See Also
 
-`tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jLqjYRy2bAwR3`
+`tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.qyPhWctORp9bXYAc`
 `tile:tile.actuator->microbit-v2.radio-send`
 `tile:tile.actuator->microbit-v2.set-radio-group`
 
 ```assistant
-The canonical remote-control brain is one rule: WHEN "receive stick position" DO "cutebot drive" with its slot empty and no direction word; drive takes the position from the WHEN result. Prefer this over "radio receive buffer" with "decoded stick position". The sender runs "radio send" with "stick position" under an empty WHEN. It is an event, not a level: it fires only on a think when a position packet arrived, and a centered (0, 0) packet fires too. To react without a robot, follow it with the x or y accessor and a comparison in the WHEN. When several packets are waiting it gives the newest and drops the older ones. Text, numbers, and foreign packets never fire it. It goes only at the head of a WHEN.
+The canonical remote-control brain is one rule: WHEN "receive stick position" DO "cutebot drive" with its slot empty and no direction word; drive takes the position from the WHEN result. Prefer this over "radio receive buffer" with "decoded stick position". The sender runs "radio send" with "stick" under an empty WHEN. It is an event, not a level: it fires only on a think when a position packet arrived, and a centered (0, 0) packet fires too. To react without a robot, follow it with the x or y accessor and a comparison in the WHEN. When several packets are waiting it gives the newest and drops the older ones. Text, numbers, and foreign packets never fire it. It goes only at the head of a WHEN.
 ```
