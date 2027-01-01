@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import {
   BrainDef,
   CoreTypeIds,
@@ -12,12 +12,14 @@ import {
   type WendooEnvironment,
 } from "@wendoo/core/app";
 import { __test__appendTile } from "@wendoo/core/brain/__test__";
+import type { BrainPageDef } from "@wendoo/core/brain/model";
 import { ErrorCode, type LinkedBrainProgramJson, linkedBrainProgramFromJson, Op } from "@wendoo/core/runtime";
 import {
   buildWodalProgramImage,
   getWodalDeviceProfile,
   type WodalBuildInput,
   WodalDeviceProfileId,
+  WodalProgramLoadValidationCode,
 } from "@wendoo/wodal";
 import {
   createMicroBitV2Environment,
@@ -496,6 +498,70 @@ describe("MicrobitSimulator fiber faults", () => {
     unsubscribe();
     sim.tick(1);
     assert.equal(count, afterFirst);
+  });
+});
+
+describe("MicrobitSimulator with a brain that cannot run on", () => {
+  /** A brain whose page `pageIndex`, of two, has `count` rules. */
+  function inputWithRules(env: WendooEnvironment, pageIndex: number, count: number): WodalBuildInput {
+    const input = buttonDisplayInput(env);
+    const { brainDef } = input;
+    brainDef.appendNewPage();
+    const page = brainDef.pages().get(pageIndex) as BrainPageDef;
+    const sensorTile = env.brainServices.edit.tiles.get(mkSensorTileId(MicroBitV2HostActions.ButtonA.key))!;
+    while (page.children().size() < count) {
+      page.appendNewRule();
+    }
+    page.children().forEach((rule) => {
+      if (rule.when().isEmpty()) {
+        __test__appendTile(rule.when(), sensorTile);
+      }
+    });
+    return input;
+  }
+
+  it("stops a brain with more rules on a page than the device has fibers for, whichever page it is", () => {
+    const env = microbitEnvironment();
+    const { maxFibers } = getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2);
+    for (const pageIndex of [0, 1]) {
+      const sim = new MicrobitSimulator(env);
+      const instance = sim.addInstance("brain-1", "blue");
+      sim.flash(instance.id, inputWithRules(env, pageIndex, maxFibers));
+      assert.equal(instance.flashState.status, "loaded");
+      sim.reflash("brain-1", inputWithRules(env, pageIndex, maxFibers + 1));
+      assert.deepEqual(
+        sim.flashDiagnosticsForBrain("brain-1").map(({ code }) => code),
+        [WodalProgramLoadValidationCode.TOO_MANY_RULES]
+      );
+      sim.reflash("brain-1", inputWithRules(env, pageIndex, 1));
+      assert.equal(instance.flashState.status, "loaded");
+    }
+  });
+
+  it("stops the instance whose brain throws as it runs, and has the others run on", () => {
+    const env = microbitEnvironment();
+    const sim = new MicrobitSimulator(env);
+    const [failing, other] = [sim.addInstance("brain-1", "blue"), sim.addInstance("brain-2", "blue")];
+    const input = buttonDisplayInput(env);
+    sim.flash(failing.id, input);
+    sim.flash(other.id, input);
+    const heard: string[] = [];
+    sim.subscribeToInstances(() => heard.push(failing.flashState.status));
+    mock.method(failing.runtime, "tick", () => {
+      throw new Error("lost its way");
+    });
+
+    sim.tick(16);
+    assert.deepEqual(
+      sim.flashDiagnosticsForBrain("brain-1").map(({ message }) => message),
+      ["lost its way"]
+    );
+    assert.deepEqual(heard, ["failed"]);
+    assert.deepEqual([other.flashState.status, other.snapshot().time, sim.getFrame()], ["loaded", 16, 1]);
+
+    mock.restoreAll();
+    sim.reflash("brain-1", input);
+    assert.equal(failing.flashState.status, "loaded", "the same program starts anew");
   });
 });
 

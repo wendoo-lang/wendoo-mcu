@@ -52,7 +52,7 @@ Returns how bright the light on the display is, as a number from 0 for dark to 2
 
 - Compare it with a number, as in the example. On its own it counts as true in any light at all.
 - Near the number you compare with, the reading can flicker from one side to the other. `tile:tile.shaper->threshold` prevents that.
-- In the simulator, set the level in the **...** menu of the micro:bit.
+- In the simulator, set the level with the scale above the small sun.
 
 ## See Also
 

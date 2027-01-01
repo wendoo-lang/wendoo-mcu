@@ -28,12 +28,3 @@ export function clearBindingToken(): void {
     // storage unavailable
   }
 }
-
-/** Returns whether a bridge binding token is currently persisted. */
-export function hasBindingToken(): boolean {
-  try {
-    return localStorage.getItem(BINDING_TOKEN_KEY) !== null;
-  } catch {
-    return false;
-  }
-}

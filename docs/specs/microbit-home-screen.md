@@ -12,16 +12,17 @@ Terms:
 
 - STARTER: the shipped project that every new project is a copy of.
 - EXAMPLE: a shipped project that opens as a copy.
-- FLEET: the micro:bits of a project, in order, and the brain each one runs.
+- BRAIN LIST: the brains of a project in order, each with its micro:bits and their colors
+  (`docs/specs/microbit-project-screen.md`, "Brains and their micro:bits").
 - FOLDER HOST MODE: the app inside VS Code, over the project of a workspace folder.
 
 ## When it shows
 
 The store holds one view, `home` or `project`, and the app renders that view alone.
 
-- The view turns to `project` only when the opened project's brain list and fleet have been restored,
-  so the project screen never shows a half-loaded project. It turns to `home` when no project is
-  open. While one project takes the place of another it stays `project`.
+- The view turns to `project` only when the opened project's brain list has been restored and its
+  micro:bits stand, so the project screen never shows a half-loaded project. It turns to `home` when
+  no project is open. While one project takes the place of another it stays `project`.
 - A reload returns to the project the tab had open. A new tab starts at home, and so does a tab whose
   project was deleted, is open in another tab, or cannot be loaded. The app never opens or creates a
   project that nobody asked for.
@@ -39,10 +40,10 @@ These rules hold for leaving, opening, creating, copying and importing alike.
 - ONE CHANGE AT A TIME. While a change is under way, asking for another does nothing. The home screen
   shows that it is busy, and its project actions take no press. Choosing a file to import is not yet
   a change; the change begins once a file is chosen.
-- LETTING GO WRITES NOTHING. As a project closes, its brain list and fleet are emptied in memory only.
-  Every write of either goes to the project it belongs to, and to none while it belongs to none. An
-  empty list must never replace a stored one. Closing also stops the project's simulator and whatever
-  the assistant is doing.
+- LETTING GO WRITES NOTHING. As a project closes, its brain list and its micro:bits are emptied in
+  memory only. Every write of the list goes to the project it belongs to, and to none while it belongs
+  to none. An empty list must never replace a stored one. Closing also stops the project's simulator
+  and whatever the assistant is doing.
 - A project is open in one tab at a time. Opening one that another tab holds fails with a message
   that says so, and the app stays where it was.
 
@@ -62,8 +63,8 @@ The bench is a real simulated micro:bit, not an animation: a person presses its 
 beside it run.
 
 It is a simulator of its own over the app's one Wendoo environment, separate from the simulator that
-holds a project's fleet. The environment must not be created a second time for it. It stores nothing,
-and it never touches a project's fleet or records.
+holds a project's micro:bits. The environment must not be created a second time for it. It stores
+nothing, and it never touches a project's micro:bits or records.
 
 ### One source
 
@@ -120,6 +121,8 @@ the 25 LEDs, the inputs to draw as down, a color and a label, and knows no store
 - INTERACTIVE ONLY WITH A HANDLER. With a handler for presses, A, B, the logo and A+B are real
   buttons with names and focus frames. Without one the board is a picture that takes neither pointer
   nor focus. The cards use the picture.
+- CONTROLS for motion, light and temperature stand on it only where they are given. The bench and the
+  cards give none. `docs/specs/microbit-project-screen.md` has them.
 - THE A+B BUTTON is not on a real micro:bit. It exists because one pointer cannot press two buttons.
   It appears only on a board that takes presses, never on a picture of one, and holds A and B, whose
   caps go down with it.
@@ -144,11 +147,13 @@ A project's card shows its micro:bits as they were last seen.
   hidden. The card draws the three and gives the rest as a number.
 - It is a convenience, never a source of truth. Failing to store it does not stop the project from
   closing. It is not part of an export, and it is not written in folder host mode.
-- WITHOUT A READABLE RECORD the card draws the micro:bits of the stored fleet dark, or one dark
-  micro:bit where there is no fleet. Every project has a card.
-- COLOR. The ground and the color of the first micro:bit follow from the project's id, so a card keeps
-  its colors through a rename and across reloads. The micro:bits after the first take the next
-  colors in turn. An example names its own colors and displays.
+- WITHOUT A READABLE RECORD the card draws the micro:bits of the stored brain list dark, or one dark
+  micro:bit where the list has none. Every project has a card.
+- COLOR. The ground follows from the project's id, so a card keeps it through a rename and across
+  reloads. Each micro:bit is drawn in its own color, which the project stores. One without a stored
+  color, as in a project never opened, takes the color of its place: the first follows from the
+  project's id, and those after it take the next colors in turn. An example names its own colors and
+  displays.
 
 The person's projects stand with the last used first, after the card that creates one. The examples
 keep a fixed order.

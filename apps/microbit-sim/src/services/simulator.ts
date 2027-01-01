@@ -24,6 +24,9 @@ export interface FlashDiagnostic {
   readonly message: string;
 }
 
+/** The code of a brain that threw as it ran, and was stopped by it. */
+const kBrainThrewCode = "MICROBIT_SIM_BRAIN_THREW";
+
 /**
  * A VM fiber fault raised while a loaded brain was running, tagged with the
  * instance and its brain so it can be routed to that brain's diagnostics. The
@@ -204,19 +207,22 @@ export class MicrobitSimulator {
 
   /**
    * Builds `input` and loads it onto every instance of `brainId` that does not run
-   * the same program already. Those that do run on. Answers whether any did not.
+   * the same program already. Those that do run on. Calls `onChange` before the first
+   * is loaded, if any is.
    */
-  reflash(brainId: string, input: WodalBuildInput): boolean {
+  reflash(brainId: string, input: WodalBuildInput, onChange?: () => void): void {
     const program = buildProgram(input);
-    let hasLoaded = false;
+    let isChanging = false;
     for (const instance of this.instances_) {
       const runsIt = program.json !== undefined && instance.programJson === program.json;
       if (instance.brainId === brainId && !runsIt) {
+        if (!isChanging) {
+          isChanging = true;
+          onChange?.();
+        }
         this.load(instance, program);
-        hasLoaded = true;
       }
     }
-    return hasLoaded;
   }
 
   /** Loads what a build gave onto `instance`, or stops it where the build failed, and records the flash state. */
@@ -275,10 +281,19 @@ export class MicrobitSimulator {
    * Unloaded instances no-op. Delivery happens at the frame boundary, so a
    * recipient reads a packet on its next think, and same-frame sends are
    * delivered in a fixed sender-id order independent of instance tick order.
+   * An instance whose brain throws is stopped, as by a failed flash, and the others run on.
    */
   tick(elapsedMs: number): void {
     for (const instance of this.instances_) {
-      instance.tick(elapsedMs);
+      try {
+        instance.tick(elapsedMs);
+      } catch (cause) {
+        instance.programJson = undefined;
+        this.applyFlashState(instance, {
+          status: "failed",
+          errors: [{ code: kBrainThrewCode, message: cause instanceof Error ? cause.message : String(cause) }],
+        });
+      }
     }
     this.deliverOutbox();
     this.frame_++;

@@ -2833,7 +2833,7 @@ Add one at most. Without any, the tile works as with \`tile:tile.modifier->micro
 
 - A small tilt does not count. The board has to be more than halfway to standing on its edge.
 - The rule fires on every frame while the gesture lasts. Add \`tile:tile.shaper->once\` to fire one time.
-- In the simulator, open the **...** menu of the micro:bit and choose a **Gesture**.
+- In the simulator, drag the joystick to tilt the micro:bit, or drag it quickly back and forth to shake it. Press the joystick for a list of all gestures.
 
 ## See Also
 
@@ -2895,7 +2895,7 @@ Returns how bright the light on the display is, as a number from 0 for dark to 2
 
 - Compare it with a number, as in the example. On its own it counts as true in any light at all.
 - Near the number you compare with, the reading can flicker from one side to the other. \`tile:tile.shaper->threshold\` prevents that.
-- In the simulator, set the level in the **...** menu of the micro:bit.
+- In the simulator, set the level with the scale above the small sun.
 
 ## See Also
 
@@ -3121,7 +3121,7 @@ Returns the temperature in degrees Celsius, as a whole number. It can be below 0
 
 - The sensor is inside the micro:bit's processor, so it can read a few degrees warmer than the room.
 - On the **WHEN** side, compare it with a number. On its own it counts as true at every temperature except 0.
-- In the simulator, set the temperature in the **...** menu of the micro:bit.
+- In the simulator, set the temperature with the thermometer on the board.
 
 ## See Also
 
@@ -3223,13 +3223,17 @@ Program a BBC micro:bit in your browser, try the program on a simulated one, the
 ## Try It
 
 1. **Start a project.** Select **New project** on the home screen. Its simulated micro:bit already runs a small brain with two rules.
-2. **Run it.** Press button A, then button B, on the simulated micro:bit.
-3. **Change it.** Select **Edit** beside the brain. Select a **+** in a rule and choose a tile from the dial at the bottom. The simulator runs the new version when you select **OK**.
-4. **Add another brain.** Select **Add brain** and name it. Choose it in the list on a simulated micro:bit to run it there.
+2. **Run it.** Press button A or button B on the simulated micro:bit. One draws a heart, the other a happy face.
+3. **Change it.** Select **Edit** (the pencil) beside the brain's name. Select a **+** in a rule and choose a tile from the dial at the bottom. About a second later, the micro:bit runs the changed brain.
+4. **Add more.** Select **Show all micro:bits** (the four squares). There, **Add a micro:bit** gives a brain one more micro:bit to run on, and **Add brain** makes a new brain with a micro:bit of its own.
+
+If your brain uses motion, light or temperature, its simulated micro:bit has controls for them on the board.
 
 ## On a Real micro:bit
 
-Select **Connect micro:bit**, then **Flash** beside your brain. If your browser cannot connect, open the brain's **...** menu and choose **Export** to download a \`.hex\` file, then copy it to the micro:bit's drive.
+Connect the micro:bit to your computer with a USB cable and select **Flash** (the USB sign) beside your brain's name. The first time, your browser asks you to choose the micro:bit.
+
+If the button is **Download** instead, your browser cannot flash. Select it to download a \`.hex\` file, then copy the file to the **MICROBIT** drive.
 
 ## See Also
 
@@ -3243,17 +3247,17 @@ You can write your own tiles in TypeScript, in **VS Code for the Web** with the 
 ## Setup
 
 1. **Install the extension.** Open [vscode.dev](https://vscode.dev), open the **Extensions** view, search for **Wendoo** and install it.
-2. **Get a join code.** In this app, turn on **VS Code Bridge** in the **Dev Panel**. Copy the join code it shows.
+2. **Get a join code.** In this app, open your project, then the **Project menu** (the three lines), and select **VS Code Bridge**. Turn on the switch and copy the join code.
 3. **Connect.** In vscode.dev, open the Command Palette (Ctrl+Shift+P, or Cmd+Shift+P on a Mac) and run **Wendoo: Connect**. Paste the join code and press Enter.
 
-The Dev Panel now shows **connected**, and the project's files appear in VS Code. The two connect again by themselves after a reload, while the switch is on.
+The app now shows **connected** beside the switch, and the project's files appear in VS Code. The two connect again by themselves after a reload, while the switch is on.
 
 ## Write a Tile
 
 1. In the Command Palette, run **Wendoo: Create New Sensor**, **Create New Actuator** or **Create New Shaper**. A starter file opens.
 2. Change it and save. The app builds it, and the tile appears in the brain editor.
 
-If the tile does not appear, look in the **Problems** panel of VS Code.
+If the tile does not appear, look in the **Problems** panel of VS Code, or open the **Console** under the rules in the brain editor.
 
 ## Useful Calls
 

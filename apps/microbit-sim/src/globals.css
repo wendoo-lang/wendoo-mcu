@@ -50,6 +50,15 @@
 @custom-variant phone (&:where([data-layout="phone"] *));
 @custom-variant sideways (&:where([data-layout="sideways"] *));
 
+/* The ground of the mat that micro:bits stand on: teal with a grid. */
+@utility bg-mat {
+  background-color: var(--color-band);
+  background-image:
+    linear-gradient(var(--color-band-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-band-grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
 /* Toasts carry a font of their own. */
 [data-sonner-toaster][data-sonner-theme] {
   font-family: var(--font-sans);

@@ -59,6 +59,21 @@ export class WodalMicroBitRuntime {
     this.resetDevice();
 
     const deviceProfile = getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2);
+    let mostRules = 0;
+    program.pages.forEach((page) => {
+      mostRules = Math.max(mostRules, page.rootRuleFuncIds.size());
+    });
+    if (mostRules > deviceProfile.maxFibers) {
+      return {
+        ok: false,
+        errors: [
+          {
+            code: WodalProgramLoadValidationCode.TOO_MANY_RULES,
+            message: `A page has ${mostRules} rules. A micro:bit can run ${deviceProfile.maxFibers} rules on a page.`,
+          },
+        ],
+      };
+    }
     const brainRuntime = new BrainRuntime(
       program.program,
       program.pages,
@@ -80,7 +95,21 @@ export class WodalMicroBitRuntime {
         maxHandles: deviceProfile.maxHandles,
       }
     );
-    brainRuntime.startup();
+    try {
+      brainRuntime.startup();
+    } catch (cause) {
+      this.microbit.clear();
+      return {
+        ok: false,
+        errors: [
+          {
+            code: WodalProgramLoadValidationCode.STARTUP_FAILED,
+            message: cause instanceof Error ? cause.message : String(cause),
+            cause,
+          },
+        ],
+      };
+    }
 
     this.loadedBrain = brainRuntime;
     return { ok: true };
@@ -149,6 +178,7 @@ export class WodalMicroBitRuntime {
   /**
    * Advances simulated device time and runs the loaded brain. No-op when no program is loaded:
    * an instance can exist and be ticked by the render loop before it has been flashed.
+   * Throws what the brain throws, which is then unloaded, with the device reset.
    *
    * @param milliseconds - Elapsed simulated time in milliseconds.
    */
@@ -158,7 +188,13 @@ export class WodalMicroBitRuntime {
     }
     this.microbit.sleep(toNonNegativeInteger(milliseconds));
     this.microbit.idleCallback();
-    this.loadedBrain.think(this.microbit.systemTime());
+    try {
+      this.loadedBrain.think(this.microbit.systemTime());
+    } catch (cause) {
+      this.loadedBrain = undefined;
+      this.microbit.clear();
+      throw cause;
+    }
     // Run the background sensor driver after the brain thinks, so the next
     // think's reads observe this cycle's measurement (the fixed one-cycle lag).
     this.microbit.sensorDriver.cycle();

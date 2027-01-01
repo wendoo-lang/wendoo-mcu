@@ -45,7 +45,7 @@ function ConsoleTitle({ brainId }: { brainId: string }) {
 function ConsoleContent({ brainId, listRef }: { brainId: string; listRef: Ref<HTMLUListElement> }) {
   const rows = useConsoleRows(brainId);
   return rows.length > 0 ? (
-    <ConsoleOutputList ref={listRef} rows={rows} label="Console" />
+    <ConsoleOutputList ref={listRef} rows={rows} />
   ) : (
     <p className="px-4 py-2 font-mono text-[0.8125rem] text-muted-foreground">No errors.</p>
   );

@@ -18,20 +18,18 @@ const kSeverityClasses: Readonly<Record<ConsoleOutputRow["severity"], string>> =
 interface ConsoleOutputListProps {
   /** The rows to list, in order. */
   rows: readonly ConsoleOutputRow[];
-  /** Accessible name of the list. */
-  label: string;
   /** The list, which can take the keyboard to be scrolled. */
   ref?: Ref<HTMLUListElement>;
 }
 
 /** Console output: dense monospace rows, selectable for copying, that fill the height of what they stand in and scroll. */
-export function ConsoleOutputList({ rows, label, ref }: ConsoleOutputListProps) {
+export function ConsoleOutputList({ rows, ref }: ConsoleOutputListProps) {
   return (
     <ul
       ref={ref}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls is reached by the keyboard
       tabIndex={0}
-      aria-label={label}
+      aria-label="Console"
       data-testid="console-output"
       className="size-full select-text overflow-y-auto px-4 pt-1 pb-3 font-mono text-[0.8125rem] leading-relaxed text-muted-foreground -outline-offset-2"
     >

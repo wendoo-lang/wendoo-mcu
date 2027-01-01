@@ -2840,7 +2840,7 @@ Add one at most. Without any, the tile works as with \`tile:tile.modifier->micro
 
 - A small tilt does not count. The board has to be more than halfway to standing on its edge.
 - The rule fires on every frame while the gesture lasts. Add \`tile:tile.shaper->once\` to fire one time.
-- In the simulator, open the **...** menu of the micro:bit and choose a **Gesture**.
+- In the simulator, drag the joystick to tilt the micro:bit, or drag it quickly back and forth to shake it. Press the joystick for a list of all gestures.
 
 ## See Also
 
@@ -2902,7 +2902,7 @@ Returns how bright the light on the display is, as a number from 0 for dark to 2
 
 - Compare it with a number, as in the example. On its own it counts as true in any light at all.
 - Near the number you compare with, the reading can flicker from one side to the other. \`tile:tile.shaper->threshold\` prevents that.
-- In the simulator, set the level in the **...** menu of the micro:bit.
+- In the simulator, set the level with the scale above the small sun.
 
 ## See Also
 
@@ -3128,7 +3128,7 @@ Returns the temperature in degrees Celsius, as a whole number. It can be below 0
 
 - The sensor is inside the micro:bit's processor, so it can read a few degrees warmer than the room.
 - On the **WHEN** side, compare it with a number. On its own it counts as true at every temperature except 0.
-- In the simulator, set the temperature in the **...** menu of the micro:bit.
+- In the simulator, set the temperature with the thermometer on the board.
 
 ## See Also
 

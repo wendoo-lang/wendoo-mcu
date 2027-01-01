@@ -79,7 +79,7 @@ Add one at most. Without any, the tile works as with `tile:tile.modifier->microb
 
 - A small tilt does not count. The board has to be more than halfway to standing on its edge.
 - The rule fires on every frame while the gesture lasts. Add `tile:tile.shaper->once` to fire one time.
-- In the simulator, open the **...** menu of the micro:bit and choose a **Gesture**.
+- In the simulator, drag the joystick to tilt the micro:bit, or drag it quickly back and forth to shake it. Press the joystick for a list of all gestures.
 
 ## See Also
 

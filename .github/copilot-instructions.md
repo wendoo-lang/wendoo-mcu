@@ -58,7 +58,7 @@ completions.
 ### Microbit Sim App (`apps/microbit-sim`)
 
 - `apps/microbit-sim` owns the browser product shell: visual microbit rendering,
-  project management, compiler integration, artifact loading, run/pause/reset
+  project management, compiler integration, artifact loading, Reset, live edits,
   controls, and diagnostics.
 - Do not duplicate simulated device behavior in the app. Add reusable device
   behavior to `packages/wodal`.

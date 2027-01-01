@@ -987,9 +987,7 @@ export class MicrobitSimEnvironmentStore {
   reflashBrain(brainId: string): void {
     const input = this.buildInputForBrain(brainId);
     if (input) {
-      if (this.simulator.reflash(brainId, input)) {
-        this.forgetRuntimeFaults(brainId);
-      }
+      this.simulator.reflash(brainId, input, () => this.forgetRuntimeFaults(brainId));
       this.boardControls.update(this._brainIds);
     }
   }

@@ -121,7 +121,6 @@ export interface BuildMicrobitBrainEditorConfigOptions {
   projectNamespace?: string;
   onTileDocs?: BrainEditorConfig["onTileDocs"];
   docsIntegration?: BrainEditorConfig["docsIntegration"];
-  sidePanel?: BrainEditorConfig["sidePanel"];
   libraries?: BrainEditorConfig["libraries"];
   printTransport?: BrainEditorConfig["printTransport"];
   isBrokenTile?: BrainEditorConfig["isBrokenTile"];

@@ -210,11 +210,11 @@ in wodal both read the same `Button`/`TouchButton` device objects.
 
 ## Simulator (apps/microbit-sim)
 
-The on-screen board's **A / B buttons** and a **logo-touch** affordance are the input UI -
-clicking/holding them injects the pressed state (driving the same wodal
-`setButtonPressed`/`setLogoTouched` path the parity harness scripts) that both the sensor
-tiles and `ctx.microbit.*.isPressed()` read. (A/B are present in the sim; confirm a logo-touch
-affordance exists or add one.)
+The drawn board's **A**, **B** and **logo** are the input UI, with an **A+B** button that holds both,
+since one pointer cannot press two. A press by pointer or key injects the pressed state (driving
+the same wodal `setButtonPressed`/`setLogoTouched` path the parity harness scripts) that both the
+sensor tiles and `ctx.microbit.*.isPressed()` read. `docs/specs/microbit-home-screen.md`, "The board
+drawing", has the rules of holding.
 
 ## ABI id note: `[A]` id reuse
 

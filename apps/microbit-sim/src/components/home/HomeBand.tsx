@@ -35,10 +35,7 @@ export function HomeBand({ assistant, onCreate, isBusy, isPageReady }: HomeBandP
   const bench = useHomeBench(kProgram, isPageReady, boardRef);
   const titleId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      className="overflow-hidden bg-band bg-[linear-gradient(var(--color-band-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-band-grid)_1px,transparent_1px)] bg-size-[40px_40px] bg-position-[center_top] text-band-foreground"
-    >
+    <section aria-labelledby={titleId} className="overflow-hidden bg-mat bg-position-[center_top] text-band-foreground">
       <div className="mx-auto grid w-full max-w-[77.5rem] grid-cols-[minmax(0,1fr)] gap-6.5 px-6 pt-7 pb-9 [grid-template-areas:'title'_'board'_'text'] beside:grid-cols-2 beside:grid-rows-[auto_1fr] beside:gap-x-10 beside:min-[77.5rem]:gap-x-16 beside:gap-y-4.5 beside:pt-14 beside:pb-12 beside:[grid-template-areas:'title_board'_'text_board'] low:gap-x-8 low:gap-y-4 low:pt-5 low:pb-6">
         <h2
           id={titleId}

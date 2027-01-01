@@ -146,8 +146,8 @@ device / `*Port` shape, not the tile semantics. Sync for instantaneous reads/wri
 The peripheral's UI affordance in `apps/microbit-sim` representing its inputs and/or outputs (the
 interactive surface). Describe it:
 
-- **Sensor input:** an interactive control that injects the value/event - e.g. a gesture dropdown +
-  trigger, a slider, the on-screen buttons. It drives the **same wodal injectable-input path the
+- **Sensor input:** an interactive control on the drawn board that injects the value/event - e.g. the
+  joystick, a scale, the buttons. It drives the **same wodal injectable-input path the
   parity harness scripts** (UI = interactive front-end; harness = scripted).
 - **Actuator output:** how the effect is rendered (e.g. the LED matrix).
 - **Custom editor** (if any): an asset editor for a value the feature consumes (e.g. an image

@@ -62,7 +62,7 @@ Returns the temperature in degrees Celsius, as a whole number. It can be below 0
 
 - The sensor is inside the micro:bit's processor, so it can read a few degrees warmer than the room.
 - On the **WHEN** side, compare it with a number. On its own it counts as true at every temperature except 0.
-- In the simulator, set the temperature in the **...** menu of the micro:bit.
+- In the simulator, set the temperature with the thermometer on the board.
 
 ## See Also
 
