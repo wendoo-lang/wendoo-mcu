@@ -401,6 +401,21 @@ describe("the view of one micro:bit", () => {
       assert.deepEqual(sizes, ["open", "folded", "open"]);
     });
 
+    it("has a button for the libraries in the header where there is room, and else an entry in the menu", async () => {
+      await show();
+      const button = () => one("[data-testid=libraries-button]");
+      const entry = () => one("[data-testid=libraries-item]");
+
+      for (const layout of ["wide", "upright", "phone", "sideways"] as const) {
+        await turnTo(layout);
+        const hasButton = layout === "wide" || layout === "upright";
+        assert.deepEqual([button() !== undefined, entry() !== undefined], [hasButton, !hasButton], layout);
+        if (hasButton) {
+          assert.ok(isInReach(button()!));
+        }
+      }
+    });
+
     it("keeps the editor, the panel and the board mounted through every layout and tab, with a half-typed request", async () => {
       await useProvider();
       const { brainId } = await show();

@@ -210,12 +210,15 @@ every edit made so far.
 
 ## The header and the project menu
 
-The header has Home, the project's name with a pencil that renames it, Docs, and the project menu. The
-full logo is on the home screen; here it is a mark on the ground behind the boards.
+The header has Home, the project's name with a pencil that renames it, Libraries, Docs, and the project
+menu. The full logo is on the home screen; here it is a mark on the ground behind the boards.
 
-The project menu holds what is about the project: Libraries; Import project, Export project, Import
-brain; VS Code Bridge, Settings; About and the links to Wendoo's pages. It has no submenus. An export
-asks first where the project depends on libraries that are not stable.
+LIBRARIES is a button in the wide and the upright layout. On a phone, upright or sideways, there is no
+room for it, and it is the first entry of the project menu. It is in one of the two places, never both.
+
+The project menu holds what is about the project: Libraries, where it has no button; Import project,
+Export project, Import brain; VS Code Bridge, Settings; About and the links to Wendoo's pages. It has
+no submenus. An export asks first where the project depends on libraries that are not stable.
 
 THE DOCUMENTATION opens at the right. The page gives up that width, so that it covers no rule. In a
 narrow window it covers the whole page.

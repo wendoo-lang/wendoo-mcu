@@ -71,7 +71,11 @@ export function ProjectView({ projectActions }: { projectActions: ProjectActions
       data-layout={layout}
       className={`mt-(--viewport-pan,0px) h-[calc(100dvh-var(--keyboard-inset,0px)-var(--viewport-pan,0px))] overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[max(var(--docs-panel-inset),env(safe-area-inset-right))] pb-[max(0px,env(safe-area-inset-bottom)-var(--keyboard-inset,0px))] pl-[env(safe-area-inset-left)] text-foreground ${isInRail && !isRailAway ? kRailClasses : "flex flex-col"}`}
     >
-      <ProjectHeader projectActions={projectActions} place={isRailAway ? "away" : isInRail ? "rail" : "top"}>
+      <ProjectHeader
+        projectActions={projectActions}
+        layout={layout}
+        place={isRailAway ? "away" : isInRail ? "rail" : "top"}
+      >
         {/* A project without brains has the button in the middle of the page. */}
         {layout === "sideways" && view === "all" && shown && <AddBrainButton onAdded={editBrain} />}
       </ProjectHeader>

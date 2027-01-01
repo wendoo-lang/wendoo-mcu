@@ -21,7 +21,7 @@ import {
   SlidersHorizontal,
   Upload,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useMicrobitSimEnvironment } from "@/contexts/microbit-sim-environment";
 import type { ProjectActions } from "@/hooks/use-project-actions";
 import { fileStemOf } from "@/services/file-names";
@@ -33,7 +33,7 @@ import { BridgeDialog, BridgeStateMark } from "./BridgeDialog";
 import { LibrariesDialog } from "./LibrariesDialog";
 import { RoundIconButton } from "./RoundIconButton";
 
-type OpenDialog = "none" | "libraries" | "bridge" | "settings";
+type OpenDialog = "none" | "bridge" | "settings";
 
 interface MenuEntryProps {
   testId: string;
@@ -77,11 +77,28 @@ function MenuLink({ testId, icon: Icon, label, href }: MenuLinkProps) {
 
 const separator = <DropdownMenuSeparator className={kMenuSeparatorClasses} />;
 
+interface ProjectMenuProps {
+  projectActions: ProjectActions;
+  /** Whether the menu has the entry for the libraries, which the header has a button for where it does not. */
+  hasLibraries: boolean;
+  /** The header's button for the libraries, which takes the keyboard as their dialog closes. Empty where there is none. */
+  librariesButtonRef: RefObject<HTMLButtonElement | null>;
+  isLibrariesOpen: boolean;
+  onLibrariesOpenChange: (isOpen: boolean) => void;
+}
+
 /**
  * The menu of the open project, at the end of its header, with the dialogs its
- * entries open. What the app's mode leaves out of it is said by the store's `chrome`.
+ * entries open. The dialog of the libraries is here also where the menu has no
+ * entry for it. What the app's mode leaves out of it is said by the store's `chrome`.
  */
-export function ProjectMenu({ projectActions }: { projectActions: ProjectActions }) {
+export function ProjectMenu({
+  projectActions,
+  hasLibraries,
+  librariesButtonRef,
+  isLibrariesOpen,
+  onLibrariesOpenChange,
+}: ProjectMenuProps) {
   const store = useMicrobitSimEnvironment();
   const { chrome } = store;
   const [dialog, setDialog] = useState<OpenDialog>("none");
@@ -91,8 +108,9 @@ export function ProjectMenu({ projectActions }: { projectActions: ProjectActions
   const { open: openDocs, navigateToEntry } = useDocsSidebar();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  // The entry a dialog was opened from is gone as the dialog closes, so the menu's button takes the keyboard.
-  const isDialogOpen = dialog !== "none" || unstableExportDependencies !== null;
+  // The entry a dialog was opened from is gone as the dialog closes, so the menu's button takes the keyboard,
+  // or the libraries' own.
+  const isDialogOpen = isLibrariesOpen || dialog !== "none" || unstableExportDependencies !== null;
   useEffect(() => {
     if (!isDialogOpen) {
       return;
@@ -100,11 +118,12 @@ export function ProjectMenu({ projectActions }: { projectActions: ProjectActions
     return () => {
       setTimeout(() => {
         if (document.activeElement === document.body) {
-          buttonRef.current?.focus();
+          const librariesButton = isLibrariesOpen ? librariesButtonRef.current : null;
+          (librariesButton ?? buttonRef.current)?.focus();
         }
       });
     };
-  }, [isDialogOpen]);
+  }, [isDialogOpen, isLibrariesOpen, librariesButtonRef]);
 
   const performExport = async () => {
     try {
@@ -131,8 +150,17 @@ export function ProjectMenu({ projectActions }: { projectActions: ProjectActions
           <RoundIconButton ref={buttonRef} icon={Menu} label="Project menu" data-testid="project-menu-button" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={8} className={`${kMenuClasses} w-72`}>
-          <MenuEntry testId="libraries-item" icon={Blocks} label="Libraries" run={() => setDialog("libraries")} />
-          {separator}
+          {hasLibraries && (
+            <>
+              <MenuEntry
+                testId="libraries-item"
+                icon={Blocks}
+                label="Libraries"
+                run={() => onLibrariesOpenChange(true)}
+              />
+              {separator}
+            </>
+          )}
           {chrome.showProjectFiles && (
             <>
               <MenuEntry
@@ -190,10 +218,7 @@ export function ProjectMenu({ projectActions }: { projectActions: ProjectActions
           />
         </DropdownMenuContent>
       </DropdownMenu>
-      <LibrariesDialog
-        isOpen={dialog === "libraries"}
-        onOpenChange={(isOpen) => setDialog(isOpen ? "libraries" : "none")}
-      />
+      <LibrariesDialog isOpen={isLibrariesOpen} onOpenChange={onLibrariesOpenChange} />
       {dialog === "bridge" && <BridgeDialog onClose={() => setDialog("none")} />}
       {dialog === "settings" && <SettingsDialog onClose={() => setDialog("none")} />}
       {unstableExportDependencies !== null && (
