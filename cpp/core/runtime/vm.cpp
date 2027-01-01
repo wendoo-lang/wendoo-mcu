@@ -823,10 +823,11 @@ RuleFiringState chainedFiringState(const ExecutionContext& ctx, const ProgramIma
  * The shared body of the four WHEN boundary gates. Pops the WHEN result, copies
  * it into the rule's reserved `__whenResult` variable (every rule captures,
  * whatever the gate decides), computes the fired outcome, writes the firing
- * record, and advances the pc by one on a fire or by the signed `a` offset on a
- * skip, which lands past the DO section and any nested boundaries. Returns false
- * with an empty operand stack, which the caller faults `StackUnderflow`.
- * Mirrors `execWhenGate` in external/wendoo-lang/.../vm.ts.
+ * record, records the completed check for the rule's newness, and advances the
+ * pc by one on a fire or by the signed `a` offset on a skip, which lands past
+ * the DO section and any nested boundaries. Returns false with an empty operand
+ * stack, which the caller faults `StackUnderflow`. Mirrors `execWhenGate` in
+ * external/wendoo-lang/.../vm.ts.
  *
  * @param presenceGated - Gate on the WHEN result being present (non-nil), so a
  *   present falsy value fires. Otherwise the gate is on truthiness.
@@ -854,6 +855,11 @@ bool execWhenGate(ExecutionState& state, const ProgramImage& program, const Runt
         : fired ? RuleFiringState::DidFire
                 : RuleFiringState::DidNotFire;
     surface.context->setRuleFiringState(ruleFuncId, record);
+    // A rule that did not fire and carries its subject's record had its
+    // expression skipped: that is no completed check.
+    if (fired || record == RuleFiringState::DidNotFire) {
+      surface.context->recordRuleCheck(ruleFuncId, fired);
+    }
   }
   frame.pc = fired ? frame.pc + 1 : addRel(frame.pc, ins.a);
   return true;

@@ -1,0 +1,34 @@
+mctrace 3
+profile 1
+precision f32
+tick 1 time 437a0000 dt 00000000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 0
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0
+tick 2 time 43fa0000 dt 437a0000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+port display draw 5 5 00ff00ff00ffffffffffffffffffff00ffffff000000ff0000
+action 407 site 1 args 4 list 1 struct 3 number 40a00000 number 40a00000 buffer 00ff00ff00ffffffffffffffffffff00ffffff000000ff0000 nil nil nil async
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0
+tick 3 time 443b8000 dt 437a0000
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0
+tick 4 time 447a0000 dt 437a0000
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 1
+port display draw 5 5 000000000000ff00ff000000000000ff000000ff00ffffff00
+action 407 site 3 args 4 list 1 struct 3 number 40a00000 number 40a00000 buffer 000000000000ff00ff000000000000ff000000ff00ffffff00 nil nil nil async
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 1
+action 0 site 5 args 2 number 3f800000 nil result void
+tick 5 time 449c4000 dt 437a0000
+action 400 site 0 args 6 nil nil nil nil nil number 3f800000 result bool 1
+port display draw 5 5 00ff00ff00ffffffffffffffffffff00ffffff000000ff0000
+action 407 site 1 args 4 list 1 struct 3 number 40a00000 number 40a00000 buffer 00ff00ff00ffffffffffffffffffff00ffffff000000ff0000 nil nil nil async
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0
+tick 6 time 44bb8000 dt 437a0000
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0
+tick 7 time 44dac000 dt 437a0000
+action 403 site 2 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 403 site 4 args 6 nil nil nil nil nil number 3f800000 result bool 0

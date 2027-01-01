@@ -79,6 +79,7 @@ import { BUILT_IN_SOUNDS, builtInSoundStructValue, SOUND_EMOJI_TYPE_ID, SoundEmo
 import { getMicroBitContextDevice } from "./context";
 import { SCROLL_DEFAULT_DELAY_MS, scrollDurationMs } from "./display-scroll";
 import { MICROBIT_V2_MODIFIERS } from "./modifiers";
+import { takeOverLease } from "./output-lease";
 import { MICROBIT_V2_PARAMETERS } from "./parameters";
 import {
   LightLevelCapabilityBitSet,
@@ -753,11 +754,7 @@ function registerMicroBitDisplayFunctions(api: WendooModuleApi): void {
           return;
         }
         const options = args.at(2);
-        // The `immediately` flag preempts the current display lease at dispatch,
-        // so the draw runs at once even when the display is busy.
-        if (optionFlag(options, DrawImageOptionsField.Immediately)) {
-          display.preempt();
-        }
+        takeOverLease(ctx, display, optionFlag(options, DrawImageOptionsField.Immediately));
         const imageArg = args.at(1);
         const clipped = (imageArg !== undefined ? clipImage(imageArg) : undefined) ?? DEFAULT_IMAGE;
         const durationSeconds = extractNumberValue(optionField(options, DrawImageOptionsField.Duration));
@@ -803,11 +800,7 @@ function registerMicroBitDisplayFunctions(api: WendooModuleApi): void {
           return;
         }
         const options = args.at(2);
-        // The `immediately` flag preempts the current display lease at dispatch,
-        // so the show runs at once even when the display is busy.
-        if (optionFlag(options, LeaseOptionsField.Immediately)) {
-          display.preempt();
-        }
+        takeOverLease(ctx, display, optionFlag(options, LeaseOptionsField.Immediately));
         const text = extractStringValue(args.at(1)) ?? "";
         const durationMs = scrollDurationMs(text.length, SCROLL_DEFAULT_DELAY_MS);
         display.scrollText(text, durationMs, ctx.time, () => handle.resolve(VOID_VALUE));
@@ -1271,11 +1264,8 @@ function registerAudioFunctions(api: WendooModuleApi): void {
         // speaker treats as a name outside the built-in set: a silent no-op.
         const name = extractStringValue(args.at(1)) ?? "";
         const options = args.at(2);
-        // The `immediately` flag preempts the current speaker lease at dispatch,
-        // before the new play is examined, so an unknown name still preempts.
-        if (optionFlag(options, LeaseOptionsField.Immediately)) {
-          speaker.preempt();
-        }
+        // Before the new play is examined, so an unknown name still preempts.
+        takeOverLease(ctx, speaker, optionFlag(options, LeaseOptionsField.Immediately));
         speaker.playSoundEmoji(name, ctx.time, () => handle.resolve(VOID_VALUE));
         // The `inBackground` flag keeps the play's tick-time lease but resolves
         // the handle now, releasing the caller so it does not park on playback.
@@ -1299,11 +1289,8 @@ function registerAudioFunctions(api: WendooModuleApi): void {
           return;
         }
         const options = args.at(2);
-        // The `immediately` flag preempts the current speaker lease at dispatch,
-        // before the new tone is examined, so an unknown waveform still preempts.
-        if (optionFlag(options, PlayToneOptionsField.Immediately)) {
-          speaker.preempt();
-        }
+        // Before the new tone is examined, so an unknown waveform still preempts.
+        takeOverLease(ctx, speaker, optionFlag(options, PlayToneOptionsField.Immediately));
         const waveform = requestedWaveform(optionField(options, PlayToneOptionsField.Waveform));
         if (waveform === undefined) {
           handle.resolve(VOID_VALUE);

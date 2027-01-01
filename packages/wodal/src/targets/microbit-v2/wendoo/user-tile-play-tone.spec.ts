@@ -596,17 +596,27 @@ test("a playTone with a negative duration sounds nothing, crosses no port, and r
   );
 });
 
-test("a playTone dispatched while the speaker is busy is silently dropped", () => {
+test("a playTone of a new rule takes the speaker from the tone that holds it", () => {
+  // Both rules are new in the think that dispatches their tiles: the lower one is heard.
   const markerTick = resumeTickFor(DEFAULT_DURATION_MS);
-  const trace = runToneFixture([{ marker: true }, { frequencyHz: 440, marker: true }], markerTick, "siblings");
-  // Only the holder's tone crosses the port; the competitor's is dropped.
-  assert.equal(countToneLines(trace), 1);
-  assert.equal(countLines(trace, toneLine(DEFAULT_WAVEFORM, DEFAULT_FREQUENCY_HZ, DEFAULT_DURATION_MS, 1)), 1);
-  // The dropped call resolves at dispatch; the holder resumes after its duration.
+  const trace = runToneFixture(
+    [
+      { frequencyHz: DEFAULT_FREQUENCY_HZ, duration: 2, marker: true },
+      { frequencyHz: 440, marker: true },
+    ],
+    markerTick,
+    "siblings"
+  );
+  assert.equal(countToneLines(trace), 2);
+  assert.equal(
+    tickOfLine(trace, (l) => l === toneLine(DEFAULT_WAVEFORM, 440, DEFAULT_DURATION_MS, 1)),
+    DISPATCH_TICK
+  );
+  // The holder's await resolves as it is cut off; the other's after its duration.
   assert.equal(countMarkers(trace), 2);
   assert.equal(
     tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
-    DISPATCH_TICK
+    DISPATCH_TICK + 1
   );
   assert.equal(
     lastTickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
@@ -743,8 +753,9 @@ function dispatchedTone(args: ToneArgs): SpeakerToneCommand | undefined {
   };
 
   const handle: AsyncHandle = { id: 1, resolve: () => {}, reject: () => {}, cancel: () => {} };
-  // The host function reads only the dispatch time from its context.
-  entry.fn.exec({ time: 0 } as unknown as ExecutionContext, callArgs, handle);
+  // The host function reads only the dispatch time and the calling rule's newness from its context.
+  const ctx = { time: 0, services: { brain: { ruleNewness: { isNew: () => false } } } } as unknown as ExecutionContext;
+  entry.fn.exec(ctx, callArgs, handle);
   return dispatched;
 }
 

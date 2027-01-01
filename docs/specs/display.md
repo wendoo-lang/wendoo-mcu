@@ -118,7 +118,14 @@ is the arbitration mechanism when more than one rule wants the display.
   (it is non-deterministic and, on micro:bit's CODAL, does not reliably fire on hardware).
 - The dispatching rule `AWAIT`s the lease and resumes on the first `think()` past completion;
   while parked it does not re-fire.
-- **A draw dispatched while a lease is held is silently dropped**: its paste is discarded (the
+- **A draw of a rule that is new takes the display.** When the calling rule is new in this think, its
+  scroll or draw preempts the held lease exactly as the `immediately` modifier does (below), from a
+  tile and from the Device API alike. Which rules are new is the runtime's to say: see "Rule newness"
+  in `external/wendoo-lang/docs/specs/contracts/vm-contract.md`. Of two new rules in one think the
+  later one in the page's order is seen. Code outside every rule (a System) is never new.
+  The body of an `async` TypeScript tile starts in the think after its rule fired and is as new as the
+  rule was then: its first draw takes the display, and one after an await into a later think does not.
+- **Any other draw dispatched while a lease is held is silently dropped**: its paste is discarded (the
   display is unchanged), and its handle resolves immediately, so the dispatching fiber continues
   without blocking or erroring. There is no queue or serialization, and the loser does not
   acquire or extend the lease.
@@ -133,7 +140,7 @@ is the arbitration mechanism when more than one rule wants the display.
   temporal draw - the display holds for the full duration, animates, blocks concurrent draws, and
   persists - but the dispatching rule does **not** park: its handle is resolved at dispatch, so the
   rule continues in the same round while the lease expires on VM tick time in the background. The
-  lease still governs arbitration (a concurrent draw is dropped while it is held); only the issuing
+  lease still governs arbitration while it is held; only the issuing
   rule's await is skipped. It **composes with `immediately`**: the held lease is preempted, the new
   lease is acquired, and then the rule resolves at dispatch (preempt -> dispatch -> resolve). On a
   zero-duration or dropped draw - which already resolve at dispatch - it has no additional effect.
@@ -141,6 +148,8 @@ is the arbitration mechanism when more than one rule wants the display.
   held lease (the in-flight scroll/draw's awaiting rule resumes as if finished, never faulting - the same
   preempt path as the `immediately` modifier) and then zeros all LEDs. It is the explicit way to stop an
   in-flight animation and blank the display; a `clear()` with no lease held just zeros the LEDs.
+- **The `clear display` tile waits its turn.** From a rule that is new in this think it does what
+  `clear()` does; from any other rule it does nothing while a lease is held.
 - The lease spans the **whole temporal family**: a scroll lease blocks a draw-image and vice
   versa, because they share one physical display.
 - A **zero-duration draw takes no lease** - it paints and completes immediately (see draw image).
@@ -149,9 +158,10 @@ is the arbitration mechanism when more than one rule wants the display.
 - The lease governs the await and the arbitration; it does **not** auto-clear the display when it
   expires. The drawn content persists until the next draw.
 
-Because rule execution order within a round is deterministic, arbitration is deterministic: the
-first positive-duration draw in round order acquires the lease; later draws dispatched during the
-lease are silently dropped (each completes immediately with its paste discarded).
+Because rule execution order within a round is deterministic, arbitration is deterministic: a
+positive-duration draw that finds the display free acquires the lease; of the draws dispatched during
+the lease, in round order, one of a new rule or with `immediately` takes it over and any other is
+silently dropped (it completes immediately with its paste discarded).
 
 ## Async-draw pattern (shared by all temporal members)
 
@@ -190,7 +200,7 @@ lease are silently dropped (each completes immediately with its paste discarded)
 - The rule awaits the animation (either rendering) and parks until it completes (it does not
   re-fire while parked). On completion the handle resolves and the rule resumes on the following
   `think()`.
-- Holds a display lease for the duration; a concurrent draw is silently dropped per the
+- Holds a display lease for the duration; a concurrent draw is arbitrated per the
   lease policy. The optional **`immediately`** modifier preempts the current lease so the show
   starts at once; the optional **`in background`** modifier returns immediately without awaiting the
   show (the lease still runs to completion) - both are described in the lease section.

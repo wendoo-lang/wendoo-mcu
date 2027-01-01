@@ -553,9 +553,12 @@ function createExecutionContext(env: WendooEnvironment, microbit: MicroBit): Exe
   return {
     services: {
       ...(env.brainServices as unknown as Record<string, unknown>),
-      // Minimal rule-variable surface so actuators that read getWhenResult
-      // (e.g. display text) resolve to NIL outside a real rule scope.
-      brain: { ruleVars: { getByName: () => NIL_VALUE, setByName: () => {} } },
+      // Minimal rule surface: actuators that read getWhenResult (e.g. display
+      // text) resolve to NIL, and the calling rule is not new.
+      brain: {
+        ruleVars: { getByName: () => NIL_VALUE, setByName: () => {} },
+        ruleNewness: { isNew: () => false },
+      },
     } as unknown as ExecutionContext["services"],
     getVariableBySlot: () => NIL_VALUE,
     setVariableBySlot: () => {},

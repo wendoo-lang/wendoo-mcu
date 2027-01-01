@@ -1,0 +1,23 @@
+mctrace 3
+profile 1
+precision f32
+tick 1 time 42c80000 dt 00000000
+port speaker tone triangle 43dc0000 1f4 3f800000
+tile 0 site 0 args 0 result nil
+action 4 site 1 args 0 result bool 1
+port speaker play "happy"
+tile 1 site 2 args 0 result nil
+action 4 site 3 args 0 result bool 1
+port speaker tone triangle 445c0000 1f4 3f800000
+tile 2 site 4 args 0 result nil
+tile 3 site 5 args 0 result nil
+tick 2 time 43480000 dt 42c80000
+tile 0 site 0 args 0 result nil
+action 4 site 1 args 0 result bool 0
+action 4 site 3 args 0 result bool 0
+tile 3 site 5 args 0 result nil
+tick 3 time 43960000 dt 42c80000
+tile 0 site 0 args 0 result nil
+action 4 site 1 args 0 result bool 0
+action 4 site 3 args 0 result bool 0
+tile 3 site 5 args 0 result nil

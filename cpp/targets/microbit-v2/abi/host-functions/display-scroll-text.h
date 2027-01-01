@@ -10,6 +10,7 @@
 #include "targets/microbit-v2/abi/display-scroll.h"
 #include "targets/microbit-v2/abi/host-actions/actuators/display-scroll.h"
 #include "targets/microbit-v2/abi/host-functions/native-receiver.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
 namespace wendoo
@@ -39,15 +40,16 @@ inline constexpr uint32_t kScrollTextOptionsInBackgroundField = 1;
  * non-string reads as empty, a blank scroll of the zero-character duration),
  * arg 2 the optional `ScrollTextOptions` struct carrying the `immediately` and
  * `inBackground` flags (both default false when the struct or a field is
- * absent). When `immediately` is true the current display lease is preempted at
- * dispatch so the show runs at once. The port settles
- * `handle`: it resolves when the show completes, and a show dispatched while the
- * display is busy is dropped and resolves at once. When `inBackground` is true
- * the show keeps its lease but `handle` resolves at dispatch, so the caller
- * continues this round without parking on the animation. An unrecognized
- * receiver resolves the handle at once. `hostData` is the bound
- * {@link MicroBitV2DisplayScrollEnv}. Mirrors the `MicroBitDisplay.scrollText`
- * host function in packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
+ * absent). When the calling rule is new in this think or `immediately` is true
+ * the current display lease is preempted at dispatch so the show runs at once.
+ * The port settles `handle`: it resolves when the show completes, and any other
+ * show dispatched while the display is busy is dropped and resolves at once.
+ * When `inBackground` is true the show keeps its lease but `handle` resolves at
+ * dispatch, so the caller continues this round without parking on the
+ * animation. An unrecognized receiver resolves the handle at once. `hostData`
+ * is the bound {@link MicroBitV2DisplayScrollEnv}. Mirrors the
+ * `MicroBitDisplay.scrollText` host function in
+ * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
 inline Status execScrollTextHostFn(void *hostData, ExecutionContext &ctx, Span<const Value> args,
                                    AsyncHandle handle)
@@ -58,13 +60,9 @@ inline Status execScrollTextHostFn(void *hostData, ExecutionContext &ctx, Span<c
         handle.resolve(kVoidValue);
         return Status::ok();
     }
-    // The `immediately` flag preempts the current display lease at dispatch, so
-    // the show runs at once even when the display is busy.
-    if (optionStructFlag(*env.heap, args, kScrollTextHostFnOptionsArgSlot,
-                         kScrollTextOptionsImmediatelyField))
-    {
-        env.display->preempt();
-    }
+    takeOverLease(ctx, *env.display,
+                  optionStructFlag(*env.heap, args, kScrollTextHostFnOptionsArgSlot,
+                                   kScrollTextOptionsImmediatelyField));
     const char *bytes = "";
     uint32_t length = 0;
     if (kScrollTextHostFnTextArgSlot < args.size() && args[kScrollTextHostFnTextArgSlot].isString())

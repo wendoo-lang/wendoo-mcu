@@ -9,17 +9,19 @@ namespace wendoo
 {
 
 /**
- * Host actuator body: blank the 5x5 display, cancelling any held display lease.
- * Takes no arguments. `hostData` is the bound {@link DevicePorts}; the clear
- * crosses the same display port the device-API `MicroBitDisplay.clear` host
- * function reaches. Mirrors wodal `actions/display-clear.ts`.
+ * Host actuator body: blank the 5x5 display. From a rule that is new in this
+ * think it cancels a held display lease; from any other rule it does nothing
+ * while one is held. Takes no arguments. `hostData` is the bound
+ * {@link DevicePorts}. Mirrors wodal `actions/display-clear.ts`.
  */
 inline Value execDisplayClearAction(void *hostData, ExecutionContext &ctx, Span<const Value> args)
 {
-    static_cast<void>(ctx);
     static_cast<void>(args);
     DevicePorts &ports = *static_cast<DevicePorts *>(hostData);
-    ports.display->clear();
+    if (ctx.isCurrentRuleNew() || !ports.display->isBusy())
+    {
+        ports.display->clear();
+    }
     return kVoidValue;
 }
 

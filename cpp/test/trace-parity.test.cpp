@@ -227,6 +227,8 @@ struct HostMicroBit {
       held.resolve(wendoo::kVoidValue);
     }
 
+    bool isBusy() override { return busy; }
+
     // Cancel any held lease and blank the matrix (no per-pixel port lines).
     void clear() override {
       if (writer != nullptr) {
@@ -4643,6 +4645,10 @@ TEST_CASE("the play-sound-preempt fixture byte-matches the golden observable tra
   checkSpeakerActionFixture("play-sound-preempt", 4, 1100.0f);
 }
 
+TEST_CASE("the play-sound-takeover fixture byte-matches the golden observable trace") {
+  checkSpeakerActionFixture("play-sound-takeover", 4, 1100.0f);
+}
+
 TEST_CASE("the play-sound-background fixture byte-matches the golden observable trace") {
   checkSpeakerActionFixture("play-sound-background", 8, 1100.0f);
 }
@@ -4753,6 +4759,26 @@ TEST_CASE("the user-tile-display-clear fixture byte-matches the golden observabl
 
 TEST_CASE("the display-clear-preempts fixture byte-matches the golden observable trace") {
   checkUserTileDrawFixture("display-clear-preempts", 3, 100.0f);
+}
+
+TEST_CASE("the user-tile-takeover-display fixture byte-matches the golden observable trace") {
+  checkUserTileDrawFixture("user-tile-takeover-display", 3, 100.0f);
+}
+
+TEST_CASE("the user-tile-takeover-clear fixture byte-matches the golden observable trace") {
+  checkUserTileDrawFixture("user-tile-takeover-clear", 2, 100.0f);
+}
+
+TEST_CASE("the user-tile-takeover-speaker fixture byte-matches the golden observable trace") {
+  checkUserTileSpeakerFixture("user-tile-takeover-speaker", 3, 100.0f);
+}
+
+TEST_CASE("the user-tile-takeover-async-display fixture byte-matches the golden observable trace") {
+  checkUserTileDrawFixture("user-tile-takeover-async-display", 4, 100.0f);
+}
+
+TEST_CASE("the user-tile-takeover-async-speaker fixture byte-matches the golden observable trace") {
+  checkUserTileSpeakerFixture("user-tile-takeover-async-speaker", 4, 100.0f);
 }
 
 TEST_CASE("the display-scroll-drop fixture byte-matches the golden observable trace") {
@@ -5109,8 +5135,8 @@ TEST_CASE("the async-handle-backpressure fixture byte-matches the golden observa
   microbit.display.writer = &writer;
   TraceTap tap(writer);
 
-  // A parent rule fires once on page entry, lights a pixel, and spawns eight
-  // child rules that each scroll (async) in the same think. Under a four-handle
+  // A parent rule with an empty WHEN lights a pixel and spawns eight child rules
+  // that each scroll (async) in the same think. Under a four-handle
   // cap the breadth backpressures and spills across thinks in bounded waves.
   wendoo::CoreHostActionEnv coreEnv;
   wendoo::VmRng rng;
@@ -5136,7 +5162,7 @@ TEST_CASE("the async-handle-backpressure fixture byte-matches the golden observa
   REQUIRE(hostLoop.startup().isOk());
 
   float lastThinkTimeMs = 0;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 5; i++) {
     const float timeMs = lastThinkTimeMs + 1100;
     microbit.clock.now = static_cast<uint32_t>(timeMs);
     writer.tick(static_cast<uint32_t>(i + 1), timeMs,
@@ -5568,10 +5594,10 @@ struct TriggerModeStep {
  * host loop, and byte-compares the rendered trace against the committed golden.
  * The brains reach the core sensor table (the `otherwise` sensor, the
  * rule-trigger action, and the page-switch actuator) plus the microbit buttons,
- * radio, display scroll, and set-pixel. Mirrors the schedules of wodal
+ * radio, display, and speaker. Mirrors the schedules of wodal
  * packages/wodal/src/targets/microbit-v2/wendoo/rule-trigger-modes-trace.spec.ts.
- * The shaper fixtures replay through it as well: their brains use only the same
- * tables.
+ * The shaper and takeover fixtures replay through it as well: their brains use
+ * only the same tables.
  */
 void runTriggerModeParity(const std::string& name, const std::vector<TriggerModeStep>& schedule) {
   const std::string base = std::string(wendoo::test::kWodalFixturesDir) + "/" + name;
@@ -5591,6 +5617,7 @@ void runTriggerModeParity(const std::string& name, const std::vector<TriggerMode
   HostMicroBit microbit;
   microbit.display.writer = &writer;
   microbit.radio.writer = &writer;
+  microbit.speaker.writer = &writer;
   TraceTap tap(writer);
 
   wendoo::ManagedHeap heap(arena, &image);
@@ -5598,11 +5625,13 @@ void runTriggerModeParity(const std::string& name, const std::vector<TriggerMode
   wendoo::CoreHostActionEnv coreEnv;
   wendoo::VmRng rng;
   wendoo::MicroBitV2DisplayScrollEnv scrollEnv{&microbit.display, &heap};
+  wendoo::MicroBitV2DrawImageEnv drawEnv{&microbit.display, &heap, &image};
+  wendoo::MicroBitV2PlaySoundEnv playSoundEnv{&microbit.speaker, &heap};
   wendoo::MicroBitV2ButtonSensorEnv buttonEnv{&microbit.buttons, &heap, nullptr};
   wendoo::MicroBitV2RadioSensorEnv radioSensorEnv{&microbit.radio, &heap, nullptr};
   auto coreBindings = wendoo::makeCoreHostActionBindings(coreEnv);
-  auto mbBindings = wendoo::makeMicroBitV2HostActionBindings(microbit.ports, &scrollEnv, &buttonEnv,
-                                                             nullptr, nullptr, &radioSensorEnv);
+  auto mbBindings = wendoo::makeMicroBitV2HostActionBindings(
+      microbit.ports, &scrollEnv, &buttonEnv, &drawEnv, nullptr, &radioSensorEnv, &playSoundEnv);
   auto actions = combineActionTable(coreBindings, mbBindings);
   ExecutionContext ctx;
   RuntimeSurface surface{&ctx, {actions.data(), actions.size()}, &tap, &heap};
@@ -5640,6 +5669,7 @@ void runTriggerModeParity(const std::string& name, const std::vector<TriggerMode
                 lastThinkTimeMs == 0 ? 0 : timeMs - lastThinkTimeMs);
     hostLoop.tick();
     microbit.display.advanceScroll(timeMs);
+    microbit.speaker.advancePlay(timeMs);
     REQUIRE_FALSE(hostLoop.faulted());
     lastThinkTimeMs = timeMs;
   }
@@ -5799,4 +5829,85 @@ TEST_CASE("the user-shaper fixture byte-matches the golden observable trace") {
                                        {16, 0, 1, {}},
                                        {16, 1, 0, {}},
                                        {16, 0, -1, {}}});
+}
+
+namespace {
+
+/** The button input of one takeover fixture think: 1 down, 0 up, -1 unchanged. */
+struct TakeoverInput {
+  /** 1-based think the input is applied before. */
+  int think;
+  int a;
+  int b;
+};
+
+/** The schedule of a takeover fixture: `thinks` thinks 250 ms apart, with `inputs` applied. */
+std::vector<TriggerModeStep> takeoverSchedule(size_t thinks,
+                                              const std::vector<TakeoverInput>& inputs) {
+  std::vector<TriggerModeStep> schedule(thinks, TriggerModeStep{250, -1, -1, {}});
+  for (const TakeoverInput& input : inputs) {
+    schedule[static_cast<size_t>(input.think - 1)].a = input.a;
+    schedule[static_cast<size_t>(input.think - 1)].b = input.b;
+  }
+  return schedule;
+}
+
+} // namespace
+
+// The takeover fixtures mirror the inputs of wodal
+// packages/wodal/src/targets/microbit-v2/wendoo/rule-takeover-trace.spec.ts.
+
+TEST_CASE("the takeover-presses fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-presses", takeoverSchedule(24, {{2, 1, -1},
+                                                                 {3, 0, -1},
+                                                                 {4, -1, 1},
+                                                                 {5, -1, 0},
+                                                                 {12, 1, 1},
+                                                                 {13, 0, 0},
+                                                                 {20, 1, -1},
+                                                                 {21, 0, -1},
+                                                                 {22, 1, 1},
+                                                                 {23, 0, 0}}));
+}
+
+TEST_CASE("the takeover-over-always fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-over-always",
+                       takeoverSchedule(9, {{3, 1, -1}, {4, 0, -1}, {5, 1, -1}, {6, 0, -1}}));
+}
+
+TEST_CASE("the takeover-then-clear fixture byte-matches the golden observable trace") {
+  runTriggerModeParity(
+      "takeover-then-clear",
+      takeoverSchedule(
+          18, {{2, 1, -1}, {3, 0, -1}, {10, 1, -1}, {11, 0, -1}, {12, -1, 1}, {13, -1, 0}}));
+}
+
+TEST_CASE("the takeover-ladder fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-ladder",
+                       takeoverSchedule(11, {{3, 1, -1}, {4, 0, -1}, {5, -1, 1}, {6, -1, 0}}));
+}
+
+TEST_CASE("the takeover-child fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-child", takeoverSchedule(9, {{3, 1, -1}, {4, 0, -1}}));
+}
+
+TEST_CASE("the takeover-then-same-think fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-then-same-think", takeoverSchedule(9, {{3, 1, -1}, {4, 0, -1}}));
+}
+
+TEST_CASE("the takeover-text fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-text",
+                       takeoverSchedule(15, {{3, 1, -1}, {4, 0, -1}, {5, -1, 1}, {6, -1, 0}}));
+}
+
+TEST_CASE("the takeover-speaker fixture byte-matches the golden observable trace") {
+  runTriggerModeParity(
+      "takeover-speaker",
+      takeoverSchedule(19,
+                       {{2, 1, -1}, {3, 0, -1}, {4, -1, 1}, {5, -1, 0}, {11, 1, -1}, {12, 0, -1}}));
+}
+
+TEST_CASE("the takeover-page-restart fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-page-restart",
+                       takeoverSchedule(7, {{2, 1, -1}, {4, -1, 1}, {5, -1, 0}}));
 }

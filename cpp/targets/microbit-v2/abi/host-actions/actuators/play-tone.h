@@ -9,6 +9,7 @@
 #include "core/runtime/result.h"
 #include "core/runtime/value.h"
 #include "targets/microbit-v2/abi/host-binding-conversions.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 #include "targets/microbit-v2/abi/speaker-tone.h"
 
 namespace wendoo
@@ -77,24 +78,22 @@ inline SpeakerToneWaveform selectToneWaveform(Span<const Value> args)
  * seconds (default 0.5), the named volume as a 0-1 fraction of full (default 1,
  * clamped), and at most one wave-shape modifier (`square`, `sawtooth`, `sine`,
  * or `triangle`; triangle when none is attached). An absent, nil, or non-finite
- * number reads as its default. With the `immediately` modifier present it
- * preempts the current speaker lease at dispatch, before the new tone is
- * examined. Starts the tone on the speaker port at the current think time and
- * leaves `handle` for the port to settle: an accepted tone resolves once its
- * duration elapses, and a tone the busy speaker drops or one with a negative
- * duration resolves at once. With the `in background` modifier present the tone
- * keeps its lease but `handle` resolves at dispatch, so the issuing rule
- * continues this round without parking on it. `hostData` is the bound
- * {@link DevicePorts}. Mirrors wodal `actions/play-tone.ts`.
+ * number reads as its default. From a rule that is new in this think, or with
+ * the `immediately` modifier present, it preempts the current speaker lease at
+ * dispatch, before the new tone is examined. Starts the tone on the speaker
+ * port at the current think time and leaves `handle` for the port to settle: an
+ * accepted tone resolves once its duration elapses, and a tone the busy speaker
+ * drops or one with a negative duration resolves at once. With the `in
+ * background` modifier present the tone keeps its lease but `handle` resolves
+ * at dispatch, so the issuing rule continues this round without parking on it.
+ * `hostData` is the bound {@link DevicePorts}. Mirrors wodal
+ * `actions/play-tone.ts`.
  */
 inline Status execPlayTone(void *hostData, ExecutionContext &ctx, Span<const Value> args,
                            AsyncHandle handle)
 {
     DevicePorts &ports = *static_cast<DevicePorts *>(hostData);
-    if (detail::hasArg(args, kPlayToneImmediatelyArgSlot))
-    {
-        ports.speaker->preempt();
-    }
+    takeOverLease(ctx, *ports.speaker, detail::hasArg(args, kPlayToneImmediatelyArgSlot));
     const SpeakerToneCommand command = mkSpeakerToneCommand(
         detail::selectToneWaveform(args),
         detail::finiteNumberArgOr(args, kPlayToneFrequencyArgSlot, kDefaultToneFrequencyHz),

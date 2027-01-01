@@ -26,6 +26,7 @@ import {
 } from "../../microbit-speaker";
 import { getMicroBitContextDevice, reportDeviceOperationEnding } from "../context";
 import { hasModifier, Modifier } from "../modifiers";
+import { takeOverLease } from "../output-lease";
 import { Param } from "../parameters";
 import { MicroBitV2HostActions } from "../tile-ids";
 
@@ -113,9 +114,7 @@ function execPlayTone(ctx: ExecutionContext, args: ReadonlyList<Value>, handle: 
     handle.resolve(VOID_VALUE);
     return;
   }
-  if (hasModifier(args, kImmediatelySlotId)) {
-    microbit.speaker.preempt();
-  }
+  takeOverLease(ctx, microbit.speaker, hasModifier(args, kImmediatelySlotId));
   const durationSeconds = finiteArg(args, kDurationSlotId, DEFAULT_DURATION_SECONDS);
   // Convert the seconds argument to whole ms at f32 precision, matching the device.
   const command = mkSpeakerToneCommand(
@@ -145,11 +144,12 @@ function execPlayTone(ctx: ExecutionContext, args: ReadonlyList<Value>, handle: 
  * or `triangle`; triangle when none is attached). An absent, nil, or non-finite
  * number reads as its default. Asynchronous -- the calling fiber awaits the
  * returned handle and resumes when the duration elapses. A negative duration
- * sounds nothing and resolves at once. With the `immediately` modifier the
- * current speaker lease is preempted at dispatch so the tone starts at once;
- * otherwise a tone requested while the speaker is busy is dropped. With the
- * `in background` modifier the tone keeps its lease but the handle resolves at
- * dispatch, so the issuing rule continues this round without parking on it.
+ * sounds nothing and resolves at once. From a rule that is new in this think,
+ * or with the `immediately` modifier, the current speaker lease is preempted at
+ * dispatch so the tone starts at once; otherwise a tone requested while the
+ * speaker is busy is dropped. With the `in background` modifier the tone keeps
+ * its lease but the handle resolves at dispatch, so the issuing rule continues
+ * this round without parking on it.
  */
 export default {
   ...MicroBitV2HostActions.PlayTone,

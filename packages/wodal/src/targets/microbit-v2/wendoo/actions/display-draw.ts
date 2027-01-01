@@ -23,6 +23,7 @@ import { MICROBIT_LED_MATRIX_SIZE } from "../../constants";
 import { builtInImageFrame, DEFAULT_BUILT_IN_IMAGE_NAME, getBuiltInImage } from "../built-in-images";
 import { getMicroBitContextDevice, reportDeviceOperationEnding } from "../context";
 import { hasModifier, Modifier } from "../modifiers";
+import { takeOverLease } from "../output-lease";
 import { Param } from "../parameters";
 import { MicroBitV2HostActions } from "../tile-ids";
 
@@ -132,9 +133,7 @@ function execDrawImage(ctx: ExecutionContext, args: ReadonlyList<Value>, handle:
     handle.resolve(VOID_VALUE);
     return;
   }
-  if (hasModifier(args, kImmediatelySlotId)) {
-    microbit.display.preempt();
-  }
+  takeOverLease(ctx, microbit.display, hasModifier(args, kImmediatelySlotId));
   const frames = clipImageSequence(args.at(kImageSlotId));
   const durationSeconds = extractNumberValue(args.at(kDurationSlotId));
   // Convert the seconds argument to whole ms at f32 precision, matching the device.
@@ -157,18 +156,19 @@ function execDrawImage(ctx: ExecutionContext, args: ReadonlyList<Value>, handle:
 /**
  * Host actuator: paste one or more `Image`s to the simulated display top-left,
  * clipped to the 5x5 matrix. Args: the repeated anonymous `Image` slot (a
- * `List<Image>`; when empty or nil a default smiley is drawn) and the named hold
- * duration in seconds (when absent 1 second). With more than one image the
+ * `List<Image>`; when empty or nil a default smiley is drawn) and the named
+ * hold duration in seconds (when absent 1 second). With more than one image the
  * images play in sequence, each held for the duration, under one lease (total =
- * imageCount x duration). Asynchronous -- an explicit zero-duration draw resolves
- * at dispatch (fire-and-forget, no lease; with multiple images only the last is
- * painted); a positive-duration draw (including the default 1 second) holds the
- * display lease for the whole sequence and resolves when it elapses, with the
- * awaiting fiber parked until then. With the `immediately` modifier the current
- * display lease is preempted so the draw runs at once; otherwise a draw
- * dispatched while the display is busy is silently dropped. With the
- * `in background` modifier the draw keeps its lease but the handle resolves at
- * dispatch, so the issuing rule continues this round without parking on the hold.
+ * imageCount x duration). Asynchronous -- an explicit zero-duration draw
+ * resolves at dispatch (fire-and-forget, no lease; with multiple images only
+ * the last is painted); a positive-duration draw (including the default 1
+ * second) holds the display lease for the whole sequence and resolves when it
+ * elapses, with the awaiting fiber parked until then. From a rule that is new
+ * in this think, or with the `immediately` modifier, the current display lease
+ * is preempted so the draw runs at once; otherwise a draw dispatched while the
+ * display is busy is silently dropped. With the `in background` modifier the
+ * draw keeps its lease but the handle resolves at dispatch, so the issuing rule
+ * continues this round without parking on the hold.
  */
 export default {
   ...MicroBitV2HostActions.DrawImage,

@@ -16,9 +16,10 @@ namespace wendoo {
 
 /**
  * Sensor body: answers whether the calling rule's subject -- the rule
- * immediately above it at its own nesting level -- has fired and completed. The
- * caller consumes the handle with an ordinary `AWAIT`, so an immediate answer
- * falls through without suspending and a pending one parks the rule.
+ * immediately above it at its own nesting level -- has fired and completed, and
+ * makes the calling rule as new in this think as its subject is. The caller
+ * consumes the handle with an ordinary `AWAIT`, so an immediate answer falls
+ * through without suspending and a pending one parks the rule.
  *
  * - The subject's cluster is in flight: the handle is left pending in the
  *   subject's watcher slot and the calling rule's own record is written
@@ -47,6 +48,8 @@ inline Status execRuleTrigger(void* hostData, ExecutionContext& ctx, Span<const 
     handle.resolve(kFalseValue);
     return Status::ok();
   }
+
+  ctx.followRuleSubject(ruleFuncId, subject);
 
   if (env.ruleLiveness->hasLiveRuleSubtree(subject)) {
     ctx.setRuleFiringState(ruleFuncId, RuleFiringState::DidNotFire);

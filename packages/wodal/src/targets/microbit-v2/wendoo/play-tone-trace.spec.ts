@@ -88,6 +88,9 @@ const WAVEFORM_MODIFIER_ID: Readonly<Record<SpeakerToneWaveform, string>> = {
 
 /** One root rule of a fixture brain: the tone arguments and modifiers it carries. */
 interface ToneRuleSpec {
+  /** Leave the rule's WHEN empty: it fires every think and is never new. */
+  readonly always?: boolean;
+
   /** Anonymous pitch argument in Hz; absent leaves the slot empty. */
   readonly frequencyHz?: number;
 
@@ -131,8 +134,9 @@ function resumeTickFor(durationMs: number): number {
 /**
  * How a fixture brain lays its tone rules out.
  *
- * - `siblings`: one root rule per spec, all firing on page entry, so every tone
- *   dispatches the same round and competes for the speaker lease.
+ * - `siblings`: one root rule per spec, all dispatching in the first round, so
+ *   the tones compete for the speaker lease. Each fires on page entry, unless its
+ *   spec is `always`.
  * - `chain`: the first spec is the root rule and each further spec is a child of
  *   the one before it, so a tone dispatches on the round its parent's tone
  *   released the lease.
@@ -185,7 +189,7 @@ function buildBrainDef(
     }
     // A sibling root fires on page entry like the first; a chained child fires
     // when its parent's do completes, so it carries no when tile.
-    if (structure === "siblings" || i === 0) {
+    if (spec.always !== true && (structure === "siblings" || i === 0)) {
       rule.when().appendTile(onPageEntered);
     }
     rule.do().appendTile(beepTile);
@@ -295,7 +299,7 @@ function runTrace(image: WodalProgramImage<LinkedBrainProgram>, tickCount: numbe
   return writer.render();
 }
 
-/** Checks a rendered trace covers the whole schedule, faults nowhere, and dispatches one tone per rule. */
+/** Checks a rendered trace covers the whole schedule, faults nowhere, and dispatches `dispatchCount` tones. */
 function assertToneTrace(trace: string, tickCount: number, dispatchCount: number): void {
   const lines = trace.split("\n");
   assert.equal(lines.filter((line) => line.startsWith("tick ")).length, tickCount);
@@ -355,7 +359,9 @@ function runToneGoldenFixture(
   const first = runTrace(imageFromBytes(bin), tickCount);
   const second = runTrace(imageFromBytes(bin), tickCount);
   assert.equal(second, first, "two fresh runs must render byte-identical traces");
-  assertToneTrace(first, tickCount, rules.length);
+  // An `always` rule whose tones the busy speaker drops dispatches every think.
+  const everyThink = rules.filter((rule) => rule.always === true).length;
+  assertToneTrace(first, tickCount, rules.length - everyThink + everyThink * tickCount);
 
   if (shouldWriteGolden(tracePath)) {
     writeFileSync(tracePath, first);
@@ -570,17 +576,39 @@ test("a zero duration crosses the port and resolves on the first lease settle", 
   );
 });
 
-test("a beep dispatched while the speaker is busy is silently dropped", () => {
+test("a beep from a rule that is not new is silently dropped while the speaker is busy", () => {
   const tickCount = resumeTickFor(DEFAULT_DURATION_MS);
-  const trace = runToneGoldenFixture("play-tone-dropped", [{}, { frequencyHz: 440 }], tickCount);
-  // Only the holder's tone crosses the port; the competitor's is dropped.
-  assert.equal(countToneLines(trace), 1);
+  const trace = runToneGoldenFixture("play-tone-dropped", [{}, { always: true, frequencyHz: 440 }], tickCount);
+  // The holder's tone alone crosses the port until its lease has settled.
+  const competitor = toneLine(DEFAULT_WAVEFORM, 440, DEFAULT_DURATION_MS, 1);
+  assert.equal(countToneLines(trace), 2);
   assert.equal(countLines(trace, toneLine(DEFAULT_WAVEFORM, DEFAULT_FREQUENCY_HZ, DEFAULT_DURATION_MS, 1)), 1);
-  // The dropped rule resolves at once (its child marks tick 1); the holder
-  // resumes after its duration.
+  assert.equal(
+    tickOfLine(trace, (l) => l === competitor),
+    tickCount
+  );
+  // A dropped beep resolves at once, so its rule's child marks each of those
+  // thinks; on the last one the competitor parks and the holder's child marks.
+  assert.equal(trace.split("\n").filter((line) => line.startsWith("port display set-pixel ")).length, tickCount);
   assert.equal(
     tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
     1
+  );
+});
+
+test("a beep from a new rule takes the speaker from the beep that holds it", () => {
+  // Both rules are new in the first think: the lower one is heard.
+  const tickCount = resumeTickFor(DEFAULT_DURATION_MS);
+  const trace = runToneFixture("play-tone-takeover", [{ durationSeconds: 2 }, { frequencyHz: 440 }], tickCount);
+  assert.equal(countToneLines(trace), 2);
+  assert.equal(
+    tickOfLine(trace, (l) => l === toneLine(DEFAULT_WAVEFORM, 440, DEFAULT_DURATION_MS, 1)),
+    1
+  );
+  // The rule cut off resumes on the next think, long before its tone would end.
+  assert.equal(
+    tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
+    2
   );
   assert.equal(
     lastTickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
@@ -724,7 +752,7 @@ function createExecutionContext(env: WendooEnvironment, microbit: MicroBit): Exe
   return {
     services: {
       ...(env.brainServices as unknown as Record<string, unknown>),
-      brain: { ruleVars: { getByName: () => NIL_VALUE, setByName: () => {} } },
+      brain: { ruleNewness: { isNew: () => false } },
     } as unknown as ExecutionContext["services"],
     getVariableBySlot: () => NIL_VALUE,
     setVariableBySlot: () => {},

@@ -28,6 +28,7 @@ struct RecordingDisplay : wendoo::PixelDisplayPort {
                   wendoo::AsyncHandle) override {}
 
   void preempt() override {}
+  bool isBusy() override { return false; }
 
   void clear() override {}
 

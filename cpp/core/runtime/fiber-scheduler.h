@@ -61,6 +61,13 @@ struct FiberRecord {
   /** Scheduler-assigned fiber id, unique for the scheduler's lifetime. */
   uint32_t id;
   FiberState state;
+  /**
+   * For a fiber running the body of an asynchronous bytecode action, whether its
+   * next slice is new: the rule was new at the dispatch and the body has not run
+   * yet. A fiber gets one slice per think, so the first slice is the whole first
+   * think of the body. Mirrors `Fiber.actionBodyNew` in vm-types.ts.
+   */
+  ActionBodyNewness actionBody;
   ExecutionState exec;
   /** Next fiber in the run queue (intrusive FIFO), or nullptr at the tail. */
   FiberRecord* nextRunnable;

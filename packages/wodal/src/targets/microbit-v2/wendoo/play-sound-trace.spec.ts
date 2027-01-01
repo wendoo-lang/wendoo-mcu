@@ -1,17 +1,19 @@
 /**
- * Golden observable traces for REAL compiled brains exercising the `play
- * sound` actuator against the speaker lease. Each fixture brain is built
- * through the tile API and compiled by the brain compiler: every root rule
- * fires once on page entry (the core `on page entered` sensor), its DO is one
- * `play sound` dispatch, and a child rule lights a pixel once the parent's DO
- * completes (the compiler-emitted SPAWN_RULE), surfacing the resume round.
+ * Golden observable traces for REAL compiled brains exercising the `play sound`
+ * actuator against the speaker lease. Each fixture brain is built through the
+ * tile API and compiled by the brain compiler: every root rule fires once on
+ * page entry (the core `on page entered` sensor), or every think where its spec
+ * is `always`, its DO is one `play sound` dispatch, and a child rule lights a
+ * pixel once the parent's DO completes (the compiler-emitted SPAWN_RULE),
+ * surfacing the resume round.
  *
  * The fixtures pin, cross-VM:
  *
  * - awaited: a bare `play sound` plays the default `hello` and the rule parks
  *   for exactly the nominal duration.
- * - dropped: a play dispatched while the speaker is busy is silently dropped
- *   (no port line) and resolves at once.
+ * - dropped: a play of a rule that is not new, dispatched while the speaker is
+ *   busy, is silently dropped (no port line) and resolves at once.
+ * - takeover: a play of a rule that is new preempts the holder.
  * - preempt: `immediately` preempts the holder (its rule resumes, not an
  *   error) and the new sound takes the speaker.
  * - background: `in background` resolves the handle at dispatch while the
@@ -58,6 +60,9 @@ const TICK_ADVANCE_MS = 1100;
 
 /** One root rule of a fixture brain: its optional sound literal and modifiers. */
 interface PlayRuleSpec {
+  /** Leave the rule's WHEN empty: it fires every think and is never new. */
+  readonly always?: boolean;
+
   /** Built-in sound literal appended to the play tile; absent plays the default. */
   readonly sound?: string;
 
@@ -85,9 +90,9 @@ function resumeTickFor(durationMs: number): number {
 }
 
 /**
- * A one-page brain with one root rule per spec: each fires on page entry, its
- * DO is a `play sound` with the spec's sound literal and modifiers, and its
- * single child rule lights a pixel.
+ * A one-page brain with one root rule per spec: each fires on page entry, or
+ * every think for an `always` spec, its DO is a `play sound` with the spec's
+ * sound literal and modifiers, and its single child rule lights a pixel.
  */
 function buildBrainDef(env: WendooEnvironment, base: string, rules: readonly PlayRuleSpec[]): BrainDef {
   const tiles = env.brainServices.edit.tiles;
@@ -108,7 +113,9 @@ function buildBrainDef(env: WendooEnvironment, base: string, rules: readonly Pla
   for (let i = 0; i < rules.length; i++) {
     const spec = rules[i]!;
     const rule = i === 0 ? (page.children().get(0)! as BrainRuleDef) : page.appendNewRule();
-    rule.when().appendTile(onPageEntered);
+    if (spec.always !== true) {
+      rule.when().appendTile(onPageEntered);
+    }
     rule.do().appendTile(playTile);
     if (spec.sound !== undefined) {
       const def = BUILT_IN_SOUNDS.find((sound) => sound.name === spec.sound);
@@ -304,22 +311,51 @@ test("an awaited bare play sound plays the default hello and parks for its nomin
   );
 });
 
-test("a play sound dispatched while the speaker is busy is silently dropped", () => {
+test("a play sound from a rule that is not new is silently dropped while the speaker is busy", () => {
   const tickCount = resumeTickFor(nominalDurationMs("happy"));
-  const trace = runPlaySoundFixture("play-sound-dropped", [{ sound: "happy" }, { sound: "twinkle" }], tickCount);
+  const trace = runPlaySoundFixture(
+    "play-sound-dropped",
+    [{ sound: "happy" }, { always: true, sound: "twinkle" }],
+    tickCount
+  );
   const lines = trace.split("\n");
-  // Only the holder's play crosses the port; the competitor's is dropped.
-  assert.equal(lines.filter((line) => line.startsWith("port speaker play ")).length, 1);
-  assert.equal(lines.filter((line) => line === 'port speaker play "happy"').length, 1);
-  // Both rules dispatch a play, so two async play lines appear.
+  // The holder's play alone crosses the port until its lease has settled.
+  assert.equal(lines.filter((line) => line.startsWith("port speaker play ")).length, 2);
+  assert.equal(
+    tickOfLine(trace, (l) => l === 'port speaker play "happy"'),
+    1
+  );
+  assert.equal(
+    tickOfLine(trace, (l) => l === 'port speaker play "twinkle"'),
+    tickCount
+  );
+  // The competitor dispatches a play every think.
   const playHex = (PLAY_SOUND >>> 0).toString(16);
-  assert.equal(lines.filter((line) => new RegExp(`^action ${playHex} .+ async$`).test(line)).length, 2);
-  // The dropped rule resolves at once (its child marks tick 1); the holder
-  // resumes after its nominal duration.
-  assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, 2);
+  assert.equal(lines.filter((line) => new RegExp(`^action ${playHex} .+ async$`).test(line)).length, 1 + tickCount);
+  // A dropped play resolves at once, so its rule's child marks each of those
+  // thinks; on the last one the competitor parks and the holder's child marks.
+  assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, tickCount);
   assert.equal(
     tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
     1
+  );
+});
+
+test("a play sound from a new rule takes the speaker from the sound that holds it", () => {
+  // Both rules are new in the first think: the lower one is heard.
+  const tickCount = resumeTickFor(nominalDurationMs("happy"));
+  const trace = runPlaySoundFixture("play-sound-takeover", [{ sound: "twinkle" }, { sound: "happy" }], tickCount);
+  const lines = trace.split("\n");
+  assert.equal(lines.filter((line) => line.startsWith("port speaker play ")).length, 2);
+  assert.equal(
+    lastTickOfLine(trace, (l) => l.startsWith("port speaker play ")),
+    1
+  );
+  // The rule cut off resumes on the next think, long before its sound would end.
+  assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, 2);
+  assert.equal(
+    tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
+    2
   );
   assert.equal(
     lastTickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
@@ -373,23 +409,21 @@ test("a busy-dropped play sound with in background settles its handle twice", ()
   const tickCount = resumeTickFor(nominalDurationMs("twinkle"));
   const trace = runPlaySoundFixture(
     "play-sound-dropped-background",
-    [{ sound: "twinkle" }, { sound: "happy", inBackground: true }],
+    [{ sound: "twinkle" }, { always: true, sound: "happy", inBackground: true }],
     tickCount
   );
   const lines = trace.split("\n");
-  // Only the holder's play crosses the port; the busy-dropped background play
-  // settles in the drop path and again at the background resolve, fault-free.
-  assert.equal(lines.filter((line) => line.startsWith("port speaker play ")).length, 1);
-  assert.equal(lines.filter((line) => line === 'port speaker play "twinkle"').length, 1);
-  // The dropped rule continues on the dispatch tick; the holder resumes after
-  // its nominal duration.
-  assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, 2);
+  // The holder's play alone crosses the port until its lease has settled; each
+  // busy-dropped background play settles in the drop path and again at the
+  // background resolve, fault-free.
   assert.equal(
-    tickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
+    tickOfLine(trace, (l) => l === 'port speaker play "twinkle"'),
     1
   );
   assert.equal(
-    lastTickOfLine(trace, (l) => l.startsWith("port display set-pixel ")),
+    tickOfLine(trace, (l) => l === 'port speaker play "happy"'),
     tickCount
   );
+  // The competitor continues on every dispatch tick, and the holder on the last.
+  assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, tickCount + 1);
 });

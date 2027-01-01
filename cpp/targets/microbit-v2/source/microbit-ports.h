@@ -167,6 +167,8 @@ public:
         held.resolve(kVoidValue);
     }
 
+    bool isBusy() override { return busy_; }
+
     void clear() override
     {
         preempt();

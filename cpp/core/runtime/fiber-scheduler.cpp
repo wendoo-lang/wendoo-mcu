@@ -115,6 +115,7 @@ FiberRecord* FiberScheduler::allocFiber(uint32_t funcId, bool inlineId, Span<con
 
   record->id = inlineId ? nextInlineFiberId_-- : nextFiberId_++;
   record->state = FiberState::Runnable;
+  record->actionBody = ActionBodyNewness::NoBody;
   record->exec = exec;
   // Only SPAWN_RULE child fibers carry a subtree root; all others leave it unset.
   record->rootRuleFuncId = kNoFuncId;
@@ -159,6 +160,10 @@ uint32_t FiberScheduler::spawnAsyncActionChild(uint32_t entryFuncId, uint32_t ac
   entry.ruleFuncId = ruleFuncId;
   // An async-action child belongs to the cluster of the rule that dispatched it.
   record->ruleFuncId = ruleFuncId;
+  // The body starts in a later think, so the rule's newness is taken now.
+  record->actionBody = surface_.context != nullptr && surface_.context->isCurrentRuleNew()
+                           ? ActionBodyNewness::New
+                           : ActionBodyNewness::NotNew;
   entry.hasActionBinding = true;
   entry.actionBinding = ActionFrameBinding{actionId, callSiteId, true};
   record->exec.asyncResultHandleId = handleId;
@@ -434,6 +439,12 @@ void FiberScheduler::runFiberSlice(FiberRecord* record) {
   // Expose the running fiber so a SPAWN_RULE in its slice can link the child
   // back to it. Cleared after the slice returns.
   running_ = record;
+  if (surface_.context != nullptr) {
+    surface_.context->currentActionBody = record->actionBody;
+  }
+  if (record->actionBody == ActionBodyNewness::New) {
+    record->actionBody = ActionBodyNewness::NotNew;
+  }
   const RunResult result = runExecution(record->exec, program_, surface_);
   running_ = nullptr;
   if (record->state == FiberState::Cancelled) {

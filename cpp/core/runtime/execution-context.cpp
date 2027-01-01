@@ -1,6 +1,17 @@
 #include "core/runtime/execution-context.h"
 
+#include "core/runtime/rule-var-store.h"
+
 namespace wendoo {
+
+bool ExecutionContext::isRuleNew(uint32_t ruleFuncId) const {
+  for (uint32_t cur = ruleFuncId; cur != kNoFuncId; cur = parentRuleFuncId(*this, cur)) {
+    if (cur < ruleNewAtTick.size() && ruleNewAtTick[cur] == currentTick) {
+      return true;
+    }
+  }
+  return false;
+}
 
 Value ExecutionContext::callSiteSlot(uint32_t callSiteId, uint32_t idx) const {
   if (idx >= callSiteSlotStride) {

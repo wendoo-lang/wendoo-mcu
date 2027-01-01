@@ -102,16 +102,22 @@ test("every microbit-v2 fixture's committed VM arena footprint golden is byte-st
 });
 
 // Arena bytes in use after `HostLoop::startup()`, measured on a micro:bit v2
-// running the 64 KiB-arena firmware with a heap-probe sampler.
+// running the 64 KiB-arena firmware with a heap-probe sampler. That firmware
+// bound every startup table but the two newness tables.
 const HARDWARE_MEASURED_STARTUP_BYTES: ReadonlyArray<readonly [string, number]> = [
   ["user-tile-play-sound-all", 4844],
   ["then-chain-parked-links", 10500],
 ];
 
+/** Arena bytes per function of the two newness tables. */
+const NEWNESS_BYTES_PER_FUNCTION = 1 + 4;
+
 test("the footprint never exceeds the startup arena use measured on hardware", () => {
   for (const [name, measured] of HARDWARE_MEASURED_STARTUP_BYTES) {
-    const footprint = vmArenaLoadFootprint(loadFixtureProgram(name));
-    assert.ok(footprint.totalBytes <= measured, `${name}: ${footprint.totalBytes} > ${measured}`);
+    const program = loadFixtureProgram(name);
+    const footprint = vmArenaLoadFootprint(program);
+    const used = measured + program.program.functions.size() * NEWNESS_BYTES_PER_FUNCTION;
+    assert.ok(footprint.totalBytes <= used, `${name}: ${footprint.totalBytes} > ${used}`);
     assert.ok(footprint.rootFibers > 0);
   }
 });

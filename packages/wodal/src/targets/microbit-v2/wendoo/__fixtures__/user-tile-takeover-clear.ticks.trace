@@ -1,0 +1,13 @@
+mctrace 3
+profile 1
+precision f32
+tick 1 time 42c80000 dt 00000000
+action 4 site 0 args 0 result bool 1
+port display draw 5 5 ffffffffffffffffffffffffffffffffffffffffffffffffff
+tile 0 site 1 args 0 result nil
+port display clear
+tile 1 site 2 args 0 result nil
+tick 2 time 43480000 dt 42c80000
+action 4 site 0 args 0 result bool 0
+port display clear
+tile 1 site 2 args 0 result nil

@@ -11,6 +11,7 @@
 #include "core/runtime/value.h"
 #include "targets/microbit-v2/abi/host-binding-conversions.h"
 #include "targets/microbit-v2/abi/host-functions/native-receiver.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 #include "targets/microbit-v2/abi/speaker-tone.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
@@ -58,18 +59,18 @@ struct MicroBitV2PlayToneEnv
  * the speaker), arg 2 the optional `PlayToneOptions` struct carrying the
  * duration in seconds (default 0.5), the 0-1 volume fraction (default 1,
  * clamped), the wave-shape name (default triangle), and the two lease flags. An
- * absent, nil, or non-finite number reads as its default. When `immediately` is
- * true the current speaker lease is preempted at dispatch, before the tone is
- * examined, so a waveform name outside the sounded set still preempts; such a
- * name then sounds nothing and resolves the handle at once.
- * Starts the tone on the speaker port at the current think time and leaves
- * `handle` for the port to settle: an accepted tone resolves once its duration
- * elapses, and a tone the busy speaker drops or one with a negative duration
- * resolves at once. When `inBackground` is true the tone keeps its lease but
- * `handle` resolves at dispatch, so the caller continues this round without
- * parking on it. An unrecognized receiver resolves the handle at once.
- * `hostData` is the bound {@link MicroBitV2PlayToneEnv}. Mirrors the
- * `MicroBitAudio.playTone` host function in
+ * absent, nil, or non-finite number reads as its default. When the calling rule
+ * is new in this think or `immediately` is true the current speaker lease is
+ * preempted at dispatch, before the tone is examined, so a waveform name
+ * outside the sounded set still preempts; such a name then sounds nothing and
+ * resolves the handle at once. Starts the tone on the speaker port at the
+ * current think time and leaves `handle` for the port to settle: an accepted
+ * tone resolves once its duration elapses, and a tone the busy speaker drops or
+ * one with a negative duration resolves at once. When `inBackground` is true
+ * the tone keeps its lease but `handle` resolves at dispatch, so the caller
+ * continues this round without parking on it. An unrecognized receiver resolves
+ * the handle at once. `hostData` is the bound {@link MicroBitV2PlayToneEnv}.
+ * Mirrors the `MicroBitAudio.playTone` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
 inline Status execAudioPlayToneHostFn(void *hostData, ExecutionContext &ctx, Span<const Value> args,
@@ -81,11 +82,9 @@ inline Status execAudioPlayToneHostFn(void *hostData, ExecutionContext &ctx, Spa
         handle.resolve(kVoidValue);
         return Status::ok();
     }
-    if (optionStructFlag(*env.heap, args, kAudioPlayToneHostFnOptionsArgSlot,
-                         kPlayToneOptionsImmediatelyField))
-    {
-        env.speaker->preempt();
-    }
+    takeOverLease(ctx, *env.speaker,
+                  optionStructFlag(*env.heap, args, kAudioPlayToneHostFnOptionsArgSlot,
+                                   kPlayToneOptionsImmediatelyField));
     SpeakerToneWaveform waveform = kDefaultToneWaveform;
     const Value waveformField = optionStructField(
         *env.heap, args, kAudioPlayToneHostFnOptionsArgSlot, kPlayToneOptionsWaveformField);

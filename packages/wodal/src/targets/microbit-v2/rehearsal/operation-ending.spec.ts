@@ -42,13 +42,19 @@ function scrolls(...modifiers: readonly string[]): Placement[] {
   ];
 }
 
-/** Fill the rule at `rulePath` so it senses `sensorKey` and does `does`. */
-function withRule(workspace: AuthoringWorkspace, rulePath: string, sensorKey: string, does: Placement[]): void {
+/** Fill the rule at `rulePath` so it does `does` when it senses `sensorKey`, or always when that is undefined. */
+function withRule(
+  workspace: AuthoringWorkspace,
+  rulePath: string,
+  sensorKey: string | undefined,
+  does: Placement[]
+): void {
   const ruleId = ruleIdAt(workspace.brainDef, rulePath);
-  for (const [side, tileIds] of [
-    ["when", [mkSensorTileId(sensorKey)] as Placement[]],
-    ["do", does],
-  ] as const) {
+  const sides: ["when" | "do", Placement[]][] = [["do", does]];
+  if (sensorKey !== undefined) {
+    sides.unshift(["when", [mkSensorTileId(sensorKey)]]);
+  }
+  for (const [side, tileIds] of sides) {
     const result = proposeEdit(workspace, { op: "placeTiles", ruleId, side, tileIds });
     assert.equal(result.ok, true, JSON.stringify(result));
   }
@@ -94,16 +100,19 @@ describe("a display already busy", () => {
   test("reports the call it turned away as dropped", async () => {
     const workspace = workspaceOf(1);
     withRule(workspace, "0/0", MicroBitV2HostActions.ButtonA.key, scrolls());
-    withRule(workspace, "0/1", MicroBitV2HostActions.ButtonB.key, [
-      mkActuatorTileId(MicroBitV2HostActions.DrawImage.key),
-    ]);
+    withRule(workspace, "0/1", undefined, [mkActuatorTileId(MicroBitV2HostActions.DrawImage.key)]);
 
-    const run = await rehearse(workspace, [...press("button-a", 2), ...press("button-b", 6)], 20);
+    const run = await rehearse(workspace, press("button-a", 2), 20);
 
-    const draws = dispatchesOf(run, MicroBitV2HostActions.DrawImage.key);
-    assert.equal(draws.length, 1);
-    assert.equal(draws[0]?.outcome, DispatchOutcome.Dropped);
-    assert.equal(draws[0]?.settledAfter, undefined, "a dropped call never started, so it took no time");
+    // The press takes the display from the first draw; the scroll then turns
+    // away every later one, since a rule that only stays true takes nothing over.
+    const [first, ...later] = dispatchesOf(run, MicroBitV2HostActions.DrawImage.key);
+    assert.equal(first?.outcome, DispatchOutcome.Preempted);
+    assert.ok(later.length > 0);
+    for (const draw of later) {
+      assert.equal(draw.outcome, DispatchOutcome.Dropped);
+      assert.equal(draw.settledAfter, undefined, "a dropped call never started, so it took no time");
+    }
   });
 });
 
@@ -158,26 +167,25 @@ describe("one run holding all three endings", () => {
       MicroBitV2HostActions.ButtonA.key,
       scrolls(mkModifierTileId(WodalMicroBitV2ModifierId.InBackground))
     );
-    withRule(workspace, "0/1", MicroBitV2HostActions.ButtonB.key, [
-      mkActuatorTileId(MicroBitV2HostActions.DrawImage.key),
-    ]);
+    withRule(workspace, "0/1", undefined, [mkActuatorTileId(MicroBitV2HostActions.DrawImage.key)]);
     withRule(workspace, "0/2", MicroBitV2HostActions.ButtonLogo.key, [
       mkActuatorTileId(MicroBitV2HostActions.DisplayClear.key),
     ]);
 
     const run = await rehearse(
       workspace,
-      [...press("button-a", 2), ...press("button-b", 6), ...press("logo-touch", 12), ...press("button-a", 20)],
+      [...press("button-a", 2), ...press("logo-touch", 12), ...press("button-a", 20)],
       SCROLL_THINKS + 30
     );
 
-    const endings = dispatchesOf(run, MicroBitV2HostActions.DisplayScroll.key)
-      .concat(dispatchesOf(run, MicroBitV2HostActions.DrawImage.key))
-      .map((dispatch) => dispatch.outcome);
-    assert.deepEqual(endings.sort(), [
-      DispatchOutcome.BackgroundEnd,
-      DispatchOutcome.Dropped,
-      DispatchOutcome.Preempted,
-    ]);
+    assert.deepEqual(
+      dispatchesOf(run, MicroBitV2HostActions.DisplayScroll.key).map((dispatch) => dispatch.outcome),
+      [DispatchOutcome.Preempted, DispatchOutcome.BackgroundEnd]
+    );
+    assert.ok(
+      dispatchesOf(run, MicroBitV2HostActions.DrawImage.key).some(
+        (dispatch) => dispatch.outcome === DispatchOutcome.Dropped
+      )
+    );
   });
 });

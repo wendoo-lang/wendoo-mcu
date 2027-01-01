@@ -18,11 +18,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   BrainTileLiteralDef,
-  CoreHostActions,
   CoreTypeIds,
   mkActuatorTileId,
   mkParameterTileId,
-  mkSensorTileId,
   type WendooEnvironment,
 } from "@wendoo/core/app";
 import { BrainDef, type BrainRuleDef } from "@wendoo/core/brain/model";
@@ -37,28 +35,27 @@ import { MicroBitV2HostActions, WodalMicroBitV2ParameterId } from "./tile-ids";
 
 const DISPLAY_SCROLL_KEY = MicroBitV2HostActions.DisplayScroll.key;
 const TICK_ADVANCE_MS = 1100;
-const TICK_COUNT = 12;
+/** Thinks a run takes: fewer than the first scroll holds the parent rule for, so the parent fires once. */
+const TICK_COUNT = 5;
 
 /**
- * A one-page brain: a parent rule (WHEN on-page-entered) that lights pixel x=0,
- * with `childCount` child rules that each scroll text asynchronously. Child rules
+ * A one-page brain: a parent rule (empty WHEN) that lights pixel x=0, with
+ * `childCount` child rules that each scroll text asynchronously. None of them is
+ * ever new, so the first scroll keeps the display and its handle. Child rules
  * drain synchronously in the parent's think, so all of them attempt their async
  * scroll dispatch in one think -- a same-think async breadth of `childCount`.
  */
 function buildBrainDef(env: WendooEnvironment, childCount: number): BrainDef {
   const tiles = env.brainServices.edit.tiles;
-  const onPageEntered = tiles.get(mkSensorTileId(CoreHostActions.OnPageEntered.key));
   const setPixel = tiles.get(mkActuatorTileId(MicroBitV2HostActions.DisplaySetPixel.key));
   const xParam = tiles.get(mkParameterTileId(WodalMicroBitV2ParameterId.X));
   const scrollTile = tiles.get(mkActuatorTileId(MicroBitV2HostActions.DisplayScroll.key));
-  assert.ok(onPageEntered);
   assert.ok(setPixel);
   assert.ok(xParam);
   assert.ok(scrollTile);
 
   const brainDef = BrainDef.emptyBrainDef(env.brainServices, "handle-cap sim brain");
   const parent = brainDef.pages().get(0)!.children().get(0)! as BrainRuleDef;
-  parent.when().appendTile(onPageEntered);
   parent.do().appendTile(setPixel);
   parent.do().appendTile(xParam);
   const xLiteral = new BrainTileLiteralDef(CoreTypeIds.Number, 0, {}, env.brainServices);

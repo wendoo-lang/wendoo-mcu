@@ -17,6 +17,7 @@ struct NullDisplay : wendoo::PixelDisplayPort {
   void drawFrames(wendoo::DrawFrameSource&, uint32_t, wendoo::mc_number_t,
                   wendoo::AsyncHandle) override {}
   void preempt() override {}
+  bool isBusy() override { return false; }
   void clear() override {}
   int getLightLevel() override { return 128; }
 };

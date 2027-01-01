@@ -12,6 +12,8 @@
 #include "core/runtime/value.h"
 #include "core/runtime/when-result.h"
 #include "targets/microbit-v2/abi/display-scroll.h"
+#include "targets/microbit-v2/abi/host-binding-conversions.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 
 namespace wendoo
 {
@@ -51,14 +53,15 @@ struct MicroBitV2DisplayScrollEnv
 /**
  * Async host actuator body: show text on the display (the port scrolls it, or
  * shows a one-character text statically). Reads the optional text argument
- * (defaulting to "hello" when absent); with the `immediately` modifier present
- * it preempts the current display lease so the show starts at once. Starts the
- * show on the display port at the current think time and leaves `handle` for
- * the port to resolve when it completes; the calling fiber awaits it. With the
- * `in background` modifier present the show keeps its lease but `handle`
- * resolves at dispatch, so the issuing rule continues this round without
- * parking on the animation. `hostData` is the bound
- * {@link MicroBitV2DisplayScrollEnv}. Mirrors wodal `actions/display-scroll.ts`.
+ * (defaulting to "hello" when absent). From a rule that is new in this think,
+ * or with the `immediately` modifier present, it preempts the current display
+ * lease so the show starts at once. Starts the show on the display port at the
+ * current think time and leaves `handle` for the port to resolve when it
+ * completes; the calling fiber awaits it. With the `in background` modifier
+ * present the show keeps its lease but `handle` resolves at dispatch, so the
+ * issuing rule continues this round without parking on the animation.
+ * `hostData` is the bound {@link MicroBitV2DisplayScrollEnv}. Mirrors wodal
+ * `actions/display-scroll.ts`.
  */
 inline Status execScrollText(void *hostData, ExecutionContext &ctx, Span<const Value> args,
                              AsyncHandle handle)
@@ -105,11 +108,7 @@ inline Status execScrollText(void *hostData, ExecutionContext &ctx, Span<const V
             }
         }
     }
-    if (kDisplayScrollImmediatelyArgSlot < args.size() &&
-        !args[kDisplayScrollImmediatelyArgSlot].isNil())
-    {
-        env.display->preempt();
-    }
+    takeOverLease(ctx, *env.display, detail::hasArg(args, kDisplayScrollImmediatelyArgSlot));
     env.display->scrollText(reinterpret_cast<const uint8_t *>(bytes), length, kScrollDefaultDelayMs,
                             ctx.time, handle);
     if (kDisplayScrollInBackgroundArgSlot < args.size() &&

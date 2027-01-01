@@ -18,6 +18,7 @@ import {
 import { getMicroBitContextDevice, reportDeviceOperationEnding } from "../context";
 import { SCROLL_DEFAULT_DELAY_MS, scrollDurationMs } from "../display-scroll";
 import { hasModifier, Modifier } from "../modifiers";
+import { takeOverLease } from "../output-lease";
 import { Param } from "../parameters";
 import { MicroBitV2HostActions } from "../tile-ids";
 
@@ -59,9 +60,7 @@ function execDisplayScroll(ctx: ExecutionContext, args: ReadonlyList<Value>, han
     handle.resolve(VOID_VALUE);
     return;
   }
-  if (hasModifier(args, kImmediatelySlotId)) {
-    microbit.display.preempt();
-  }
+  takeOverLease(ctx, microbit.display, hasModifier(args, kImmediatelySlotId));
   const inBackground = hasModifier(args, kInBackgroundSlotId);
   const durationMs = scrollDurationMs(text.length, SCROLL_DEFAULT_DELAY_MS);
   microbit.display.scrollText(text, durationMs, ctx.time, (end) => {
@@ -77,14 +76,15 @@ function execDisplayScroll(ctx: ExecutionContext, args: ReadonlyList<Value>, han
 
 /**
  * Host actuator: show text on the simulated display - a scroll for a text of
- * any length other than one, a static glyph show for a one-character text
- * (held for the duration the scroll formula gives it, then blanked).
- * Asynchronous -- the calling fiber awaits the returned handle and resumes when
- * the show completes. With the `immediately` modifier the current display lease
- * is preempted so the show starts at once; otherwise a show requested while
- * the display is busy is dropped. With the `in background` modifier the show
- * keeps its lease but the handle resolves at dispatch, so the issuing rule
- * continues this round without parking on the animation.
+ * any length other than one, a static glyph show for a one-character text (held
+ * for the duration the scroll formula gives it, then blanked). Asynchronous --
+ * the calling fiber awaits the returned handle and resumes when the show
+ * completes. From a rule that is new in this think, or with the `immediately`
+ * modifier, the current display lease is preempted so the show starts at once;
+ * otherwise a show requested while the display is busy is dropped. With the `in
+ * background` modifier the show keeps its lease but the handle resolves at
+ * dispatch, so the issuing rule continues this round without parking on the
+ * animation.
  */
 export default {
   ...MicroBitV2HostActions.DisplayScroll,

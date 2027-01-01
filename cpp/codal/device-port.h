@@ -83,6 +83,9 @@ public:
    */
   virtual void preempt() = 0;
 
+  /** True while a scroll, a static show, or a held draw holds the display lease. */
+  virtual bool isBusy() = 0;
+
   /**
    * Cancel any held display lease and blank the matrix: a held scroll or timed
    * draw is preempted (its handle resolved, so its awaiting rule resumes as if

@@ -59,8 +59,8 @@ The audio family is delivered on the three standard surfaces:
   behaviors as the tile modifiers: `immediately` preempts the speaker lease at dispatch (the
   current sound stops and its awaiting rule resolves), and `inBackground` resolves the call at
   dispatch so the caller continues without awaiting playback. Both flags default false and the
-  bag is optional, so a bare `playSound(sound)` is awaited and reject-by-default -- a play
-  requested while the speaker is busy is dropped. An awaited **`playTone(frequency?, options?)`**
+  bag is optional, so a bare `playSound(sound)` is awaited, and while the speaker is busy it is
+  dropped unless the calling rule is new (see Arbitration). An awaited **`playTone(frequency?, options?)`**
   method mirrors the `beep` tile: `frequency` in Hz (default 880, clamped into the target's
   usable pitch range; 0 plays a silent rest for the duration), and an optional
   **`PlayToneOptions`** bag --
@@ -89,7 +89,10 @@ the display.
   signal - it is non-deterministic and does not reliably fire on hardware.
 - The dispatching rule `AWAIT`s the lease and resumes on the first `think()` past completion;
   while parked it does not re-fire.
-- **By default a `play sound` dispatched while a sound is playing is rejected**: the new sound is
+- **A play of a rule that is new takes the speaker.** When the calling rule is new in this think, its
+  sound or tone preempts the speaker lease exactly as the `immediately` modifier does (below), from a
+  tile and from the Device API alike - the display family's rule (`display.md`, Arbitration).
+- **Any other `play sound` dispatched while a sound is playing is rejected**: the new sound is
   **dropped - not played, the actuator completes immediately, no error** (a missed feedback sound
   must not fault a reactive rule). There is no queue or mixing.
 - **The `immediately` modifier overrides that**: the play **preempts the speaker lease** - the
@@ -103,7 +106,7 @@ the display.
   round without parking on the playback - the display family's `in background`.
 - Determinism: rule execution order within a round is deterministic, so which sound holds the
   speaker - and whether a competitor is dropped or preempts - is a deterministic function of
-  round order + the modifiers.
+  round order, which rules are new, and the modifiers.
 
 No mixing bus or voice pool is built: a single sound effect is monophonic, and concurrent
 playback (the only polyphony case) is handled by the lease, not by summing voices.
@@ -140,8 +143,8 @@ playback (the only polyphony case) is handled by the lease, not by summing voice
   **`in background`** modifiers select the lease behavior (see Arbitration).
 - Behavior: when the speaker is free, the sound's encoded segments are handed to the target's
   synthesis engine, the rule awaits the total duration, and the speaker is leased for that time.
-  When busy: default drops the new sound and completes immediately; `immediately` preempts the
-  current sound (its rule resolves) and plays.
+  When busy: a new rule or `immediately` preempts the current sound (its rule resolves) and plays;
+  otherwise the new sound is dropped and completes immediately.
 - Completion: `start + sum(segment durations)` vs VM tick time. Negative-duration segments are
   dropped per Durations and looping.
 
@@ -220,9 +223,9 @@ shared lease-modifier pair:
 
 ### Behavior
 
-- Dispatched under the speaker lease (see Arbitration): default drops the beep when the speaker
-  is busy (completes immediately, no error), `immediately` preempts the current sound,
-  `in background` resolves the handle at dispatch while the tone holds the lease.
+- Dispatched under the speaker lease (see Arbitration): a new rule or `immediately` preempts the
+  current sound, any other beep is dropped when the speaker is busy (completes immediately, no
+  error), `in background` resolves the handle at dispatch while the tone holds the lease.
 - When accepted, the tone is handed to the target's synthesis engine as a single
   constant-pitch segment of the selected waveform; the rule awaits the duration and the
   speaker is leased for that time.

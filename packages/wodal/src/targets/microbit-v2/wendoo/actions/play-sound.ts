@@ -20,6 +20,7 @@ import {
 } from "../built-in-sounds";
 import { getMicroBitContextDevice, reportDeviceOperationEnding } from "../context";
 import { hasModifier, Modifier } from "../modifiers";
+import { takeOverLease } from "../output-lease";
 import { Param } from "../parameters";
 import { MicroBitV2HostActions } from "../tile-ids";
 
@@ -50,9 +51,7 @@ function execPlaySound(ctx: ExecutionContext, args: ReadonlyList<Value>, handle:
     handle.resolve(VOID_VALUE);
     return;
   }
-  if (hasModifier(args, kImmediatelySlotId)) {
-    microbit.speaker.preempt();
-  }
+  takeOverLease(ctx, microbit.speaker, hasModifier(args, kImmediatelySlotId));
   const inBackground = hasModifier(args, kInBackgroundSlotId);
   microbit.speaker.playSoundEmoji(name, ctx.time, (end) => {
     handle.resolve(VOID_VALUE);
@@ -69,13 +68,14 @@ function execPlaySound(ctx: ExecutionContext, args: ReadonlyList<Value>, handle:
  * Host actuator: play a built-in sound on the speaker. The optional anonymous
  * sound argument is a `SoundEmoji` value; when absent the target's default
  * sound (`hello`) plays. Asynchronous -- the calling fiber awaits the returned
- * handle and resumes when the sound's nominal duration elapses. With the
- * `immediately` modifier the current speaker lease is preempted at dispatch so
- * the play starts at once; otherwise a play requested while the speaker is
- * busy is dropped. With the `in background` modifier the sound keeps its lease
- * but the handle resolves at dispatch, so the issuing rule continues this
- * round without parking on the playback. A name outside the built-in set is
- * dropped as well: nothing plays and the call resolves at once.
+ * handle and resumes when the sound's nominal duration elapses. From a rule
+ * that is new in this think, or with the `immediately` modifier, the current
+ * speaker lease is preempted at dispatch so the play starts at once; otherwise
+ * a play requested while the speaker is busy is dropped. With the `in
+ * background` modifier the sound keeps its lease but the handle resolves at
+ * dispatch, so the issuing rule continues this round without parking on the
+ * playback. A name outside the built-in set is dropped as well: nothing plays
+ * and the call resolves at once.
  */
 export default {
   ...MicroBitV2HostActions.PlaySound,

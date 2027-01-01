@@ -293,7 +293,11 @@ test("each built-in image registers a literal tile carrying its baked Image stru
 
 function createExecutionContext(env: WendooEnvironment, microbit: MicroBit): ExecutionContext {
   return {
-    services: env.brainServices as unknown as ExecutionContext["services"],
+    // The brain tier holds what the lease-taking functions read: a calling rule that is not new.
+    services: {
+      ...env.brainServices,
+      brain: { ruleNewness: { isNew: () => false } },
+    } as unknown as ExecutionContext["services"],
     getVariableBySlot: () => NIL_VALUE,
     setVariableBySlot: () => {},
     getSystemVarBySlot: () => NIL_VALUE,

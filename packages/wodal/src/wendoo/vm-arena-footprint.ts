@@ -51,8 +51,8 @@ const CALL_SITE_BYTES = 12;
 const VALUE_BYTES = 12;
 /** Startup bytes per call-site id: its host-state value plus its presence and allocation flags. */
 const CALL_SITE_STATE_BYTES = VALUE_BYTES + 1 + 1;
-/** Startup bytes per function: its rule firing state, watcher slot, and abandonment mark. */
-const RULE_RECORD_BYTES = 1 + 4 + 1;
+/** Startup bytes per function: its rule firing state, watcher slot, abandonment mark, and two newness entries. */
+const RULE_RECORD_BYTES = 1 + 4 + 1 + 1 + 4;
 /** Startup `RuleFiber` bytes per root rule of the page with the most root rules. */
 const RULE_FIBER_BYTES = 8;
 /** Arena bytes a freshly spawned fiber takes on the device (mirror of `kRestingFiberArenaBytes`). */

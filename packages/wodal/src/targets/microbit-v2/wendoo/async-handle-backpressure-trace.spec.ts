@@ -1,10 +1,11 @@
 /**
  * Golden observable trace for a REAL compiled brain proving async-dispatch
- * backpressure on handle exhaustion. A parent rule fires once on page entry and
- * lights pixel x=0; it has EIGHT child rules, each of which scrolls text (an
+ * backpressure on handle exhaustion. A parent rule with an empty WHEN lights pixel
+ * x=0; it is never new, and neither are its EIGHT child rules, each of which scrolls text (an
  * asynchronous display action). Child rules drain synchronously in the parent's
  * think, so all eight attempt their async scroll dispatch in one think -- an
- * async breadth of eight.
+ * async breadth of eight. The run ends while the first scroll still holds the
+ * parent, so the parent fires once.
  *
  * The brain runs under a small handle cap (4). The first four dispatches fill the
  * cap (the first takes the display lease and stays pending; the next three drop
@@ -27,11 +28,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BrainTileLiteralDef,
-  CoreHostActions,
   CoreTypeIds,
   mkActuatorTileId,
   mkParameterTileId,
-  mkSensorTileId,
   type WendooEnvironment,
 } from "@wendoo/core/app";
 import { BrainDef, type BrainRuleDef } from "@wendoo/core/brain/model";
@@ -61,26 +60,23 @@ const MAX_HANDLES = 4;
 /** Number of async-scroll child rules under the parent (the same-think async breadth). */
 const CHILD_COUNT = 8;
 const TICK_ADVANCE_MS = 1100;
-const TICK_COUNT = 9;
+const TICK_COUNT = 5;
 
 /**
- * A one-page brain: a parent rule (WHEN on-page-entered) that lights pixel x=0,
+ * A one-page brain: a parent rule (empty WHEN) that lights pixel x=0,
  * with {@link CHILD_COUNT} child rules that each scroll text asynchronously.
  */
 function buildBrainDef(env: WendooEnvironment): BrainDef {
   const tiles = env.brainServices.edit.tiles;
-  const onPageEntered = tiles.get(mkSensorTileId(CoreHostActions.OnPageEntered.key));
   const setPixel = tiles.get(mkActuatorTileId(MicroBitV2HostActions.DisplaySetPixel.key));
   const xParam = tiles.get(mkParameterTileId(WodalMicroBitV2ParameterId.X));
   const scrollTile = tiles.get(mkActuatorTileId(MicroBitV2HostActions.DisplayScroll.key));
-  assert.ok(onPageEntered);
   assert.ok(setPixel);
   assert.ok(xParam);
   assert.ok(scrollTile);
 
   const brainDef = BrainDef.emptyBrainDef(env.brainServices, `${BASE} brain`);
   const parent = brainDef.pages().get(0)!.children().get(0)! as BrainRuleDef;
-  parent.when().appendTile(onPageEntered);
   parent.do().appendTile(setPixel);
   parent.do().appendTile(xParam);
   const xLiteral = new BrainTileLiteralDef(CoreTypeIds.Number, 0, {}, env.brainServices);

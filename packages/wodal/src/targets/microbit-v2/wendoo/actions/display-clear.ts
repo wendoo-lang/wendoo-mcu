@@ -2,6 +2,7 @@ import {
   bag,
   type CreateHostActuatorOptions,
   type ExecutionContext,
+  isCurrentRuleNew,
   mkCallDef,
   type Value,
   VOID_VALUE,
@@ -16,11 +17,17 @@ function execDisplayClear(ctx: ExecutionContext): Value {
   if (!microbit) {
     return VOID_VALUE;
   }
-  microbit.display.clear();
+  if (isCurrentRuleNew(ctx) || !microbit.display.isBusy()) {
+    microbit.display.clear();
+  }
   return VOID_VALUE;
 }
 
-/** Host actuator: blank the 5x5 display, cancelling any held display lease. */
+/**
+ * Host actuator: blank the 5x5 display. From a rule that is new in this think it
+ * cancels a held display lease; from any other rule it does nothing while one is
+ * held.
+ */
 export default {
   ...MicroBitV2HostActions.DisplayClear,
   callDef,

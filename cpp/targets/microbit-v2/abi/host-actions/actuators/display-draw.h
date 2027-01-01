@@ -12,6 +12,8 @@
 #include "core/runtime/program.h"
 #include "core/runtime/result.h"
 #include "core/runtime/value.h"
+#include "targets/microbit-v2/abi/host-binding-conversions.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 
 namespace wendoo
 {
@@ -253,16 +255,18 @@ private:
  * clipped to the 5x5 matrix. The image slot is the repeated anonymous arg (a
  * `List<Image>`; when empty or nil the default smiley is drawn); with more than
  * one image they play in sequence, each held for the duration, under one lease.
- * The duration arg is optional (when absent {@link kDrawImageDefaultDurationMs},
- * one second). With the `immediately` modifier present it preempts the current
- * display lease so the draw runs at once. The port settles `handle`: an explicit
- * zero-duration draw resolves at dispatch (no lease; with multiple images only
- * the last is painted), a positive duration holds the display for the whole
- * sequence, and a draw dispatched while the display is busy is dropped and
- * resolves at once. With the `in background` modifier present the draw keeps its
- * lease but `handle` resolves at dispatch, so the issuing rule continues this
- * round without parking on the hold. `hostData` is the bound {@link MicroBitV2DrawImageEnv}.
- * Mirrors wodal `actions/display-draw.ts`.
+ * The duration arg is optional (when absent
+ * {@link kDrawImageDefaultDurationMs}, one second). From a rule that is new in this
+ * think, or with the `immediately` modifier present, it preempts the current
+ * display lease so the draw runs at once. The port settles `handle`: an
+ * explicit zero-duration draw resolves at dispatch (no lease; with multiple
+ * images only the last is painted), a positive duration holds the display for
+ * the whole sequence, and any other draw dispatched while the display is busy
+ * is dropped and resolves at once. With the `in background` modifier present
+ * the draw keeps its lease but `handle` resolves at dispatch, so the issuing
+ * rule continues this round without parking on the hold. `hostData` is the
+ * bound {@link MicroBitV2DrawImageEnv}. Mirrors wodal
+ * `actions/display-draw.ts`.
  */
 inline Status execDrawImage(void *hostData, ExecutionContext &ctx, Span<const Value> args,
                             AsyncHandle handle)
@@ -277,10 +281,7 @@ inline Status execDrawImage(void *hostData, ExecutionContext &ctx, Span<const Va
         // Convert the seconds argument to whole ms.
         durationMs = toNonNegativeInteger(args[kDrawImageDurationArgSlot].asNumber() * 1000.0f);
     }
-    if (kDrawImageImmediatelyArgSlot < args.size() && !args[kDrawImageImmediatelyArgSlot].isNil())
-    {
-        env.display->preempt();
-    }
+    takeOverLease(ctx, *env.display, detail::hasArg(args, kDrawImageImmediatelyArgSlot));
     DrawImageFrameSource source(env, slot);
     env.display->drawFrames(source, durationMs, ctx.time, handle);
     if (kDrawImageInBackgroundArgSlot < args.size() && !args[kDrawImageInBackgroundArgSlot].isNil())

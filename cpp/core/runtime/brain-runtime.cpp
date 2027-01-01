@@ -67,9 +67,9 @@ Status BrainRuntime::startup() {
       systemSlotCount = system.storeSlot + 1;
     }
   }
-  // One entry per function in each per-rule table (firing record, watcher slot,
-  // abandonment mark), indexed by funcId so every rule funcId the VM resolves is
-  // in range. Allocated once for the brain's lifetime.
+  // One entry per function in each per-rule table, indexed by funcId so every
+  // rule funcId the VM resolves is in range. Allocated once for the brain's
+  // lifetime.
   const uint32_t ruleRecordCount = static_cast<uint32_t>(program_.functions.size());
   if (!surface_.context->bindSlots(scheduler_.arena(), variableCount, callSiteCount,
                                    callSiteSlotStride, systemSlotCount, ruleRecordCount,
@@ -258,6 +258,9 @@ void BrainRuntime::cancelActiveFibers() {
   // Then the async action bodies those rules dispatched, whose pending result
   // handles are cancelled with them.
   scheduler_.cancelActionBodyFibers();
+  // The rules' newness goes with them, so the page starts afresh when it is next
+  // entered or restarted.
+  surface_.context->resetRuleNewness();
 }
 
 Status BrainRuntime::shutdown() {

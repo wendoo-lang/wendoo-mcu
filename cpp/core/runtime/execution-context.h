@@ -32,6 +32,20 @@ enum class RuleFiringState : uint8_t {
 };
 
 /**
+ * Whether the running fiber is the body of an asynchronous bytecode action, and
+ * if so whether that body is new: its rule was new in the think that dispatched
+ * it, and the body is in its first slice. Mirrors the optional
+ * `currentActionBodyNew` of `ExecutionContext` in
+ * external/wendoo-lang/packages/core/src/runtime/context.ts.
+ */
+enum class ActionBodyNewness : uint8_t {
+  /** The fiber runs no asynchronous action body. */
+  NoBody = 0,
+  New = 1,
+  NotNew = 2,
+};
+
+/**
  * Brain-wide runtime state one execution observes: the think-loop time
  * stamps, the bound call site, per-callsite state, and the brain variable
  * slots. Mirrors the runtime-state surface
@@ -69,6 +83,12 @@ struct ExecutionContext {
    * {@link kNoFuncId} when no rule is.
    */
   uint32_t currentRuleFuncId = kNoFuncId;
+
+  /**
+   * Newness of the action body the running fiber runs. The scheduler binds it at
+   * the start of each fiber slice. Ask through {@link isCurrentRuleNew}.
+   */
+  ActionBodyNewness currentActionBody = ActionBodyNewness::NoBody;
 
   /**
    * One more than the largest call-site operand of any call instruction in the
@@ -186,15 +206,30 @@ struct ExecutionContext {
   Span<bool> ruleAbandoned{};
 
   /**
+   * Whether each rule's last completed WHEN check passed, indexed by rule
+   * funcId. A `then` rule reads true from the moment its trigger runs. Sized and
+   * cleared by {@link bindSlots}; empty until then, in which case every write is
+   * dropped. Runtime-internal: not serialized and not traced.
+   */
+  Span<bool> rulePassing{};
+
+  /**
+   * The {@link currentTick} in which each rule last became new, indexed by rule
+   * funcId, or 0, the ordinal of no think, when it has not. Sized and cleared
+   * with {@link rulePassing}.
+   */
+  Span<uint32_t> ruleNewAtTick{};
+
+  /**
    * Allocates the slot tables from `arena`: `variableCount` brain-variable
    * slots, `callSiteCount` per-callsite host-state slots (initially absent),
    * the `callSiteCount` by `callSiteSlotStride` bytecode callsite-var pad
    * (initialized to nil) plus its allocation flags, `systemCount` brain-global
    * System store slots (initialized to nil), and `ruleRecordCount` entries in
-   * each of the three per-rule tables: firing records (initialized to
-   * {@link RuleFiringState::DidFire}), watcher slots (empty), and abandonment
-   * marks (clear). Returns false when the arena cannot back them, leaving the
-   * tables empty.
+   * each per-rule table: firing records (initialized to
+   * {@link RuleFiringState::DidFire}), watcher slots (empty), abandonment marks
+   * (clear), and the two newness tables (clear). Returns false when the arena
+   * cannot back them, leaving the tables empty.
    *
    * Each variable slot is seeded from the matching `variableInitValues` entry,
    * an index into `constValues` or {@link kNoVariableInit}. A slot with no
@@ -216,11 +251,13 @@ struct ExecutionContext {
     RuleFiringState* firing = arena.allocate<RuleFiringState>(ruleRecordCount);
     uint32_t* watchers = arena.allocate<uint32_t>(ruleRecordCount);
     bool* abandoned = arena.allocate<bool>(ruleRecordCount);
+    bool* passing = arena.allocate<bool>(ruleRecordCount);
+    uint32_t* newAtTick = arena.allocate<uint32_t>(ruleRecordCount);
     if ((variableCount > 0 && vars == nullptr) ||
         (callSiteCount > 0 && (states == nullptr || present == nullptr || allocated == nullptr)) ||
         (slotTotal > 0 && slots == nullptr) || (systemCount > 0 && sysSlots == nullptr) ||
-        (ruleRecordCount > 0 &&
-         (firing == nullptr || watchers == nullptr || abandoned == nullptr))) {
+        (ruleRecordCount > 0 && (firing == nullptr || watchers == nullptr || abandoned == nullptr ||
+                                 passing == nullptr || newAtTick == nullptr))) {
       return false;
     }
     for (uint32_t i = 0; i < variableCount; i++) {
@@ -248,6 +285,9 @@ struct ExecutionContext {
       watchers[i] = kNoHandleId;
       abandoned[i] = false;
     }
+    rulePassing = {passing, ruleRecordCount};
+    ruleNewAtTick = {newAtTick, ruleRecordCount};
+    resetRuleNewness();
     variables = {vars, variableCount};
     callSiteStates = {states, callSiteCount};
     callSiteStatePresent = {present, callSiteCount};
@@ -343,6 +383,72 @@ struct ExecutionContext {
       return;
     }
     ruleAbandoned[ruleFuncId] = false;
+  }
+
+  /**
+   * Records that a WHEN check of `ruleFuncId` completed in the current think,
+   * and whether it passed: one that passes after one that did not makes the rule
+   * new in this think. Do not call it for an `otherwise` rule whose expression
+   * was not evaluated because a rule above it in its ladder fired. A no-op when
+   * no rule is in scope or the tables are unbound. Mirrors `recordCheck` of
+   * `IRuleNewnessServices` in
+   * external/wendoo-lang/packages/core/src/runtime/services.ts.
+   */
+  void recordRuleCheck(uint32_t ruleFuncId, bool passed) {
+    if (ruleFuncId == kNoFuncId || ruleFuncId >= rulePassing.size()) {
+      return;
+    }
+    if (passed && !rulePassing[ruleFuncId]) {
+      ruleNewAtTick[ruleFuncId] = currentTick;
+    }
+    rulePassing[ruleFuncId] = passed;
+  }
+
+  /**
+   * Makes a `then` rule exactly as new in the current think as `subjectFuncId`,
+   * the rule it follows. Call it each time the `then` rule starts to evaluate;
+   * the check that follows makes the rule no newer. A no-op when no rule is in
+   * scope or the tables are unbound. Mirrors `followSubject` of
+   * `IRuleNewnessServices`.
+   */
+  void followRuleSubject(uint32_t ruleFuncId, uint32_t subjectFuncId) {
+    if (ruleFuncId == kNoFuncId || ruleFuncId >= rulePassing.size()) {
+      return;
+    }
+    // Held as passing, so the check that follows does not make the rule new.
+    rulePassing[ruleFuncId] = true;
+    if (isRuleNew(subjectFuncId)) {
+      ruleNewAtTick[ruleFuncId] = currentTick;
+    }
+  }
+
+  /**
+   * True when `ruleFuncId`, or a rule that encloses it per
+   * {@link ruleAncestors}, became new in the current think. False for
+   * {@link kNoFuncId}: code outside every rule is never new. Mirrors `isNew` of
+   * `IRuleNewnessServices`.
+   */
+  bool isRuleNew(uint32_t ruleFuncId) const;
+
+  /**
+   * True when the rule in scope is new in the current think. The body of an
+   * asynchronous bytecode action, which starts in a later think than its
+   * dispatch, is as new as its rule was at the dispatch. Mirrors
+   * `isCurrentRuleNew` in external/wendoo-lang/packages/core/src/runtime/context.ts.
+   */
+  bool isCurrentRuleNew() const {
+    if (currentRuleFuncId != kNoFuncId && currentActionBody != ActionBodyNewness::NoBody) {
+      return currentActionBody == ActionBodyNewness::New;
+    }
+    return isRuleNew(currentRuleFuncId);
+  }
+
+  /** Forgets every rule's checks, so that the next one of each rule counts as its first. */
+  void resetRuleNewness() {
+    for (uint32_t i = 0; i < rulePassing.size(); i++) {
+      rulePassing[i] = false;
+      ruleNewAtTick[i] = 0;
+    }
   }
 
   /**

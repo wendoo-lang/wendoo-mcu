@@ -10,6 +10,7 @@
 #include "core/runtime/value.h"
 #include "targets/microbit-v2/abi/host-actions/actuators/display-draw.h"
 #include "targets/microbit-v2/abi/host-functions/native-receiver.h"
+#include "targets/microbit-v2/abi/output-lease.h"
 #include "targets/microbit-v2/abi/type-atom-id.h"
 
 namespace wendoo
@@ -34,22 +35,23 @@ inline constexpr uint32_t kDrawImageOptionsImmediatelyField = 1;
 inline constexpr uint32_t kDrawImageOptionsInBackgroundField = 2;
 
 /**
- * Async host function `MicroBitDisplay.drawImage`: paste the `Image` argument to
- * the display top-left, clipped to the 5x5 matrix, and hold the display lease for
- * the duration. Arg 0 is the display receiver, arg 1 the `Image`
- * (when absent or not an `Image` the default smiley is drawn), arg 2 the optional
- * `DrawImageOptions` struct carrying the hold `duration` in seconds (when absent
- * {@link kDrawImageDefaultDurationMs}, one second) and the `immediately` and
- * `inBackground` flags (both default false). When `immediately` is true the
- * current display lease is preempted at dispatch so the draw runs at once. The
- * port settles `handle`: an explicit zero-duration draw resolves at dispatch (no
- * lease), a positive duration holds the display, and a draw dispatched while the
- * display is busy is dropped and resolves at once. When `inBackground` is true the
- * draw keeps its lease but `handle` resolves at dispatch, so the caller continues
- * this round without parking on the hold; this is distinct from a zero duration,
- * which takes no lease at all. An unrecognized receiver resolves the handle at
- * once. `hostData` is the bound {@link MicroBitV2DrawImageEnv}. Mirrors the
- * `MicroBitDisplay.drawImage` host function in
+ * Async host function `MicroBitDisplay.drawImage`: paste the `Image` argument
+ * to the display top-left, clipped to the 5x5 matrix, and hold the display
+ * lease for the duration. Arg 0 is the display receiver, arg 1 the `Image`
+ * (when absent or not an `Image` the default smiley is drawn), arg 2 the
+ * optional `DrawImageOptions` struct carrying the hold `duration` in seconds
+ * (when absent {@link kDrawImageDefaultDurationMs}, one second) and the
+ * `immediately` and `inBackground` flags (both default false). When the calling
+ * rule is new in this think or `immediately` is true the current display lease
+ * is preempted at dispatch so the draw runs at once. The port settles `handle`:
+ * an explicit zero-duration draw resolves at dispatch (no lease), a positive
+ * duration holds the display, and any other draw dispatched while the display
+ * is busy is dropped and resolves at once. When `inBackground` is true the draw
+ * keeps its lease but `handle` resolves at dispatch, so the caller continues
+ * this round without parking on the hold; this is distinct from a zero
+ * duration, which takes no lease at all. An unrecognized receiver resolves the
+ * handle at once. `hostData` is the bound {@link MicroBitV2DrawImageEnv}.
+ * Mirrors the `MicroBitDisplay.drawImage` host function in
  * packages/wodal/src/targets/microbit-v2/wendoo/module.ts.
  */
 inline Status execDrawImageHostFn(void *hostData, ExecutionContext &ctx, Span<const Value> args,
@@ -61,13 +63,9 @@ inline Status execDrawImageHostFn(void *hostData, ExecutionContext &ctx, Span<co
         handle.resolve(kVoidValue);
         return Status::ok();
     }
-    // The `immediately` flag preempts the current display lease at dispatch, so
-    // the draw runs at once even when the display is busy.
-    if (optionStructFlag(*env.heap, args, kDrawImageHostFnOptionsArgSlot,
-                         kDrawImageOptionsImmediatelyField))
-    {
-        env.display->preempt();
-    }
+    takeOverLease(ctx, *env.display,
+                  optionStructFlag(*env.heap, args, kDrawImageHostFnOptionsArgSlot,
+                                   kDrawImageOptionsImmediatelyField));
 
     const Value image = kDrawImageHostFnImageArgSlot < args.size()
                             ? args[kDrawImageHostFnImageArgSlot]
