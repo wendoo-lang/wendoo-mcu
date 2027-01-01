@@ -2,7 +2,7 @@
  * Live-path coverage for cross-extension user-tile registration when two
  * installed extensions share a third extension's struct type across the `@lib`
  * boundary: the Yahboom gamepad's `decoded stick position` (returnType
- * `Position`) and the Cutebot's `cutebot steer` (a `Position` param) both
+ * `Position`) and the Cutebot's `cutebot drive` (a `Position` param) both
  * reference the Position add-on's type. It resolves the gamepad + Cutebot
  * coordinates through the real embed record and transitive resolver, compiles
  * them, and drives the same bridge-app registration entry points the app uses --
@@ -44,7 +44,7 @@ import {
 import { CUTEBOT_GH_REF, publishedLibraryFetched, YAHBOOM_GAMEPAD_GH_REF } from "./published-library-fixtures.js";
 
 const DECODED_LABEL = "decoded stick position";
-const STEER_LABEL = "cutebot steer";
+const DRIVE_LABEL = "cutebot drive";
 
 function extensionDir(relativePath: string): string {
   return fileURLToPath(new URL(relativePath, import.meta.url));
@@ -128,8 +128,8 @@ describe("cross-extension user-tile metadata", () => {
       "the gamepad's decoded stick position tile is collected"
     );
     assert.ok(
-      metadata.some((m) => m.name === STEER_LABEL),
-      "the Cutebot's steer tile is collected"
+      metadata.some((m) => m.name === DRIVE_LABEL),
+      "the Cutebot's drive tile is collected"
     );
     assert.doesNotThrow(() => JSON.stringify(metadata), "the metadata carries no live AST node");
   });
@@ -138,7 +138,7 @@ describe("cross-extension user-tile metadata", () => {
     const applyResult = applyCompiledUserTiles(env, result);
     assert.ok(applyResult, "applying produced a result");
     assert.ok(envHasTile(env, DECODED_LABEL), "decoded stick position registered in the environment");
-    assert.ok(envHasTile(env, STEER_LABEL), "cutebot steer registered in the environment");
+    assert.ok(envHasTile(env, DRIVE_LABEL), "cutebot drive registered in the environment");
   });
 
   test("every library action tile carries a /vfs/ icon and it reaches the registered tile and the resolver", () => {

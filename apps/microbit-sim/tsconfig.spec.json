@@ -15,6 +15,7 @@
     "../../external/wendoo-lang/packages/assistant-panel/src/**/*.tsx",
     "../../external/wendoo-lang/packages/ui/src/brain-editor/**/*.tsx",
     "../../external/wendoo-lang/packages/ui/src/markdown/**/*.tsx",
+    "../../external/wendoo-lang/packages/ui/src/wendoo-logo/**/*.tsx",
     "src/brain/image-literal-type.tsx",
     "src/ProjectView.tsx",
     "src/contexts/**/*.tsx",

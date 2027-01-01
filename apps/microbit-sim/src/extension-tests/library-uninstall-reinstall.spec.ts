@@ -87,8 +87,8 @@ function appEmbedRecord(): EmbeddedExtension[] {
   ];
 }
 
-/** The Cutebot steer actuator's runtime tile id: its stable action id under the published coordinate. */
-const STEER_TILE_ID = `tile.actuator->${CUTEBOT_EXT_COORDINATE}:user.actuator.mwQw6UokYjp3HVBD`;
+/** The Cutebot drive actuator's runtime tile id: its stable action id under the published coordinate. */
+const DRIVE_TILE_ID = `tile.actuator->${CUTEBOT_EXT_COORDINATE}:user.actuator.zClgsu5drwdekq7r`;
 
 /** Wait long enough for the user-code reflasher's 250ms debounce and any fire-and-forget persistence to settle. */
 function settle(ms = 400): Promise<void> {
@@ -194,7 +194,7 @@ async function makeProductionShapedStore(
  * actions the browser UI calls, across an app restart so the cached brains
  * are the deserialized instances a live session holds. Session one
  * initializes onto the default project, installs Cutebot from the
- * library-browser offer, saves a brain whose rule is DO [cutebot steer,
+ * library-browser offer, saves a brain whose rule is DO [cutebot drive,
  * position variable] (the filled anonymous slot references the Position
  * library's anonymous parameter tile -- the user-observed brain shape), which
  * runs on its simulator instance. Session two reopens the
@@ -225,15 +225,15 @@ async function seedRestartedFlashedProject(): Promise<{
   assert.ok(install.action.ok, "the offer install adds the reference");
   assert.equal(install.report?.committed, true, "the offer install transaction commits");
 
-  const steer = (first.lastCompile()?.bundle?.tiles ?? []).find((tile) => tile.tileId === STEER_TILE_ID);
-  assert.ok(steer, "the Cutebot steer tile registered from the installed library");
+  const drive = (first.lastCompile()?.bundle?.tiles ?? []).find((tile) => tile.tileId === DRIVE_TILE_ID);
+  assert.ok(drive, "the Cutebot drive tile registered from the installed library");
 
   const brainId = await first.store.addBrain("robot drive");
   // The cache holds the BrainDef the store created; the same narrowing the store's own accessors use.
   const brainDef = first.store.host.getCachedBrain(brainId) as BrainDef | undefined;
   assert.ok(brainDef, "the new brain is cached");
   const doClause = brainDef.pages().get(0)!.children().get(0)!.do();
-  doClause.appendTile(steer);
+  doClause.appendTile(drive);
   doClause.appendTile(makePositionVariable(first.store, brainDef, first.lastCompile));
   await first.host.saveBrainForKey(brainId, brainDef);
 
@@ -243,7 +243,7 @@ async function seedRestartedFlashedProject(): Promise<{
   const untouchedDef = first.store.host.getCachedBrain(untouchedBrainId) as BrainDef | undefined;
   assert.ok(untouchedDef, "the untouched brain is cached");
   const untouchedDo = untouchedDef.pages().get(0)!.children().get(0)!.do();
-  untouchedDo.appendTile(steer);
+  untouchedDo.appendTile(drive);
   untouchedDo.appendTile(makePositionVariable(first.store, untouchedDef, first.lastCompile));
   await first.host.saveBrainForKey(untouchedBrainId, untouchedDef);
 

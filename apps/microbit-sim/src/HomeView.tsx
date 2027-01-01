@@ -1,11 +1,10 @@
 import { useDocsSidebar } from "@wendoo/docs";
-import { type ExampleCardItem, type ProjectCardItem, ProjectGroups } from "@wendoo/ui";
+import { type ExampleCardItem, type ProjectCardItem, ProjectGroups, WendooLogo } from "@wendoo/ui";
 import { BookOpen, type LucideIcon, SlidersHorizontal } from "lucide-react";
 import { type ComponentProps, type RefObject, useMemo, useState } from "react";
 import { BoardsDrawing } from "./components/BoardsDrawing";
 import { HomeBand } from "./components/home/HomeBand";
 import { SettingsDialog } from "./components/SettingsDialog";
-import { WendooLogotype } from "./components/WendooLogo";
 import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import type { ProjectActions } from "./hooks/use-project-actions";
 import { useProjectList } from "./hooks/use-project-list";
@@ -67,7 +66,7 @@ export function HomeView({ projectActions, arrivalRef }: HomeViewProps) {
             aria-label="wendoo.com (opens in a new tab)"
             className="relative rounded-sm transition-opacity hover:opacity-80 pointer-coarse:min-h-0 pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1 pointer-coarse:before:-inset-y-2.5"
           >
-            <WendooLogotype className="block h-6.5 w-auto" />
+            <WendooLogo variant="on-dark" className="block h-6 w-auto" />
           </a>
           <h1 ref={arrivalRef} tabIndex={-1} className="text-[1.0625rem] font-semibold outline-none">
             micro:bit

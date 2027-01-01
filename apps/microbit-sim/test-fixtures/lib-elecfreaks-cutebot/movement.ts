@@ -31,6 +31,13 @@ const RATE_QUICKLY_X3 = 100;
  */
 const HOLD_WINDOW_THINKS = 3;
 
+/**
+ * The hold window, in thinks, of a target that includes a {@link Movement}
+ * `follow` influence: about 200 ms at the device's 16 ms think interval, which
+ * carries the robot across lost radio packets.
+ */
+const FOLLOW_HOLD_WINDOW_THINKS = 12;
+
 /** Clamps `value` into the inclusive `low`..`high` range. */
 function clamp(value: number, low: number, high: number): number {
   if (value < low) return low;
@@ -62,7 +69,8 @@ export function rateFromWords(slowly: number, quickly: number): number {
  * wheel pair, applies the drift trim, scale-preserving saturation, smoothing,
  * and the stop deadband, writes both wheels to the chassis, and clears the
  * accumulators. A think with no influences reuses the last blended target for
- * up to HOLD_WINDOW_THINKS consecutive thinks, then the robot stops.
+ * up to HOLD_WINDOW_THINKS consecutive thinks, or FOLLOW_HOLD_WINDOW_THINKS
+ * where the target includes a `follow` influence, then the robot stops.
  *
  * A stop issued this think supersedes it: every influence is discarded, the
  * smoothing state zeroes, the held target clears, and the chassis is written
@@ -79,12 +87,16 @@ export const Movement = System({
     stopRequested: false,
     /** True when a movement influence was emitted this think; cleared when the think ends. */
     emitted: false,
+    /** True when a `follow` influence was emitted this think; cleared when the think ends. */
+    followed: false,
     /** Blended left-wheel target retained from the last emitting think, in signed percent. */
     heldLeft: 0,
     /** Blended right-wheel target retained from the last emitting think, in signed percent. */
     heldRight: 0,
     /** Count of consecutive silent thinks that have reused the held target. */
     holdAge: 0,
+    /** Count of consecutive silent thinks the held target may be reused for. */
+    holdWindow: HOLD_WINDOW_THINKS,
     /** Smoothed left-wheel output in signed percent; what the chassis was last driven toward. */
     outLeft: 0,
     /** Smoothed right-wheel output in signed percent; what the chassis was last driven toward. */
@@ -116,7 +128,8 @@ export const Movement = System({
         this.heldLeft = targetLeft;
         this.heldRight = targetRight;
         this.holdAge = 0;
-      } else if (this.holdAge < HOLD_WINDOW_THINKS) {
+        this.holdWindow = this.followed ? FOLLOW_HOLD_WINDOW_THINKS : HOLD_WINDOW_THINKS;
+      } else if (this.holdAge < this.holdWindow) {
         this.holdAge += 1;
         targetLeft = this.heldLeft;
         targetRight = this.heldRight;
@@ -131,6 +144,7 @@ export const Movement = System({
       }
     }
     this.emitted = false;
+    this.followed = false;
     this.accLeft = 0;
     this.accRight = 0;
 
@@ -173,6 +187,17 @@ export const Movement = System({
     this.emitted = true;
     this.accLeft += rate;
     this.accRight -= rate;
+  },
+
+  /**
+   * Adds the influence of a stick position: a straight influence of `y` blended
+   * with a turn influence of `x`, each in signed percent. The target it is part
+   * of is held for the longer FOLLOW_HOLD_WINDOW_THINKS window.
+   */
+  follow(x: number, y: number) {
+    this.drive(y);
+    this.turn(x);
+    this.followed = true;
   },
 
   /** Issues this think's exclusive stop: the think discards all influences, clears the held target, and writes (0, 0). */

@@ -41,7 +41,7 @@ Returns the `tile:tile.sensor->wendoo-lang/lib-yahboom-gamepad:user.sensor.cz4jL
 
 ## Driving a Robot
 
-With the Cutebot library, put **cutebot steer** alone on the **DO** side. It uses the position that arrives, and the robot goes where the stick points. Letting go of the stick stops the robot.
+With the Cutebot library, put **cutebot drive** alone on the **DO** side. It uses the position that arrives, and the robot goes where the stick points. Letting go of the stick stops the robot.
 
 ## Good to Know
 
@@ -56,5 +56,5 @@ With the Cutebot library, put **cutebot steer** alone on the **DO** side. It use
 `tile:tile.actuator->microbit-v2.set-radio-group`
 
 ```assistant
-The canonical remote-control brain is one rule: WHEN "receive stick position" DO "cutebot steer" with its slot empty; steer takes the position from the WHEN result. Prefer this over "radio receive buffer" with "decoded stick position". The sender runs "radio send" with "stick position" under an empty WHEN. It is an event, not a level: it fires only on a think when a position packet arrived, and a centered (0, 0) packet fires too. To react without a robot, follow it with the x or y accessor and a comparison in the WHEN. When several packets are waiting it gives the newest and drops the older ones. Text, numbers, and foreign packets never fire it. It goes only at the head of a WHEN.
+The canonical remote-control brain is one rule: WHEN "receive stick position" DO "cutebot drive" with its slot empty and no direction word; drive takes the position from the WHEN result. Prefer this over "radio receive buffer" with "decoded stick position". The sender runs "radio send" with "stick position" under an empty WHEN. It is an event, not a level: it fires only on a think when a position packet arrived, and a centered (0, 0) packet fires too. To react without a robot, follow it with the x or y accessor and a comparison in the WHEN. When several packets are waiting it gives the newest and drops the older ones. Text, numbers, and foreign packets never fire it. It goes only at the head of a WHEN.
 ```

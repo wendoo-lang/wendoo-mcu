@@ -54,6 +54,8 @@ to the chassis; the accumulators clear. Consequences:
   low-pass smoothing makes it worse: averaging the gaps in parks the output below the motor stall
   floor). This is the RC-receiver failsafe-hold pattern: hold the last command briefly, fail safe to
   zero on timeout. Locally-ruled brains re-emit every think, so the window never engages for them.
+  A target that includes a `follow` influence (a stick position) is held longer, for K = 12 thinks
+  (~200ms at the device's 16ms think interval), which carries the robot across lost radio packets.
 - **Hold the target, never the influences.** The held value is the final blended target pair; aging
   individual influences instead would double-count a rule that re-emits every think (three live
   copies of one `drive 50` summing to 150).
@@ -167,9 +169,8 @@ Properties (each is why the trim must be multiplicative, not additive):
 
 Configuration is exposed as System methods, callable from any user-code tile body. Smoothing and
 drift have no tiles; `stop()` backs the `[stop]` tile and is also callable directly. The influence
-methods are open to any consumer tile - e.g. a chassis `steer` tile feeding `drive`/`turn` from
-numeric inputs (`docs/specs/yahboom-gamepad.md`) is an ordinary Movement consumer, not a Movement
-change.
+methods are open to any consumer tile - e.g. `cutebot drive` passes a stick position to `follow`
+(`docs/specs/yahboom-gamepad.md`).
 
 | Method            | Behavior                                                              |
 | ----------------- | --------------------------------------------------------------------- |
@@ -177,6 +178,7 @@ change.
 | `getSmoothing()`  | the current factor                                                    |
 | `setDrift(d)`     | sets the gain trim; clamps to `-25 <= d <= +25`; positive steers right|
 | `getDrift()`      | the current trim                                                      |
+| `follow(x, y)`    | adds `drive(y)` and `turn(x)`; the target it is part of gets the longer hold window |
 | `stop()`          | exclusive hard brake: supersedes this think's influences, zeroes smoothing state, the think writes (0,0) |
 
 Settings live in System state: they persist across thinks and page switches and reset on reflash. A

@@ -1,11 +1,11 @@
 /**
  * Headless compile-and-run validation for the gamepad's radio pairing with the
  * Cutebot chassis. It compiles the shipped gamepad tiles, the Movement
- * arbitrator, and the `cutebot steer` bridge into real brains and runs them on
+ * arbitrator, and the `cutebot drive` tile into real brains and runs them on
  * the WODAL microbit-v2 runtime, routing radio between two device instances
  * through a shared ether (the simulator's cross-instance delivery path).
  *
- * It pins: the steer bridge's exact wheel writes when driven by a whole
+ * It pins: the drive tile's exact wheel writes when driven by a whole
  * `Position`; the decoder's totality (a valid packet decodes; a short or
  * wrong-magic packet reads the centered idle position (0,0), which flows through
  * the pipeline as a real value - the consumer always runs; a WHEN with no Buffer
@@ -14,9 +14,9 @@
  * slot, and accepted by a second Buffer consumer with the exact bytes); the
  * stage-1 directional-string round trip into a movement influence; and the
  * stage-2 continuous-steering loop end to end - injected stick -> encode +
- * transmit the position -> receive -> decode -> steer -> exact wheels.
+ * transmit the position -> receive -> decode -> drive -> exact wheels.
  *
- * The `cutebot steer` bridge takes one `Position`, so the decoder's whole
+ * The `cutebot drive` tile takes one `Position`, so the decoder's whole
  * `[decoded stick position]` value flows directly into its single slot. The
  * derived `[x]` / `[y]` accessors remain first-class: the decoder's atomicity
  * tests read both through them, and both take the enclosing rule's one WHEN
@@ -120,7 +120,7 @@ export default Actuator({
 
 /**
  * The test-only trigger and observer tiles compiled in the host workspace. The
- * gamepad tiles, the Cutebot movement System and steer bridge, and the Position
+ * gamepad tiles, the Cutebot movement System and drive tile, and the Position
  * struct type come from their installed extension namespaces.
  */
 function workspaceTiles(): Record<string, string> {
@@ -303,13 +303,13 @@ function observedAt(result: RunResult, address: number, tick: number): number {
   return match[0]!.data[0]! - OBSERVER_BIAS;
 }
 
-describe("cutebot steer bridge", () => {
-  /** WHEN [radio receive buffer] DO [cutebot steer [decoded stick position]], fed a packet carrying (x, y). */
-  function steerBrain(env: WendooEnvironment): BrainDef {
-    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer whole position");
+describe("cutebot drive by position", () => {
+  /** WHEN [radio receive buffer] DO [cutebot drive [decoded stick position]], fed a packet carrying (x, y). */
+  function drivePositionBrain(env: WendooEnvironment): BrainDef {
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "drive whole position");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
-    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), userTile("cutebot drive"));
     __test__appendTile(rule.do(), userTile("decoded stick position"));
     return brainDef;
   }
@@ -326,9 +326,12 @@ describe("cutebot steer bridge", () => {
     ];
     for (const { x, y, wheels } of cases) {
       // Tick 1 arms the receive cursor; the packet lands before tick 2, so the
-      // steer reads the whole decoded position on tick 2.
-      const result = run(env, steerBrain(env), [{}, { inject: [bufferPacket(packetBytes(PACKET_MAGIC, x, y))] }]);
-      assert.deepEqual(wheelsAt(result, 2), wheels, `steer(${x}, ${y}) writes (${wheels[0]}, ${wheels[1]})`);
+      // tile reads the whole decoded position on tick 2.
+      const result = run(env, drivePositionBrain(env), [
+        {},
+        { inject: [bufferPacket(packetBytes(PACKET_MAGIC, x, y))] },
+      ]);
+      assert.deepEqual(wheelsAt(result, 2), wheels, `drive(${x}, ${y}) writes (${wheels[0]}, ${wheels[1]})`);
     }
   });
 
@@ -348,9 +351,9 @@ describe("cutebot steer bridge", () => {
     return run(env, brainDef, [{ analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: HORIZONTAL_REST } }, {}, {}]);
   }
 
-  test("an empty slot steers by a position the WHEN gives, as the filled slot does", () => {
-    const filled = runRules("steer filled slot", [["always", ["cutebot steer", "stick position"]]]);
-    const empty = runRules("steer empty slot", [["stick position", ["cutebot steer"]]]);
+  test("an empty slot drives by a position the WHEN gives, as the filled slot does", () => {
+    const filled = runRules("drive filled slot", [["always", ["cutebot drive", "stick position"]]]);
+    const empty = runRules("drive empty slot", [["stick position", ["cutebot drive"]]]);
     for (const tick of [1, 2, 3]) {
       assert.notDeepEqual(wheelsAt(filled, tick), [0, 0], `the held stick moves the wheels on tick ${tick}`);
       assert.deepEqual(wheelsAt(empty, tick), wheelsAt(filled, tick), `same wheels on tick ${tick}`);
@@ -359,34 +362,29 @@ describe("cutebot steer bridge", () => {
 
   test("a position in the slot wins over the WHEN result", () => {
     const env = environment.current!;
-    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer slot over when");
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "drive slot over when");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), userTile("stick position"));
-    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), userTile("cutebot drive"));
     __test__appendTile(rule.do(), positionVariable(env, brainDef, "unset"));
     const result = run(env, brainDef, [{ analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: HORIZONTAL_REST } }]);
     // A position variable starts centered, so the slot commands a stop while the stick is held.
     assert.deepEqual(wheelsAt(result, 1), [0, 0]);
   });
 
-  test("an empty slot with no position from the WHEN leaves other movement tiles alone", () => {
-    const alone = runRules("drive alone", [["always", ["cutebot drive"]]]);
-    const beside = runRules("drive beside empty steer", [
-      ["always", ["cutebot drive"]],
-      ["always", ["cutebot steer"]],
-    ]);
+  test("an empty slot with no position from the WHEN drives straight", () => {
+    const result = runRules("drive without a position", [["always", ["cutebot drive"]]]);
     for (const tick of [1, 2, 3]) {
-      assert.notDeepEqual(wheelsAt(alone, tick), [0, 0], `drive moves the wheels on tick ${tick}`);
-      assert.deepEqual(wheelsAt(beside, tick), wheelsAt(alone, tick), `same wheels on tick ${tick}`);
+      assert.deepEqual(wheelsAt(result, tick), [50, 50], `both wheels at the normal rate on tick ${tick}`);
     }
   });
 
-  /** WHEN [radio receive buffer] DO [cutebot steer], its slot empty. */
-  function steerByWhenBrain(env: WendooEnvironment): BrainDef {
-    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer by when packet");
+  /** WHEN [radio receive buffer] DO [cutebot drive], its slot empty. */
+  function driveByWhenBrain(env: WendooEnvironment): BrainDef {
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "drive by when packet");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
-    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), userTile("cutebot drive"));
     return brainDef;
   }
 
@@ -399,15 +397,15 @@ describe("cutebot steer bridge", () => {
       [0, 0],
     ] as const) {
       const schedule: Step[] = [{}, { inject: [bufferPacket(packetBytes(PACKET_MAGIC, x, y))] }];
-      const byWhen = wheelsAt(run(env, steerByWhenBrain(env), schedule), 2);
-      assert.deepEqual(byWhen, wheelsAt(run(env, steerBrain(env), schedule), 2), `steer(${x}, ${y})`);
+      const byWhen = wheelsAt(run(env, driveByWhenBrain(env), schedule), 2);
+      assert.deepEqual(byWhen, wheelsAt(run(env, drivePositionBrain(env), schedule), 2), `drive(${x}, ${y})`);
     }
   });
 
   test("an empty slot adds no movement for a packet that is no position, so the held target stays", () => {
     const env = environment.current!;
     for (const bytes of [packetBytes(0x00, 0, -100), [PACKET_MAGIC, 0], []]) {
-      const result = run(env, steerByWhenBrain(env), [
+      const result = run(env, driveByWhenBrain(env), [
         {},
         { inject: [bufferPacket(packetBytes(PACKET_MAGIC, 0, 100))] },
         { inject: [bufferPacket(bytes)] },
@@ -417,15 +415,15 @@ describe("cutebot steer bridge", () => {
     }
   });
 
-  test("the cutebot steer position slot offers whole-position producers", () => {
+  test("the cutebot drive position slot offers whole-position producers", () => {
     const env = environment.current!;
     // WHEN [radio receive buffer] supplies the Buffer WHEN result the decoder
-    // consumes; the DO side holds just the steer tile, its single Position slot
+    // consumes; the DO side holds just the drive tile, its single Position slot
     // open for a whole-position value.
-    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "steer picker");
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "drive picker");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
-    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), userTile("cutebot drive"));
     const posVar = positionVariable(env, brainDef, "held");
 
     const ctx = buildInsertionContext({ side: RuleSide.Do, existingTiles: rule.do().tiles(), ruleDef: rule });
@@ -436,13 +434,13 @@ describe("cutebot steer bridge", () => {
 
     assert.ok(
       offered.has(userTile("decoded stick position").tileId),
-      "the whole decoded position is offered for the steer slot"
+      "the whole decoded position is offered for the drive slot"
     );
     assert.ok(
       offered.has(userTile("stick position").tileId),
-      "the stick position sensor is offered for the steer slot"
+      "the stick position sensor is offered for the drive slot"
     );
-    assert.ok(offered.has(posVar.tileId), "a position variable is offered for the steer slot");
+    assert.ok(offered.has(posVar.tileId), "a position variable is offered for the drive slot");
   });
 });
 
@@ -513,25 +511,25 @@ describe("decoded stick position", () => {
     );
   });
 
-  test("the idle (0,0) flows through cutebot steer as a commanded stop, not silence", () => {
+  test("the idle (0,0) flows through cutebot drive as a commanded stop, not silence", () => {
     const env = environment.current!;
-    // WHEN [radio receive buffer] DO [cutebot steer [decoded stick position]].
-    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "decode steer idle");
+    // WHEN [radio receive buffer] DO [cutebot drive [decoded stick position]].
+    const brainDef = BrainDef.emptyBrainDef(env.brainServices, "decode drive idle");
     const rule = brainDef.pages().get(0)!.children().get(0)!;
     __test__appendTile(rule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
-    __test__appendTile(rule.do(), userTile("cutebot steer"));
+    __test__appendTile(rule.do(), userTile("cutebot drive"));
     __test__appendTile(rule.do(), userTile("decoded stick position"));
-    // Tick 2 steers to a non-zero state from a valid packet; tick 3 delivers a
+    // Tick 2 drives to a non-zero state from a valid packet; tick 3 delivers a
     // non-gamepad buffer that decodes to (0, 0). The wheels drop to (0, 0) on
     // tick 3 immediately - if the (0, 0) decode were treated as falsy and the
-    // steer skipped, the Movement hold window would instead reuse (100, 50). The
+    // drive skipped, the Movement hold window would instead reuse (100, 50). The
     // immediate stop proves (0, 0) is emitted as a commanded value.
     const result = run(env, brainDef, [
       {},
       { inject: [bufferPacket(packetBytes(PACKET_MAGIC, 100, 100))] },
       { inject: [bufferPacket(packetBytes(0x00, 50, 100))] },
     ]);
-    assert.deepEqual(wheelsAt(result, 2), [100, 50], "the valid packet steers to a non-zero state");
+    assert.deepEqual(wheelsAt(result, 2), [100, 50], "the valid packet drives to a non-zero state");
     assert.deepEqual(wheelsAt(result, 3), [0, 0], "the idle (0, 0) commands a stop immediately, not a hold");
   });
 });
@@ -681,7 +679,7 @@ describe("radio pairing", () => {
     assert.deepEqual(decodeWheels(wheels.get(2)!), [50, 50], "the received command drives the chassis forward");
   });
 
-  test("stage 2: injected stick -> send [stick position] -> receive -> decode -> steer -> exact wheels", () => {
+  test("stage 2: injected stick -> send [stick position] -> receive -> decode -> drive -> exact wheels", () => {
     const env = environment.current!;
     // Gamepad: WHEN [always] DO [radio send [stick position]] -- the spec's
     // real wiring. The inline position sensor fills the send tile's choice
@@ -693,19 +691,19 @@ describe("radio pairing", () => {
     __test__appendTile(broadcast.do(), userTile("stick position"));
 
     // Chassis: WHEN [radio receive buffer] DO
-    //   [cutebot steer [decoded stick position]].
+    //   [cutebot drive [decoded stick position]].
     // The decoder reads the receive rule's WHEN result inline and returns the
-    // whole position, which fills the steer bridge's single Position slot.
+    // whole position, which fills the drive tile's single Position slot.
     const chassis = BrainDef.emptyBrainDef(env.brainServices, "chassis stage 2");
-    const steerRule = chassis.pages().get(0)!.children().get(0)!;
-    __test__appendTile(steerRule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
-    __test__appendTile(steerRule.do(), userTile("cutebot steer"));
-    __test__appendTile(steerRule.do(), userTile("decoded stick position"));
+    const driveRule = chassis.pages().get(0)!.children().get(0)!;
+    __test__appendTile(driveRule.when(), hostTile(env, mkSensorTileId(RADIO_RECEIVE_BUFFER)));
+    __test__appendTile(driveRule.do(), userTile("cutebot drive"));
+    __test__appendTile(driveRule.do(), userTile("decoded stick position"));
 
     // Stick forward-right: x = 50 (raw 226), y = 100 (raw 0).
     const stick: Step = { analog: { [VERTICAL_PIN]: 0, [HORIZONTAL_PIN]: 226 }, digital: { [PRESS_PIN]: 1 } };
     const wheels = runPair(env, gamepad, chassis, [stick, stick, stick]);
-    // steer(x=50, y=100): drive(100) + turn(50) = (150, 100) -> scale 100/150 -> (100, 67).
+    // follow(x=50, y=100): drive(100) + turn(50) = (150, 100) -> scale 100/150 -> (100, 67).
     assert.deepEqual(decodeWheels(wheels.get(2)!), [100, 67], "the full loop drives the exact steered wheels");
   });
 });

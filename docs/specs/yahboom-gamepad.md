@@ -77,7 +77,7 @@ are no separate x/y output tiles; the struct + accessors are the one way to read
 **`position` is a shared user-declared struct type** - not a platform type. It is declared once in
 its own extension (`lib-codal-position`, the codal layer) and imported from
 `@lib/wendoo-lang/lib-codal-position` by BOTH the gamepad (the stick sensor's and decoder's
-return types, the producers) AND the Cutebot chassis (the `cutebot steer` argument, the consumer),
+return types, the producers) AND the Cutebot chassis (the `cutebot drive` argument, the consumer),
 so producers and consumer speak one type. It is keyed by its exported symbol identity (the same
 `<file>::<binding>` scheme Systems use). The type travels in the
 compiled program's type table - a program-local struct, which both VMs already execute - so it
@@ -206,7 +206,7 @@ export default Sensor({
   TS type derives from the fields config (`StructOf`) - one source of truth for the shape.
 - The packet format lives in `lib-codal-position` beside the type: `encodePosition` and
   `decodePosition` are ordinary exported functions, imported by the gamepad's encoder and decoder
-  and by the chassis's `cutebot steer`.
+  and by the chassis's `cutebot drive`.
 - The decoder is **inline and total**: it always returns a valid Position, centered `(0,0)` when
   there is no valid packet. It declares no args: it reads its buffer from the enclosing WHEN's
   captured value via `ctx.getWhenResult()`, narrowed with `Buffer.isBuffer` (both built platform
@@ -229,24 +229,25 @@ export default Sensor({
 
   ```
   gamepad brain:  WHEN [always]                DO [radio send [stick position]]
-  chassis brain:  WHEN [radio receive buffer]  DO [cutebot steer]
+  chassis brain:  WHEN [radio receive buffer]  DO [cutebot drive]
   ```
 
   - The gamepad encodes via a registered **implicit conversion** (position -> Buffer, below) and
     decodes with `decoded stick position` (an inline sensor - see below), which reads the received
     packet from the enclosing WHEN's result (`ctx.getWhenResult()`); the packet format is
-    owned by the shared `lib-codal-position`. The decoder is inline in the `cutebot steer` slot, so
+    owned by the shared `lib-codal-position`. The decoder is inline in the `cutebot drive` slot, so
     no child WHEN is needed.
   - Radio transports opaque bytes via its Buffer tile forms (`docs/specs/radio.md`).
-  - `cutebot steer` is the chassis-side continuous-steering bridge: a Cutebot tile taking one whole
-    `position` argument (the shared type, wired directly from `[decoded stick position]`) and
-    feeding `Movement.drive(position.y)` / `Movement.turn(position.x)` - the word-rated drive/turn
-    tiles take no numeric params, so continuous steering needs this one Position tile. Passing the
-    whole position (not its `[x]`/`[y]` accessors into two number slots) is the canonical form: one
-    shared type flows producer-to-consumer intact.
+  - `cutebot drive` is also the chassis side of continuous steering: in place of a direction word it
+    takes one whole `position` argument (the shared type, wired directly from
+    `[decoded stick position]`) and feeds it to `Movement.follow(position.x, position.y)`, which
+    drives by `y` and turns by `x`. Speed words scale the position by the same steps as the plain
+    drive. Passing the whole position (not its `[x]`/`[y]` accessors into two number slots) is the
+    canonical form: one shared type flows producer-to-consumer intact.
     With its slot empty the tile reads the WHEN result instead: a buffer is decoded as a state
-    packet, and any value with a numeric `x` and `y` is the position; with neither it adds no
-    movement.
+    packet, and any value with a numeric `x` and `y` is the position. A buffer that is no state
+    packet adds no movement; with any other result, or with a direction word, the tile drives
+    straight at its rate.
   - Packet loss or clock-skew gaps read as silent thinks on the chassis and are bridged by the
     Movement arbitrator's hold window; sustained silence decays to a stop.
 
@@ -277,7 +278,7 @@ no argument: it reads the packet from the enclosing WHEN's captured value via `c
 narrowing with `Buffer.isBuffer` - so under a `radio receive buffer` rule it decodes the received bytes
 with no explicit wiring. It is **total**: a valid packet (magic + length ok) decodes to `{x, y}`; anything else (no packet,
 wrong magic, too short) returns the **centered** position `(0, 0)`, never nil. Returning a valid
-position in every case is what an inline sensor wants - a consumer like `cutebot steer` always gets
+position in every case is what an inline sensor wants - a consumer like `cutebot drive` always gets
 usable axes, and an unrecognized packet reads as "centered" (a stop). This does not conflict with
 the hold window's "signal lost" handling: a think with **no** received packet does not fire the
 receive WHEN at all, so the chassis sees a silent think (hold window), whereas the `(0,0)` fallback
@@ -328,7 +329,7 @@ digital pin values:
 - Stage-2 pairing: the full continuous-steering loop over the sim ether - injected raw stick values
   -> `[radio send [stick position]]` (the conversion encodes) -> radio Buffer send/receive ->
   `[decoded stick position]` reads the received packet from the WHEN result and returns the position
-  -> accessors -> `cutebot steer` -> exact wheel writes. Plus decoder totality (a valid packet
+  -> `cutebot drive` -> exact wheel writes. Plus decoder totality (a valid packet
   decodes; no packet / short / wrong magic -> the centered `(0,0)` position, never nil) and the
   packet-atomicity property (`[decoded stick position][x]` and `[decoded stick position][y]` read
   downstream always come from the same packet). `[decoded stick position]` under a WHEN with no

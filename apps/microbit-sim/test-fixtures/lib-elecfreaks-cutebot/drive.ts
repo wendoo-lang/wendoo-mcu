@@ -1,12 +1,23 @@
-import { Actuator, type Context, choice, modifier, optional, repeated } from "wendoo";
+import { decodePosition, Position } from "@lib/wendoo-lang/lib-codal-position";
+import { Actuator, type Context, choice, modifier, optional, param, repeated } from "wendoo";
 import { Movement, rateFromWords } from "./movement";
 
 /**
- * Drives the Cutebot straight by adding a both-wheels influence to the shared
- * {@link Movement} arbitrator. The bare tile drives forward at the normal
- * rate; up to three `slowly` or `quickly` words step the rate down or up the
- * ladder, and the optional direction word reverses. A rule keeps the robot
- * driving by firing every think; when no movement rule fires, the robot stops.
+ * Drives the Cutebot by adding an influence to the shared {@link Movement}
+ * arbitrator: toward a {@link Position} where there is one, else straight.
+ *
+ * The position is the one in the slot, else the rule's WHEN result: a buffer is
+ * decoded as a position packet ({@link decodePosition}), and any value with a
+ * numeric `x` and `y` is a position. Its `y` axis drives straight and its `x`
+ * axis turns, each in the -100..100 movement influence range. A buffer that is
+ * no position packet adds no movement.
+ *
+ * With no position, or with a direction word, the tile drives both wheels at
+ * the rate: forward, or in reverse with `backward`. Up to three `slowly` or
+ * `quickly` words step the rate down or up the ladder; with a position they
+ * scale it by the same steps, and the arbitrator saturates the blend. A rule
+ * keeps the robot driving by firing every think; when no movement rule fires,
+ * the robot stops, a little later after a position than after a plain drive.
  */
 export default Actuator({
   name: "cutebot drive",
@@ -31,7 +42,8 @@ export default Actuator({
     optional(
       choice(
         modifier("modifier.direction.forward", { label: "forward", icon: "./icons/forward.svg" }),
-        modifier("modifier.direction.backward", { label: "backward", icon: "./icons/backward.svg" })
+        modifier("modifier.direction.backward", { label: "backward", icon: "./icons/backward.svg" }),
+        param("position", { type: Position, anonymous: true })
       )
     ),
   ],
@@ -42,11 +54,24 @@ export default Actuator({
       quickly: number | undefined;
       forward: number | undefined;
       backward: number | undefined;
+      position: Position | undefined;
     }
   ): void {
     const slowly = args.slowly ? args.slowly : 0;
     const quickly = args.quickly ? args.quickly : 0;
     const rate = rateFromWords(slowly, quickly);
-    Movement.drive(args.backward ? -rate : rate);
+    if (args.forward || args.backward) {
+      Movement.drive(args.backward ? -rate : rate);
+      return;
+    }
+    const result = ctx.getWhenResult();
+    const isPacket = Buffer.isBuffer(result);
+    const position = args.position ?? (isPacket ? decodePosition(result) : (result as Position | undefined));
+    if (position && typeof position.x === "number" && typeof position.y === "number") {
+      const scale = rate / rateFromWords(0, 0);
+      Movement.follow(position.x * scale, position.y * scale);
+    } else if (!isPacket) {
+      Movement.drive(rate);
+    }
   },
 });

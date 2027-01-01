@@ -91,7 +91,7 @@ export function MicrobitColumn({
     <Mat
       aria-label="micro:bit"
       className="wide:pb-15.5 small:absolute small:inset-0"
-      logoClassName="phone:left-4 sideways:right-4.5 sideways:left-auto upright:top-[calc(var(--board-top)-3.125rem)] upright:bottom-auto upright:[@container(height<55rem)]:hidden"
+      logoClassName="phone:left-4 sideways:right-4.5 sideways:left-auto upright:top-[calc(var(--board-top)-2.875rem)] upright:bottom-auto upright:[@container(height<55rem)]:hidden"
     >
       <div
         ref={scrollerRef}
