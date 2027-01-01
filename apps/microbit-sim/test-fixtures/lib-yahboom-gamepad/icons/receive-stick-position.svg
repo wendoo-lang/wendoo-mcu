@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <filter id="halo" x="-15%" y="-15%" width="130%" height="130%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="dilated"/>
+            <feFlood flood-color="#ffffff" result="white"/>
+            <feComposite in="white" in2="dilated" operator="in" result="outline"/>
+            <feMerge>
+                <feMergeNode in="outline"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+    </defs>
+    <g filter="url(#halo)">
+        <g transform="translate(14 10) scale(0.76)">
+            <rect x="20" y="6.5" width="24" height="21" rx="2.8" fill="#262b33"/>
+            <rect x="26.3" y="10.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="26.3" y="12.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="26.3" y="15.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="26.3" y="17.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="28.8" y="10.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="28.8" y="12.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="28.8" y="15.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="28.8" y="17.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="31.3" y="10.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="31.3" y="12.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="31.3" y="15.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="31.3" y="17.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="33.8" y="10.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="33.8" y="12.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="33.8" y="15.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="33.8" y="17.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="36.3" y="10.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="36.3" y="12.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="36.3" y="15.4" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="36.3" y="17.9" width="1.5" height="1.5" rx="0.4" fill="#6d7581"/>
+            <rect x="21.8" y="13.4" width="3" height="3" rx="0.8" fill="#525a66"/>
+            <rect x="39.2" y="13.4" width="3" height="3" rx="0.8" fill="#525a66"/>
+            <path d="M32 20C47 20 58.5 31 58.5 47C58.5 53.5 55.5 56.5 51.5 56.5C45 56.5 43.5 50 37 50H27C20.500 50 19 56.5 12.5 56.5C8.5 56.5 5.5 53.5 5.5 47C5.500 31 17 20 32 20Z" fill="#262b33"/>
+            <rect x="18.5" y="24.2" width="27" height="5.6" rx="1.4" fill="#525a66"/>
+            <rect x="20.4" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="23.55" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="26.7" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="29.85" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="33.0" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="36.15" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="39.3" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <rect x="42.45" y="26.2" width="1.5" height="3.6" rx="0" fill="#d9b23d"/>
+            <circle cx="17.2" cy="41" r="6.8" fill="#3c434d"/>
+            <circle cx="17.2" cy="41" r="4.49" fill="#525a66"/>
+            <circle cx="46.6" cy="35.6" r="3.3" fill="#2fb566"/>
+            <circle cx="45.68" cy="34.54" r="1.12" fill="#ffffff" fill-opacity="0.45"/>
+            <circle cx="41.2" cy="41.0" r="3.3" fill="#eb4b42"/>
+            <circle cx="40.28" cy="39.94" r="1.12" fill="#ffffff" fill-opacity="0.45"/>
+            <circle cx="52.0" cy="41.0" r="3.3" fill="#f2c94c"/>
+            <circle cx="51.08" cy="39.94" r="1.12" fill="#ffffff" fill-opacity="0.45"/>
+            <circle cx="46.6" cy="46.4" r="3.3" fill="#2f8df0"/>
+            <circle cx="45.68" cy="45.34" r="1.12" fill="#ffffff" fill-opacity="0.45"/>
+        </g>
+        <path d="M34.06 12.76A6 6 0 0 1 42.54 12.76" fill="none" stroke="#58dcfe" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M30.17 8.87A11.5 11.5 0 0 1 46.43 8.87" fill="none" stroke="#58dcfe" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="20.5" cy="43" r="17.5" fill="#ffffff"/>
+        <circle cx="20.5" cy="43" r="15.5" fill="#262b33"/>
+        <circle cx="20.5" cy="43" r="12.71" fill="#3c434d"/>
+        <path d="M9.34 43H31.66M20.5 31.84V54.16" fill="none" stroke="#6d7581" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M20.5 43L26.0 37.5" fill="none" stroke="#d9b23d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="20.5" cy="43" r="2" fill="#d9b23d"/>
+        <circle cx="26.0" cy="37.5" r="6.51" fill="#d9b23d"/>
+        <circle cx="26.0" cy="36.46" r="4.17" fill="#f2c94c"/>
+        <path d="M15 4.5V12" fill="none" stroke="#262b33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M15 19L20 12.5H10Z" fill="#262b33" stroke="#262b33" stroke-width="1" stroke-linejoin="round"/>
+    </g>
+</svg>

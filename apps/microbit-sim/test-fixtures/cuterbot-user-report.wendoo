@@ -6,8 +6,8 @@
     "description": "",
     "extensions": {
       "wendoo-lang/trg-microbit-v2": "embedded:wendoo-lang/trg-microbit-v2",
-      "wendoo-lang/lib-elecfreaks-cutebot": "gh:wendoo-lang/lib-elecfreaks-cutebot@7e1db5712bf227e8dd2f9f4672e6728adbe9aada",
-      "wendoo-lang/lib-yahboom-gamepad": "gh:wendoo-lang/lib-yahboom-gamepad@65a4f63a6f54fa935886475faef02be7759519cd"
+      "wendoo-lang/lib-elecfreaks-cutebot": "gh:wendoo-lang/lib-elecfreaks-cutebot@14a8d10f6d14d3c0441138b904a4611f64a9ec29",
+      "wendoo-lang/lib-yahboom-gamepad": "gh:wendoo-lang/lib-yahboom-gamepad@12f72121df8756044232093f8cb7978badfe9b74"
     },
     "brains": {
       "gkIOi3pfMfDsy6yC": {

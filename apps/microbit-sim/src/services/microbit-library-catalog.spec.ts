@@ -96,6 +96,10 @@ describe("microbit library catalog document", () => {
         CUTEBOT_EXT_COORDINATE,
         [
           {
+            ref: `gh:${CUTEBOT_EXT_COORDINATE}@7e1db5712bf227e8dd2f9f4672e6728adbe9aada`,
+            version: "0.3.5",
+          },
+          {
             ref: `gh:${CUTEBOT_EXT_COORDINATE}@1f4470e875d442fbd86ad730c36c260e9f654e7a`,
             version: "0.3.2",
           },
@@ -120,6 +124,10 @@ describe("microbit library catalog document", () => {
       [
         YAHBOOM_GAMEPAD_EXT_COORDINATE,
         [
+          {
+            ref: `gh:${YAHBOOM_GAMEPAD_EXT_COORDINATE}@65a4f63a6f54fa935886475faef02be7759519cd`,
+            version: "0.3.4",
+          },
           {
             ref: `gh:${YAHBOOM_GAMEPAD_EXT_COORDINATE}@c6a269651f757a823dfc7d0bb0c40d92e68652da`,
             version: "0.3.2",

@@ -4,9 +4,9 @@
     {
       "kind": "library",
       "coordinate": "wendoo-lang/lib-elecfreaks-cutebot",
-      "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@7e1db5712bf227e8dd2f9f4672e6728adbe9aada",
+      "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@14a8d10f6d14d3c0441138b904a4611f64a9ec29",
       "name": "Cutebot",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "description": "ELECFREAKS Cutebot chassis driver for the micro:bit (v2): a shared movement arbitrator with drive, turn, pivot, stop, and continuous steer tiles, plus the two-side line-tracking sensor.",
       "targets": {
         "wendoo-lang/lib-microbit-v2": {
@@ -14,6 +14,10 @@
         }
       },
       "priors": [
+        {
+          "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@7e1db5712bf227e8dd2f9f4672e6728adbe9aada",
+          "version": "0.3.5"
+        },
         {
           "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@1f4470e875d442fbd86ad730c36c260e9f654e7a",
           "version": "0.3.2"
@@ -39,16 +43,20 @@
     {
       "kind": "library",
       "coordinate": "wendoo-lang/lib-yahboom-gamepad",
-      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@65a4f63a6f54fa935886475faef02be7759519cd",
+      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@12f72121df8756044232093f8cb7978badfe9b74",
       "name": "Yahboom Gamepad",
-      "version": "0.3.4",
-      "description": "Yahboom GHBit gamepad driver for the micro:bit (v2): the thumb-stick direction and continuous position sensors, the colored-button sensor, the received-packet decoder, and the position-to-packet radio encoding.",
+      "version": "0.3.6",
+      "description": "Yahboom GHBit gamepad driver for the micro:bit (v2): the thumb-stick direction and continuous position sensors, the colored-button sensor, the radio stick-position receiver, the received-packet decoder, and the position-to-packet radio encoding.",
       "targets": {
         "wendoo-lang/lib-microbit-v2": {
           "packageVersion": ">=0.2.0"
         }
       },
       "priors": [
+        {
+          "ref": "gh:wendoo-lang/lib-yahboom-gamepad@65a4f63a6f54fa935886475faef02be7759519cd",
+          "version": "0.3.4"
+        },
         {
           "ref": "gh:wendoo-lang/lib-yahboom-gamepad@c6a269651f757a823dfc7d0bb0c40d92e68652da",
           "version": "0.3.2"
@@ -77,10 +85,10 @@
       "ref": "gh:wendoo-lang/lib-codal-position@6ac671ce28e38bd296b6930fa1a8dfd9cd099335"
     },
     "wendoo-lang/lib-microbit-cutebot": {
-      "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@7e1db5712bf227e8dd2f9f4672e6728adbe9aada"
+      "ref": "gh:wendoo-lang/lib-elecfreaks-cutebot@14a8d10f6d14d3c0441138b904a4611f64a9ec29"
     },
     "wendoo-lang/lib-microbit-yahboom-gamepad": {
-      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@65a4f63a6f54fa935886475faef02be7759519cd"
+      "ref": "gh:wendoo-lang/lib-yahboom-gamepad@12f72121df8756044232093f8cb7978badfe9b74"
     }
   }
 }
