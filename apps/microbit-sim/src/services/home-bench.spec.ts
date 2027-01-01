@@ -85,8 +85,6 @@ describe("the bench of the home screen", () => {
     return bench.getLeds();
   }
 
-  /** Time enough for a picture to give the display up to the next. */
-  const letPictureGo = () => passFrames(100);
   const shownRule = () => bench.getShownRule()?.number;
 
   it("points at button A until a press, with no project open", () => {
@@ -96,29 +94,33 @@ describe("the bench of the home screen", () => {
     assert.equal(shownRule(), undefined);
   });
 
-  it("shows what its brain draws for A and for B, and names the rule that drew it, after a press shorter than a frame", () => {
+  it("shows the picture of the last press, and names its rule, however quickly the presses follow each other", () => {
     passFrames(1);
-    const drawnByA = tap("A");
-    assert.equal(shownRule(), 1);
-    letPictureGo();
-    const drawnByB = tap("B");
-    assert.equal(shownRule(), 2);
-    letPictureGo();
-    assert.equal(new Set([kArrowToButtonA, drawnByA, drawnByB].map(String)).size, 3);
-    assert.deepEqual(tap("A"), drawnByA);
-  });
-
-  it("names the rule whose picture shows however quickly the presses follow each other", () => {
-    passFrames(1);
-    const drawnBy = new Map([[String(tap("A")), 1]]);
-    letPictureGo();
-    drawnBy.set(String(tap("B")), 2);
-    for (const inputs of [["A"], ["B"], ["A", "B"], ["B"], ["A", "B"], ["A"]] satisfies BoardInput[][]) {
-      const leds = tap(...inputs);
-      assert.equal(shownRule(), drawnBy.get(String(leds)));
-      passFrames(20);
-      assert.equal(shownRule(), drawnBy.get(String(bench.getLeds())));
+    const drawnBy = new Map([
+      [1, tap("A")],
+      [2, tap("B")],
+    ]);
+    assert.equal(new Set([kArrowToButtonA, ...drawnBy.values()].map(String)).size, 3);
+    // Of both buttons at once, the lower rule is the one seen.
+    const presses: readonly [BoardInput[], number][] = [
+      [["A"], 1],
+      [["A"], 1],
+      [["A", "B"], 2],
+      [["A", "B"], 2],
+      [["B"], 2],
+      [["A"], 1],
+      [["B"], 2],
+      [["B"], 2],
+      [["A"], 1],
+      [["A", "B"], 2],
+      [["A"], 1],
+    ];
+    for (const [inputs, rule] of presses) {
+      assert.deepEqual(tap(...inputs), drawnBy.get(rule));
+      assert.equal(shownRule(), rule);
     }
+    passFrames(100);
+    assert.equal(shownRule(), 1, "the last picture stays");
   });
 
   it("takes a press made while it stands still as it goes on, and lets it go", () => {
@@ -130,9 +132,7 @@ describe("the bench of the home screen", () => {
     passFrames(5);
     const drawnByA = bench.getLeds();
     assert.notDeepEqual(drawnByA, kArrowToButtonA);
-    letPictureGo();
-    tap("B");
-    letPictureGo();
+    assert.notDeepEqual(tap("B"), drawnByA);
     assert.deepEqual(tap("A"), drawnByA);
   });
 

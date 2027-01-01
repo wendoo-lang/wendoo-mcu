@@ -117,7 +117,10 @@ is the arbitration mechanism when more than one rule wants the display.
   tick time reaches it. A device-driver animation-complete event is never the completion signal
   (it is non-deterministic and, on micro:bit's CODAL, does not reliably fire on hardware).
 - The dispatching rule `AWAIT`s the lease and resumes on the first `think()` past completion;
-  while parked it does not re-fire.
+  while parked it does not re-fire. A rule with a button or gesture tile in its own WHEN that nothing
+  waits for does not park: its picture or text holds the lease while the rule is checked again, so a
+  new press starts it again. Which rules those are: "Rules that do not wait" in
+  `external/wendoo-lang/docs/specs/rule-triggers.md`.
 - **A draw of a rule that is new takes the display.** When the calling rule is new in this think, its
   scroll or draw preempts the held lease exactly as the `immediately` modifier does (below), from a
   tile and from the Device API alike. Which rules are new is the runtime's to say: see "Rule newness"
@@ -198,8 +201,8 @@ silently dropped (it completes immediately with its paste discarded).
     the same character would leave. The static show is the scroll-text port method's rendering of a
     one-character request, not a separate port method or trace line.
 - The rule awaits the animation (either rendering) and parks until it completes (it does not
-  re-fire while parked). On completion the handle resolves and the rule resumes on the following
-  `think()`.
+  re-fire while parked), except a press or gesture rule that nothing waits for (see Arbitration). On
+  completion the handle resolves and the rule resumes on the following `think()`.
 - Holds a display lease for the duration; a concurrent draw is arbitrated per the
   lease policy. The optional **`immediately`** modifier preempts the current lease so the show
   starts at once; the optional **`in background`** modifier returns immediately without awaiting the

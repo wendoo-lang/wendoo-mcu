@@ -1,0 +1,51 @@
+mctrace 3
+profile 1
+precision f32
+tick 1 time 437a0000 dt 00000000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick 2 time 43fa0000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 1
+action 9 site 2 args 0 async
+port display scroll "1"
+action 402 site 4 args 3 string "1" nil nil async
+tick 3 time 443b8000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick 4 time 447a0000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 1
+action 9 site 2 args 0 async
+port display scroll "2"
+action 402 site 4 args 3 string "2" nil nil async
+tick 5 time 449c4000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick 6 time 44bb8000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 1
+action 9 site 2 args 0 async
+port display scroll "3"
+action 402 site 4 args 3 string "3" nil nil async
+tick 7 time 44dac000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick 8 time 44fa0000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick 9 time 450ca000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick a time 451c4000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick b time 452be000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick c time 453b8000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick d time 454b2000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async
+tick e time 455ac000 dt 437a0000
+action 400 site 0 args 6 number 3f800000 nil nil nil nil nil result bool 0
+action 9 site 2 args 0 async

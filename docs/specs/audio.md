@@ -36,8 +36,9 @@ Arcade device) slots in as a new target without changing the family model or the
 - Sound is transient: a play produces sound for its duration and then stops; there is no held
   state to overwrite (unlike the display's persistent image).
 - Play functions are **temporal**: a sound takes observable time. Each is an async host-action
-  (op 45 `HOST_ACTION_CALL_ASYNC` + `AWAIT`); the rule parks until the sound completes. There is
-  no instantaneous audio stance.
+  (op 45 `HOST_ACTION_CALL_ASYNC` + `AWAIT`); the rule parks until the sound completes, except a
+  press or gesture rule that nothing waits for (see Arbitration). There is no instantaneous audio
+  stance.
 
 ## Surfaces
 
@@ -88,7 +89,10 @@ the display.
   device-driver completion event (CODAL's `EVT_DONE` / mixer-silence) is never the completion
   signal - it is non-deterministic and does not reliably fire on hardware.
 - The dispatching rule `AWAIT`s the lease and resumes on the first `think()` past completion;
-  while parked it does not re-fire.
+  while parked it does not re-fire. A rule with a button or gesture tile in its own WHEN that nothing
+  waits for does not park: its sound holds the lease while the rule is checked again, so a new press
+  starts it again. Which rules those are: "Rules that do not wait" in
+  `external/wendoo-lang/docs/specs/rule-triggers.md`.
 - **A play of a rule that is new takes the speaker.** When the calling rule is new in this think, its
   sound or tone preempts the speaker lease exactly as the `immediately` modifier does (below), from a
   tile and from the Device API alike - the display family's rule (`display.md`, Arbitration).

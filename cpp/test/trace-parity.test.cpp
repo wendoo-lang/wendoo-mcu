@@ -5858,21 +5858,59 @@ std::vector<TriggerModeStep> takeoverSchedule(size_t thinks,
 // packages/wodal/src/targets/microbit-v2/wendoo/rule-takeover-trace.spec.ts.
 
 TEST_CASE("the takeover-presses fixture byte-matches the golden observable trace") {
-  runTriggerModeParity("takeover-presses", takeoverSchedule(24, {{2, 1, -1},
+  runTriggerModeParity("takeover-presses", takeoverSchedule(20, {{2, 1, -1},
                                                                  {3, 0, -1},
                                                                  {4, -1, 1},
                                                                  {5, -1, 0},
                                                                  {12, 1, 1},
                                                                  {13, 0, 0},
-                                                                 {20, 1, -1},
-                                                                 {21, 0, -1},
-                                                                 {22, 1, 1},
-                                                                 {23, 0, 0}}));
+                                                                 {14, 1, 1},
+                                                                 {15, 0, 0},
+                                                                 {16, 1, -1},
+                                                                 {17, 0, -1},
+                                                                 {18, 1, 1},
+                                                                 {19, 0, 0}}));
 }
 
 TEST_CASE("the takeover-over-always fixture byte-matches the golden observable trace") {
   runTriggerModeParity("takeover-over-always",
-                       takeoverSchedule(9, {{3, 1, -1}, {4, 0, -1}, {5, 1, -1}, {6, 0, -1}}));
+                       takeoverSchedule(11, {{3, 1, -1}, {4, 0, -1}, {5, 1, -1}, {6, 0, -1}}));
+}
+
+TEST_CASE("the takeover-quick-presses fixture byte-matches the golden observable trace") {
+  // Button A is pressed before every even think, and its rule waits for no
+  // picture: more presses than the profile has handles.
+  std::vector<TakeoverInput> inputs;
+  for (int think = 2; think <= 24; think += 2) {
+    inputs.push_back({think, 1, -1});
+    inputs.push_back({think + 1, 0, -1});
+  }
+  runTriggerModeParity("takeover-quick-presses", takeoverSchedule(26, inputs));
+}
+
+TEST_CASE("the takeover-counter-then fixture byte-matches the golden observable trace") {
+  runTriggerModeParity(
+      "takeover-counter-then",
+      takeoverSchedule(14,
+                       {{2, 1, -1}, {3, 0, -1}, {4, 1, -1}, {5, 0, -1}, {6, 1, -1}, {7, 0, -1}}));
+}
+
+TEST_CASE("the takeover-own-sound fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-own-sound", takeoverSchedule(10, {{2, 1, -1},
+                                                                   {3, 0, -1},
+                                                                   {4, 1, -1},
+                                                                   {5, 0, -1},
+                                                                   {6, -1, 1},
+                                                                   {7, -1, 0},
+                                                                   {8, -1, 1},
+                                                                   {9, -1, 0}}));
+}
+
+TEST_CASE("the takeover-pending-restart fixture byte-matches the golden observable trace") {
+  runTriggerModeParity(
+      "takeover-pending-restart",
+      takeoverSchedule(12,
+                       {{2, 1, -1}, {3, 0, -1}, {4, -1, 1}, {5, -1, 0}, {6, 1, -1}, {7, 0, -1}}));
 }
 
 TEST_CASE("the takeover-then-clear fixture byte-matches the golden observable trace") {

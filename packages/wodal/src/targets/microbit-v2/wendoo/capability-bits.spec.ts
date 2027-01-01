@@ -1,11 +1,13 @@
 /**
  * What the micro:bit module says reads a sensor of the board: each tile and
  * each host function with one of the `MicroBitV2CapabilityBits`, and no tile
- * that requires one, since a tile with a required bit provides it.
+ * that requires one, since a tile with a required bit provides it. Also which
+ * tiles sense a deliberate act of the user.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CoreCapabilityBits } from "@wendoo/core/app";
 import type { BitSet } from "@wendoo/core/util";
 import { createMicroBitV2Environment } from "./environment";
 import { MicroBitV2CapabilityBits, MicroBitV2HostActions, MicroBitV2HostFuncId } from "./tile-ids";
@@ -31,6 +33,26 @@ test("the gesture, light level and temperature sensors alone have a sensor's bit
     [`tile.sensor->${MicroBitV2HostActions.LightLevel.key}`]: ["LightLevel"],
     [`tile.sensor->${MicroBitV2HostActions.Temperature.key}`]: ["Temperature"],
   });
+});
+
+test("the buttons, the logo and the gesture alone are user activation", () => {
+  const { edit, runtime } = createMicroBitV2Environment().brainServices;
+  const tiles = edit.tiles.getAll().toArray();
+  const { ButtonA, ButtonB, ButtonAB, ButtonLogo, Gesture } = MicroBitV2HostActions;
+  assert.deepEqual(
+    tiles
+      .filter((tile) => tile.capabilities().get(CoreCapabilityBits.UserActivation) !== 0)
+      .map((tile) => tile.tileId)
+      .sort(),
+    [ButtonA, ButtonB, ButtonAB, ButtonLogo, Gesture].map(({ key }) => `tile.sensor->${key}`).sort()
+  );
+  assert.ok(tiles.every((tile) => tile.requirements().get(CoreCapabilityBits.UserActivation) === 0));
+  // A user tile takes on the bits of the host functions its code reaches.
+  for (const id of Object.values(MicroBitV2HostFuncId)) {
+    if (typeof id !== "number") continue;
+    const entry = runtime.functions.getSyncById(id) ?? runtime.functions.getAsyncById(id);
+    assert.ok(!entry?.capabilities?.get(CoreCapabilityBits.UserActivation));
+  }
 });
 
 test("the reads of the accelerometer, the light level and the temperature alone have a sensor's bit", () => {

@@ -9,7 +9,7 @@ import { describe, test } from "node:test";
 import type { AuthoringWorkspace, DispatchObservation, ScenarioInput, SimulationRun } from "@wendoo/assistant-bridge";
 import { createAuthoringWorkspace, DispatchOutcome, proposeEdit, summarizeRun } from "@wendoo/assistant-bridge";
 import { FAKE_TARGET_IDENTITY, ruleIdAt } from "@wendoo/assistant-bridge/testing";
-import { mkActuatorTileId, mkModifierTileId, mkSensorTileId } from "@wendoo/core/app";
+import { CoreHostActions, mkActuatorTileId, mkModifierTileId, mkSensorTileId } from "@wendoo/core/app";
 import { CoreLiteralFactoryId, mkLiteralFactoryTileId } from "@wendoo/core/brain";
 import { SCROLL_DEFAULT_DELAY_MS, scrollDurationMs } from "../wendoo/display-scroll";
 import { MicroBitV2HostActions, WodalMicroBitV2ModifierId } from "../wendoo/tile-ids";
@@ -136,17 +136,48 @@ describe("a display taken by another rule", () => {
   });
 });
 
+describe("a show the user started", () => {
+  test("reports how it ended and after how long, though its rule did not wait for it", async () => {
+    const workspace = workspaceOf(0);
+    withRule(workspace, "0/0", MicroBitV2HostActions.ButtonA.key, scrolls());
+
+    const run = await rehearse(workspace, [...press("button-a", 2), ...press("button-a", 12)], SCROLL_THINKS + 20);
+
+    const shows = dispatchesOf(run, MicroBitV2HostActions.DisplayScroll.key);
+    assert.deepEqual(
+      shows.map(({ outcome, settledAfter }) => [outcome, settledAfter]),
+      [
+        [DispatchOutcome.Preempted, 10],
+        [DispatchOutcome.Resolved, SCROLL_THINKS],
+      ],
+      "the second press cut off the first show and started it again"
+    );
+    assert.ok(run.observations.every((think) => think.waiting === undefined));
+  });
+
+  test("reports one still showing when the run ends as pending", async () => {
+    const workspace = workspaceOf(0);
+    withRule(workspace, "0/0", MicroBitV2HostActions.ButtonA.key, scrolls());
+
+    const run = await rehearse(workspace, press("button-a", 2), 20);
+
+    const [show] = dispatchesOf(run, MicroBitV2HostActions.DisplayScroll.key);
+    assert.equal(show?.outcome, DispatchOutcome.Pending);
+  });
+});
+
 describe("a show running in the background", () => {
   test("reports its own end long after the call that started it returned", async () => {
     const workspace = workspaceOf(0);
+    // A rule that is not user-activated would wait for its show without the modifier.
     withRule(
       workspace,
       "0/0",
-      MicroBitV2HostActions.ButtonA.key,
+      CoreHostActions.OnPageEntered.key,
       scrolls(mkModifierTileId(WodalMicroBitV2ModifierId.InBackground))
     );
 
-    const run = await rehearse(workspace, press("button-a", 2), SCROLL_THINKS + 5);
+    const run = await rehearse(workspace, [], SCROLL_THINKS + 5);
 
     const scroll = dispatchesOf(run, MicroBitV2HostActions.DisplayScroll.key)[0];
     assert.equal(scroll?.outcome, DispatchOutcome.BackgroundEnd);

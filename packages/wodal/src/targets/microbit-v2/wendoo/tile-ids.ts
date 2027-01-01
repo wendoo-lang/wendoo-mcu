@@ -8,7 +8,7 @@
  * `mkParameterTileId`.
  */
 
-import { APP_CAPABILITY_BIT_OFFSET, BitSet, type HostActionIds } from "@wendoo/core/app";
+import { APP_CAPABILITY_BIT_OFFSET, BitSet, CoreCapabilityBits, type HostActionIds } from "@wendoo/core/app";
 
 /**
  * Stable numeric funcIds for the microbit-v2 host functions: the native
@@ -344,6 +344,14 @@ export const MicroBitV2CapabilityBits = {
 
 /** The capability bits of what reads the accelerometer. */
 export const MotionCapabilityBitSet = new BitSet().set(MicroBitV2CapabilityBits.Motion);
+
+/** The capability bits of a button or logo sensor: it senses a deliberate act of the user. */
+export const UserActivationCapabilityBitSet = new BitSet().set(CoreCapabilityBits.UserActivation);
+
+/** The capability bits of the gesture sensor: it senses a deliberate act of the user, and reads the accelerometer. */
+export const GestureCapabilityBitSet = new BitSet()
+  .set(CoreCapabilityBits.UserActivation)
+  .set(MicroBitV2CapabilityBits.Motion);
 
 /** The capability bits of what reads the ambient light level. */
 export const LightLevelCapabilityBitSet = new BitSet().set(MicroBitV2CapabilityBits.LightLevel);

@@ -8,13 +8,17 @@
  * the rule above it in the tree is new, and, for a `then` rule, in a think in
  * which the rule it follows is new.
  *
+ * A rule that the user activates, with a button or a gesture in its own
+ * WHEN or as a `then` after such a rule, and that no other rule waits for, does not wait for its picture, text or
+ * sound: it is checked again in the next think, and a new press starts it again.
+ *
  * Each fixture states what the output port accepts, think by think. An entry of
  * {@link Fixture.expected} reads `<think>: <what>`, and a think without an entry
  * is one in which nothing crossed a port. Thinks are 250 ms apart and a picture
  * holds the display for 1 s, so a picture shown in think N releases it at the
  * end of think N + 4. The rule that waited for it runs on in think N + 5 and is
- * first checked again in think N + 6, where a rule that did not wait can already
- * have drawn in think N + 5.
+ * first checked again in think N + 6, where a rule that did not wait, or whose
+ * draws were dropped, can already have drawn in think N + 5.
  *
  * The fixtures marked `golden` pin their `.mcprogram` / `.mcprogram.bin` /
  * `.ticks.trace` triple beside this spec: the C++ VM parity test
@@ -39,7 +43,9 @@ import {
 } from "@wendoo/core/app";
 import { RuleTriggerMode } from "@wendoo/core/brain";
 import { BrainDef, type BrainPageDef, type BrainRuleDef } from "@wendoo/core/brain/model";
+import { BrainTileVariableDef } from "@wendoo/core/brain/tiles";
 import { CoreOpId, type LinkedBrainProgram, linkedBrainProgramToJson } from "@wendoo/core/runtime";
+import { AccelerometerGesture } from "../../../core/accelerometer";
 import { buildWodalProgramImage } from "../../../wendoo/build-kernel";
 import { getWodalDeviceProfile, WodalDeviceProfileId } from "../../../wendoo/device-profile";
 import { shouldWriteGolden } from "../../../wendoo/golden-regeneration";
@@ -60,7 +66,7 @@ const TICK_ADVANCE_MS = 250;
 const DARK_BELOW = 50;
 
 /** What a rule senses; omitted for an empty WHEN. */
-type Condition = "a" | "b" | "ab" | "a held" | "b held" | "dark";
+type Condition = "a" | "b" | "ab" | "a held" | "b held" | "shake" | "dark";
 
 /** What a rule does; omitted for an empty DO. */
 type Deed =
@@ -69,6 +75,7 @@ type Deed =
   | { readonly sound: string }
   | { readonly beep: number }
   | { readonly clear: true }
+  | { readonly count: "add 1" | "show" }
   | { readonly goToPage: number };
 
 /** One rule of a fixture's page. */
@@ -84,6 +91,7 @@ interface Input {
   readonly a?: boolean;
   readonly b?: boolean;
   readonly light?: number;
+  readonly shaking?: boolean;
 }
 
 interface Fixture {
@@ -104,6 +112,8 @@ const happy: Deed = { draw: "happy" };
 const sad: Deed = { draw: "sad" };
 const arrow: Deed = { draw: "arrow-north" };
 const clear: Deed = { clear: true };
+const addOne: Deed = { count: "add 1" };
+const showCount: Deed = { count: "show" };
 
 /** A press of the named buttons at `think`, released before the next one. */
 function press(buttons: "a" | "b" | "ab", think: number): Record<number, Input> {
@@ -114,6 +124,9 @@ function press(buttons: "a" | "b" | "ab", think: number): Record<number, Input> 
   return { [think]: level(true), [think + 1]: level(false) };
 }
 
+/** Thinks button A is pressed before in the fixture of quick presses. */
+const QUICK_PRESSES = Array.from({ length: 12 }, (_, i) => 2 + 2 * i);
+
 const FIXTURES: readonly Fixture[] = [
   {
     name: "takeover-presses",
@@ -122,11 +135,28 @@ const FIXTURES: readonly Fixture[] = [
       { when: "a", does: heart },
       { when: "b", does: happy },
     ],
-    // B over A's heart, then both at once: at rest, where the lower of the two
-    // new rules is seen, and over the heart A's rule still waits for.
-    inputs: { ...press("a", 2), ...press("b", 4), ...press("ab", 12), ...press("a", 20), ...press("ab", 22) },
-    thinks: 24,
-    expected: ["2: heart", "4: happy", "12: heart", "12: happy", "20: heart", "22: happy"],
+    // B over A's heart, then both at once, where the lower of the two new rules
+    // is seen: at rest, over its own picture, and over the other rule's.
+    inputs: {
+      ...press("a", 2),
+      ...press("b", 4),
+      ...press("ab", 12),
+      ...press("ab", 14),
+      ...press("a", 16),
+      ...press("ab", 18),
+    },
+    thinks: 20,
+    expected: [
+      "2: heart",
+      "4: happy",
+      "12: heart",
+      "12: happy",
+      "14: heart",
+      "14: happy",
+      "16: heart",
+      "18: heart",
+      "18: happy",
+    ],
   },
   {
     name: "takeover-combination",
@@ -143,10 +173,131 @@ const FIXTURES: readonly Fixture[] = [
     name: "takeover-over-always",
     golden: true,
     rules: [{ does: sad }, { when: "a", does: heart }],
-    // The second press falls in the heart of the first, whose rule still waits.
+    // The second press falls in the heart of the first and starts it again, so
+    // the heart holds the display for 1 s from think 5.
     inputs: { ...press("a", 3), ...press("a", 5) },
-    thinks: 9,
-    expected: ["1: sad", "3: heart", "8: sad"],
+    thinks: 11,
+    expected: ["1: sad", "3: heart", "5: heart", "10: sad"],
+  },
+  {
+    name: "takeover-quick-presses",
+    golden: true,
+    rules: [{ when: "a", does: heart }],
+    // More presses within one picture after another than the device has handles.
+    inputs: Object.assign({}, ...QUICK_PRESSES.map((think) => press("a", think))),
+    thinks: 26,
+    expected: QUICK_PRESSES.map((think) => `${think}: heart`),
+  },
+  {
+    name: "takeover-own-sound",
+    golden: true,
+    rules: [
+      { when: "a", does: { sound: "happy" } },
+      { when: "b", does: { beep: 440 } },
+    ],
+    inputs: { ...press("a", 2), ...press("a", 4), ...press("b", 6), ...press("b", 8) },
+    thinks: 10,
+    expected: ["2: play happy", "4: play happy", "6: beep 440", "8: beep 440"],
+  },
+  {
+    name: "takeover-pending-restart",
+    golden: true,
+    rules: [
+      { when: "a", does: heart },
+      { when: "b", does: { goToPage: 1 } },
+    ],
+    // The page restarts while the heart of a rule that did not wait for it is
+    // up. The heart stays, and the next press starts it again.
+    inputs: { ...press("a", 2), ...press("b", 4), ...press("a", 6) },
+    thinks: 12,
+    expected: ["2: heart", "6: heart"],
+  },
+  {
+    name: "takeover-counter",
+    rules: [
+      { when: "a", does: addOne },
+      { when: "a", does: showCount },
+    ],
+    inputs: { ...press("a", 2), ...press("a", 4), ...press("a", 6) },
+    thinks: 14,
+    expected: ["2: text 1", "4: text 2", "6: text 3"],
+  },
+  {
+    name: "takeover-counter-then",
+    golden: true,
+    rules: [
+      { when: "a", does: addOne },
+      { trigger: Then, does: showCount },
+    ],
+    inputs: { ...press("a", 2), ...press("a", 4), ...press("a", 6) },
+    thinks: 14,
+    expected: ["2: text 1", "4: text 2", "6: text 3"],
+  },
+  {
+    name: "takeover-counter-shake",
+    rules: [
+      { when: "shake", does: addOne },
+      { trigger: Then, does: showCount },
+    ],
+    // The head counts in each think of a shake. What the `then` asks for in the
+    // later ones is dropped, and the text of the first stands its 1440 ms.
+    inputs: { 2: { shaking: true }, 5: { shaking: false }, 12: { shaking: true }, 13: { shaking: false } },
+    thinks: 20,
+    expected: ["2: text 1", "12: text 4"],
+  },
+  {
+    name: "takeover-sequence-again",
+    rules: [
+      { when: "a", does: heart },
+      { trigger: Then, does: happy },
+    ],
+    // Pressed during its second step, the sequence starts over as a whole.
+    inputs: { ...press("a", 2), ...press("a", 10) },
+    thinks: 22,
+    expected: ["2: heart", "8: happy", "10: heart", "16: happy"],
+  },
+  {
+    name: "takeover-shake",
+    rules: [{ does: sad }, { when: "shake", does: heart }],
+    // A shake lasts several thinks and is new in the first of them.
+    inputs: { 3: { shaking: true }, 5: { shaking: false }, 6: { shaking: true }, 8: { shaking: false } },
+    thinks: 12,
+    expected: ["1: sad", "3: heart", "6: heart", "11: sad"],
+  },
+  {
+    name: "takeover-shake-then",
+    rules: [
+      { when: "shake", does: heart },
+      { trigger: Then, does: happy },
+    ],
+    // The second step waits for the first, so a shake during the first starts
+    // nothing. One during the second starts the sequence over.
+    inputs: {
+      2: { shaking: true },
+      3: { shaking: false },
+      4: { shaking: true },
+      5: { shaking: false },
+      9: { shaking: true },
+      10: { shaking: false },
+    },
+    thinks: 14,
+    expected: ["2: heart", "8: happy", "9: heart"],
+  },
+  {
+    name: "takeover-shake-children",
+    rules: [
+      {
+        when: "shake",
+        does: heart,
+        children: [
+          { when: "dark", does: happy },
+          { trigger: Otherwise, does: sad },
+        ],
+      },
+    ],
+    inputs: { 2: { shaking: true }, 3: { shaking: false }, 4: { shaking: true }, 5: { shaking: false } },
+    thinks: 14,
+    expected: ["2: heart", "7: sad"],
   },
   {
     name: "takeover-night-light",
@@ -262,10 +413,11 @@ const FIXTURES: readonly Fixture[] = [
       { when: "a held", does: heart },
       { when: "b", does: happy },
     ],
-    // The held rule only stays true, so it waits for B's picture to end.
+    // The held rule only stays true, so its turn comes when a picture has ended:
+    // B's, and then its own, which it does not wait for.
     inputs: { 2: { a: true }, ...press("b", 4) },
-    thinks: 10,
-    expected: ["2: heart", "4: happy", "9: heart"],
+    thinks: 14,
+    expected: ["2: heart", "4: happy", "9: heart", "14: heart"],
   },
   {
     name: "takeover-two-always",
@@ -357,6 +509,11 @@ function appendCondition(env: WendooEnvironment, brainDef: BrainDef, rule: Brain
     appendLiteral(env, brainDef, when, DARK_BELOW);
     return;
   }
+  if (condition === "shake") {
+    appendTile(env, when, mkSensorTileId(MicroBitV2HostActions.Gesture.key));
+    appendTile(env, when, mkModifierTileId(WodalMicroBitV2ModifierId.Shake));
+    return;
+  }
   const [button, modifier] = condition.split(" ");
   const sensors = {
     a: MicroBitV2HostActions.ButtonA,
@@ -366,6 +523,15 @@ function appendCondition(env: WendooEnvironment, brainDef: BrainDef, rule: Brain
   appendTile(env, when, mkSensorTileId(sensors[button as keyof typeof sensors].key));
   const modifierId = modifier === "held" ? WodalMicroBitV2ModifierId.Held : WodalMicroBitV2ModifierId.Pressed;
   appendTile(env, when, mkModifierTileId(modifierId));
+}
+
+/** Appends the tile of the number variable the `count` deeds share. */
+function appendCountVariable(env: WendooEnvironment, brainDef: BrainDef, side: ReturnType<BrainRuleDef["when"]>): void {
+  const id = "takeover.count";
+  if (brainDef.catalog().get(id) === undefined) {
+    brainDef.catalog().registerTileDef(new BrainTileVariableDef(id, "count", CoreTypeIds.Number, "takeover-count"));
+  }
+  side.appendTile(brainDef.catalog().get(id)!);
 }
 
 function appendDeed(env: WendooEnvironment, brainDef: BrainDef, rule: BrainRuleDef, deed: Deed): void {
@@ -386,6 +552,17 @@ function appendDeed(env: WendooEnvironment, brainDef: BrainDef, rule: BrainRuleD
   } else if ("beep" in deed) {
     appendTile(env, does, mkActuatorTileId(MicroBitV2HostActions.PlayTone.key));
     appendLiteral(env, brainDef, does, deed.beep);
+  } else if ("count" in deed) {
+    if (deed.count === "show") {
+      appendTile(env, does, mkActuatorTileId(MicroBitV2HostActions.DisplayScroll.key));
+      appendCountVariable(env, brainDef, does);
+    } else {
+      appendCountVariable(env, brainDef, does);
+      appendTile(env, does, mkOperatorTileId(CoreOpId.Assign));
+      appendCountVariable(env, brainDef, does);
+      appendTile(env, does, mkOperatorTileId(CoreOpId.Add));
+      appendLiteral(env, brainDef, does, 1);
+    }
   } else if ("clear" in deed) {
     appendTile(env, does, mkActuatorTileId(MicroBitV2HostActions.DisplayClear.key));
   } else {
@@ -526,7 +703,7 @@ function runTrace(fixture: Fixture, image: WodalProgramImage<LinkedBrainProgram>
   tracePorts(microbit, writer);
 
   for (let think = 1; think <= fixture.thinks; think++) {
-    const { a, b, light } = fixture.inputs[think] ?? {};
+    const { a, b, light, shaking } = fixture.inputs[think] ?? {};
     if (a !== undefined) {
       microbit.setButtonPressed("A", a);
     }
@@ -535,6 +712,9 @@ function runTrace(fixture: Fixture, image: WodalProgramImage<LinkedBrainProgram>
     }
     if (light !== undefined) {
       microbit.display.setLightLevel(light);
+    }
+    if (shaking !== undefined) {
+      microbit.accelerometer.setGesture(shaking ? AccelerometerGesture.Shake : AccelerometerGesture.None);
     }
     writer.tick(think, think * TICK_ADVANCE_MS, think === 1 ? 0 : TICK_ADVANCE_MS);
     runtime.tick(TICK_ADVANCE_MS);
@@ -566,6 +746,19 @@ function committedImage(fixture: Fixture): WodalProgramImage<LinkedBrainProgram>
   );
   return getWodalDeviceProfile(WodalDeviceProfileId.MICROBIT_V2).createProgramImage(decoded.program);
 }
+
+test("the brain can stop while the picture of a rule that does not wait for it is up", () => {
+  const image = buildImage({ name: "stop", rules: [{ when: "a", does: heart }], inputs: {}, thinks: 0, expected: [] });
+  const microbit = new MicroBit();
+  const runtime = new WodalMicroBitRuntime({ environment: createMicroBitV2Environment(), microbit });
+  assert.deepEqual(runtime.loadWodalProgramImage(image), { ok: true });
+  runtime.tick(TICK_ADVANCE_MS);
+  microbit.setButtonPressed("A", true);
+  runtime.tick(TICK_ADVANCE_MS);
+  assert.equal(microbit.display.isBusy(), true);
+  runtime.unload();
+  assert.equal(microbit.display.isBusy(), false);
+});
 
 describe("rules with no modifier share the display and the speaker", () => {
   for (const fixture of FIXTURES) {

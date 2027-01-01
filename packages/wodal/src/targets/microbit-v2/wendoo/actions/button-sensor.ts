@@ -20,7 +20,7 @@ import {
 import type { MicroBit } from "../../microbit";
 import { getMicroBitContextDevice } from "../context";
 import { Modifier } from "../modifiers";
-import { MicroBitV2HostActions } from "../tile-ids";
+import { MicroBitV2HostActions, UserActivationCapabilityBitSet } from "../tile-ids";
 
 /**
  * Press-duration boundary in VM logical milliseconds: a release whose press
@@ -172,6 +172,7 @@ function makeButtonSensor(ids: HostActionIds, label: string, readLevel: ButtonLe
     isAsync: false,
     outputType: CoreTypeIds.Boolean,
     metadata: { label },
+    capabilities: UserActivationCapabilityBitSet,
   } satisfies CreateHostSensorOptions;
 }
 
