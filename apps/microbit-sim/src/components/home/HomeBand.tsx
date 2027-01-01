@@ -41,14 +41,14 @@ export function HomeBand({ assistant, onCreate, isBusy, isPageReady }: HomeBandP
           id={titleId}
           className="text-[clamp(2rem,8.8vw,3rem)] leading-[1.06] font-bold tracking-[-0.02em] text-balance [grid-area:title] beside:text-[clamp(2.125rem,4.2vw,3.25rem)] low:text-[clamp(1.75rem,4.2vw,2.5rem)]"
         >
-          Program a micro:bit with tiles
+          Bring a micro:bit to life
         </h2>
         <div
           inert={isBusy}
           className={`flex min-w-0 flex-col gap-6 [grid-area:text] low:gap-4 ${isBusy ? "opacity-60" : ""}`}
         >
           <p className="max-w-135 text-lg leading-[1.55] text-pretty text-band-muted low:text-base">
-            Build its brain from rules instead of typing code, or ask the{" "}
+            Make it react to buttons, movement, light and more. Snap together simple rules, or tell the{" "}
             <AssistantProvidersButton
               assistant={assistant}
               renderGuide={(markdown) => <DocMarkdown>{markdown}</DocMarkdown>}
@@ -57,7 +57,7 @@ export function HomeBand({ assistant, onCreate, isBusy, isPageReady }: HomeBandP
             >
               AI assistant
             </AssistantProvidersButton>{" "}
-            to write them. Try it here, then flash it to a real one.
+            what you want. Try it on screen, then put it on a real micro:bit.
           </p>
           {/* In a narrower window a rule takes two lines, and the ways on come before the rules. */}
           <div className="flex flex-col gap-3 max-[64rem]:order-1">
