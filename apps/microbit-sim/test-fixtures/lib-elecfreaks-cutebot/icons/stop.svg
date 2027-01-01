@@ -1,90 +1,48 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g transform="matrix(1,0,0,1,0,4)">
-        <path d="M58,13L58,43C58,45.76 55.76,48 53,48L11,48C8.24,48 6,45.76 6,43L6,13C6,10.24 8.24,8 11,8L53,8C55.76,8 58,10.24 58,13Z" style="fill:rgb(154,161,171);"/>
-    </g>
-    <g transform="matrix(1,0,0,1,-0.5,6)">
-        <path d="M18,24L18,28C18,29.104 17.104,30 16,30L12,30C10.896,30 10,29.104 10,28L10,24C10,22.896 10.896,22 12,22L16,22C17.104,22 18,22.896 18,24Z" style="fill:rgb(75,85,99);"/>
-    </g>
-    <g transform="matrix(1,0,0,1,0.5,6)">
-        <path d="M54,24L54,28C54,29.104 53.104,30 52,30L48,30C46.896,30 46,29.104 46,28L46,24C46,22.896 46.896,22 48,22L52,22C53.104,22 54,22.896 54,24Z" style="fill:rgb(75,85,99);"/>
-    </g>
-    <g transform="matrix(1,0,0,1,-0.5,0.5)">
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="21" y="16" width="3" height="3" style="fill:rgb(229,231,235);"/>
+<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <filter id="halo" x="-15%" y="-15%" width="130%" height="130%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="dilated"/>
+            <feFlood flood-color="#ffffff" result="white"/>
+            <feComposite in="white" in2="dilated" operator="in" result="outline"/>
+            <feMerge>
+                <feMergeNode in="outline"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+    </defs>
+    <g filter="url(#halo)">
+        <g transform="translate(27 27) rotate(0) scale(0.92)">
+        <rect x="-23.5" y="0.5" width="7" height="18" rx="2.4" fill="#262b33"/>
+        <rect x="-22.1" y="4.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <rect x="-22.1" y="8.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <rect x="-22.1" y="12.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <rect x="16.5" y="0.5" width="7" height="18" rx="2.4" fill="#262b33"/>
+        <rect x="17.9" y="4.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <rect x="17.9" y="8.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <rect x="17.9" y="12.6" width="4.2" height="1.7" rx="0.6" fill="#6d7581"/>
+        <path d="M0 -22C10 -22 20.5 -14 22 -3.5Q22.2 -1 19.8 -1H16V13C14 19 8 22 0 22C-8 22 -14 19 -16 13V-1H-19.8Q-22.2 -1 -22 -3.5C-20.5 -14 -10 -22 0 -22Z" fill="#1f86e0" stroke="#262b33" stroke-width="2" stroke-linejoin="round"/>
+        <path transform="scale(1 1)" d="M9.5 -18.6C15.4 -15.6 19.9 -10 20.9 -3.4Q21 -2 19.8 -2C13.5 -3.5 11 -11 9.5 -18.6Z" fill="#f5f7fa"/>
+        <path transform="scale(1 1)" d="M12 -9.2C13.6 -5.6 16 -3.1 19.8 -2.1" fill="none" stroke="#d9b23d" stroke-width="1.8"/>
+        <path transform="scale(-1 1)" d="M9.5 -18.6C15.4 -15.6 19.9 -10 20.9 -3.4Q21 -2 19.8 -2C13.5 -3.5 11 -11 9.5 -18.6Z" fill="#f5f7fa"/>
+        <path transform="scale(-1 1)" d="M12 -9.2C13.6 -5.6 16 -3.1 19.8 -2.1" fill="none" stroke="#d9b23d" stroke-width="1.8"/>
+        <rect x="-12" y="-1" width="24" height="17" rx="2.5" fill="#262b33"/>
+        <rect x="-5.6" y="1.9" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="-5.6" y="6.0" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="-5.6" y="10.1" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="-1.5" y="1.9" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="-1.5" y="6.0" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="-1.5" y="10.1" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="2.6" y="1.9" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="2.6" y="6.0" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <rect x="2.6" y="10.1" width="3" height="3" rx="0.7" fill="#6d7581"/>
+        <circle cx="-6.2" cy="-11" r="5.6" fill="#ffffff" stroke="#262b33" stroke-width="1.8"/>
+        <circle cx="-6.2" cy="-12.6" r="2.6" fill="#262b33"/>
+        <circle cx="6.2" cy="-11" r="5.6" fill="#ffffff" stroke="#262b33" stroke-width="1.8"/>
+        <circle cx="6.2" cy="-12.6" r="2.6" fill="#262b33"/>
         </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="41" y="36" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="26" y="16" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="31" y="16" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="36" y="16" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="41" y="16" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="21" y="21" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="26" y="21" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="31" y="21" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="36" y="21" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="41" y="21" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="21" y="26" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="26" y="26" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="31" y="26" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="36" y="26" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="41" y="26" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="21" y="31" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="26" y="31" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="31" y="31" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="36" y="31" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="41" y="31" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="21" y="36" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="26" y="36" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="31" y="36" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
-        <g transform="matrix(1,0,0,1,0,4)">
-            <rect x="36" y="36" width="3" height="3" style="fill:rgb(229,231,235);"/>
-        </g>
+        <polygon points="58.09,51.59 51.59,58.09 42.41,58.09 35.91,51.59 35.91,42.41 42.41,35.91 51.59,35.91 58.09,42.41" fill="#f4493f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="58.09,51.59 51.59,58.09 42.41,58.09 35.91,51.59 35.91,42.41 42.41,35.91 51.59,35.91 58.09,42.41" fill="#f4493f" stroke="#262b33" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="42" y="42" width="10" height="10" rx="1.5" fill="#ffffff"/>
     </g>
 </svg>

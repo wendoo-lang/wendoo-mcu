@@ -18,14 +18,20 @@ export default Actuator({
     // turn and pivot tiles so a rate word is valid on any movement tile.
     optional(
       choice(
-        repeated(modifier("modifier.speed.slowly", { label: "slowly" }), { min: 1, max: 3 }),
-        repeated(modifier("modifier.speed.quickly", { label: "quickly" }), { min: 1, max: 3 })
+        repeated(modifier("modifier.speed.slowly", { label: "slowly", icon: "./icons/slowly.svg" }), {
+          min: 1,
+          max: 3,
+        }),
+        repeated(modifier("modifier.speed.quickly", { label: "quickly", icon: "./icons/quickly.svg" }), {
+          min: 1,
+          max: 3,
+        })
       )
     ),
     optional(
       choice(
-        modifier("modifier.direction.forward", { label: "forward" }),
-        modifier("modifier.direction.backward", { label: "backward" })
+        modifier("modifier.direction.forward", { label: "forward", icon: "./icons/forward.svg" }),
+        modifier("modifier.direction.backward", { label: "backward", icon: "./icons/backward.svg" })
       )
     ),
   ],

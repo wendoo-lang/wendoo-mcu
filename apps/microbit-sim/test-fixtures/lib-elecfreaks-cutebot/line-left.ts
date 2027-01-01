@@ -18,9 +18,9 @@ export default Sensor({
     // right line sensor so the same modifier is valid on either.
     optional(
       choice(
-        modifier("modifier.cutebot-line.found", { label: "found" }),
-        modifier("modifier.cutebot-line.lost", { label: "lost" }),
-        modifier("modifier.cutebot-line.on", { label: "on" })
+        modifier("modifier.cutebot-line.found", { label: "found", icon: "./icons/line-found.svg" }),
+        modifier("modifier.cutebot-line.lost", { label: "lost", icon: "./icons/line-lost.svg" }),
+        modifier("modifier.cutebot-line.on", { label: "on", icon: "./icons/line-on.svg" })
       )
     ),
   ],

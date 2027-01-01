@@ -6,16 +6,19 @@ import { NumberType, type StructOf, StructType } from "wendoo";
  * normalized to -100..100.
  *
  * As a `StructType` it is a first-class tile type: a tile may declare it as a
- * `returnType` and take it as a typed argument, `accessors: true` derives the
- * `[x]` / `[y]` read tiles, and `variables: true` offers a "create variable of
+ * `returnType` and take it as a typed argument, `accessors` derives the
+ * `[x]` / `[y]` read tiles, and `variables` offers a "create variable of
  * type position" factory tile. Import it as the extension's published surface
  * from `@lib/wendoo-lang/lib-codal-position`.
  */
 export const Position = StructType({
   name: "position",
   fields: { x: NumberType, y: NumberType },
-  accessors: true,
-  variables: true,
+  accessors: {
+    x: { icon: "./icons/x.svg" },
+    y: { icon: "./icons/y.svg" },
+  },
+  variables: { icon: "./icons/position.svg" },
 });
 
 /** A position value: `{ x, y }` in game convention, both -100..100. */

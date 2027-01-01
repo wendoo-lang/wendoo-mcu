@@ -1,10 +1,10 @@
 {
   "name": "Cutebot",
-  "version": "0.3.2",
+  "version": "0.3.5",
   "identity": "wendoo-lang/lib-elecfreaks-cutebot",
   "description": "ELECFREAKS Cutebot chassis driver for the micro:bit (v2): a shared movement arbitrator with drive, turn, pivot, stop, and continuous steer tiles, plus the two-side line-tracking sensor.",
   "extensions": {
-    "wendoo-lang/lib-codal-position": "gh:wendoo-lang/lib-codal-position@0.1.6"
+    "wendoo-lang/lib-codal-position": "gh:wendoo-lang/lib-codal-position@0.1.7"
   },
   "files": [
     "movement.ts",
@@ -29,22 +29,20 @@
     "icons/stop.svg",
     "icons/steer.svg",
     "icons/line-left.svg",
-    "icons/line-right.svg"
+    "icons/line-right.svg",
+    "icons/slowly.svg",
+    "icons/quickly.svg",
+    "icons/forward.svg",
+    "icons/backward.svg",
+    "icons/left.svg",
+    "icons/right.svg",
+    "icons/line-found.svg",
+    "icons/line-lost.svg",
+    "icons/line-on.svg"
   ],
   "targets": {
     "wendoo-lang/trg-microbit-v2": {
       "packageVersion": "^0.9.1"
-    }
-  },
-  "app": {
-    "@wendoo/microbit-sim": {
-      "brainOrder": [],
-      "simulator": {
-        "order": [
-          "4c80fdaf-c227-4478-9d8a-f6783f3de6fc"
-        ],
-        "flash": {}
-      }
     }
   }
 }

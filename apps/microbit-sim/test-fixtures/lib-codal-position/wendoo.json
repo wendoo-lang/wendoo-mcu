@@ -1,25 +1,17 @@
 {
   "name": "Position",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "identity": "wendoo-lang/lib-codal-position",
   "description": "A two-axis position value type for CODAL-based targets.",
   "files": [
-    "index.ts"
+    "index.ts",
+    "icons/position.svg",
+    "icons/x.svg",
+    "icons/y.svg"
   ],
   "targets": {
     "wendoo-lang/lib-codal": {
       "packageVersion": "^0.2.0"
-    }
-  },
-  "app": {
-    "@wendoo/microbit-sim": {
-      "brainOrder": [],
-      "simulator": {
-        "order": [
-          "52e0bade-e3d5-4c95-ba28-21df5c6ce9c4"
-        ],
-        "flash": {}
-      }
     }
   }
 }

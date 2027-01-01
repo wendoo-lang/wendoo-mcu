@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="100%" height="100%" viewBox="0 0 64 64" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <filter id="halo" x="-15%" y="-15%" width="130%" height="130%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="dilated"/>
+            <feFlood flood-color="#ffffff" result="white"/>
+            <feComposite in="white" in2="dilated" operator="in" result="outline"/>
+            <feMerge>
+                <feMergeNode in="outline"/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+    </defs>
+    <g filter="url(#halo)">
+        <rect x="5" y="12.5" width="54" height="11" rx="1.5" fill="#525a66"/>
+        <circle cx="32" cy="18" r="13" fill="#ffffff"/>
+        <circle cx="32" cy="18" r="13" fill="#ff7a70" opacity="0.5"/>
+        <circle cx="32" cy="18" r="9" fill="#ff7a70" stroke="#262b33" stroke-width="2.4"/>
+        <circle cx="29.12" cy="15.12" r="2.43" fill="#ffffff"/>
+        <path d="M32 37L42 47H36V58H28V47H22Z" fill="#f2c94c" stroke="#393939" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+</svg>

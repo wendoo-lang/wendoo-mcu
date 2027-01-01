@@ -16,10 +16,10 @@ export default Sensor({
   icon: "./icons/button.svg",
   docs: "./docs/button.md",
   args: [
-    optional(modifier("modifier.color.red", { label: "red" })),
-    optional(modifier("modifier.color.green", { label: "green" })),
-    optional(modifier("modifier.color.blue", { label: "blue" })),
-    optional(modifier("modifier.color.yellow", { label: "yellow" })),
+    optional(modifier("modifier.color.red", { label: "red", icon: "./icons/red.svg" })),
+    optional(modifier("modifier.color.green", { label: "green", icon: "./icons/green.svg" })),
+    optional(modifier("modifier.color.blue", { label: "blue", icon: "./icons/blue.svg" })),
+    optional(modifier("modifier.color.yellow", { label: "yellow", icon: "./icons/yellow.svg" })),
   ],
   onExecute(
     ctx: Context,

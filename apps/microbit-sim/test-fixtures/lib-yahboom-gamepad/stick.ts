@@ -17,10 +17,10 @@ export default Sensor({
   icon: "./icons/stick.svg",
   docs: "./docs/stick.md",
   args: [
-    optional(modifier("modifier.direction.up", { label: "up" })),
-    optional(modifier("modifier.direction.down", { label: "down" })),
-    optional(modifier("modifier.direction.left", { label: "left" })),
-    optional(modifier("modifier.direction.right", { label: "right" })),
+    optional(modifier("modifier.direction.up", { label: "up", icon: "./icons/up.svg" })),
+    optional(modifier("modifier.direction.down", { label: "down", icon: "./icons/down.svg" })),
+    optional(modifier("modifier.direction.left", { label: "left", icon: "./icons/left.svg" })),
+    optional(modifier("modifier.direction.right", { label: "right", icon: "./icons/right.svg" })),
   ],
   onExecute(
     ctx: Context,
