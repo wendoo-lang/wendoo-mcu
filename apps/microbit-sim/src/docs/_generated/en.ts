@@ -7,7 +7,7 @@ export const tileContent: Record<string, string> = {
 
 # Clear Display
 
-Turns off every LED of the display. Text or an image that is still showing stops.
+Turns off every LED of the display.
 
 \`\`\`brain
 {
@@ -32,6 +32,10 @@ Turns off every LED of the display. Text or an image that is still showing stops
 
 \`tile:tile.actuator->microbit-v2.display-scroll\`
 \`tile:tile.actuator->microbit-v2.draw-image\`
+
+\`\`\`assistant
+A rule whose condition has just become true clears the display at once, and ends the text or image showing. A rule whose condition only stays true, an empty WHEN or ELSE included, does nothing while text or an image is showing and clears once it has ended, so "ELSE clear display" does not wipe what another rule shows.
+\`\`\`
 `,
   "actuator-display-text": `\`\`\`brain noframe do
 { "tile": "\${tileId}" }
@@ -39,7 +43,7 @@ Turns off every LED of the display. Text or an image that is still showing stops
 
 # Display Text
 
-Scrolls text or a number across the display. The rule waits until all of it has been shown.
+Scrolls text or a number across the display.
 
 \`\`\`brain
 {
@@ -96,12 +100,12 @@ Scrolls text or a number across the display. The rule waits until all of it has 
 | Parameter | Type | Description |
 | --- | --- | --- |
 | (anonymous) | \`String\` | The text to show. Optional, defaults to the number or text the **WHEN** side returns, or to "hello" when there is none. |
-| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off what the display is showing. Optional, defaults to dropping the new text. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The display shows one thing at a time. Text that starts while other text or an image is showing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- The display shows one thing at a time. A rule whose condition becomes true replaces what is showing. A rule that keeps firing waits until the display is free.
 - A single character stands still for a moment instead of scrolling.
 
 ## See Also
@@ -111,7 +115,7 @@ Scrolls text or a number across the display. The rule waits until all of it has 
 \`concept:sequencing\`
 
 \`\`\`assistant
-The rule holds until the text has finished showing: until then a rule under it does not get its turn, and this rule cannot fire again. A show asked for while the display is busy is dropped; add "in background" to let the rule carry on, or "immediately" to cut off what the display is showing.
+A rule whose condition has just become true takes the display: its text cuts off what is showing. While the display is busy, the text of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the text has finished showing: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true.
 \`\`\`
 `,
   "actuator-draw-image": `\`\`\`brain noframe do
@@ -179,13 +183,12 @@ Shows an image on the display. Several images in a row play as an animation, and
 | --- | --- | --- |
 | (anonymous) | \`Image\` | The image to draw. Add more to play them in order. Optional, defaults to \`tile:tile.literal->struct:<Image>->happy\`. |
 | \`tile:tile.parameter->microbit-v2.duration\` | \`Number\` | How long each image is held, in seconds. Optional, defaults to \`1\`. |
-| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off what the display is showing. Optional, defaults to dropping the new image. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The rule waits until every image has been held for its time.
-- The display shows one thing at a time. An image drawn while text or another image is showing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- The display shows one thing at a time. A rule whose condition becomes true replaces what is showing. A rule that keeps firing waits until the display is free.
 
 ## See Also
 
@@ -194,7 +197,7 @@ Shows an image on the display. Several images in a row play as an animation, and
 \`concept:sequencing\`
 
 \`\`\`assistant
-Several images in one draw play in order, each held for the duration, and the last stays on the display -- one draw is a whole animation. The rule holds until the sequence has finished showing: until then a rule under it does not get its turn, and this rule cannot fire again; when the hold ends the rule may fire again, so one rule drawing the full sequence is how an animation loops. Do not split an animation's frames across rules: a draw asked for while the display is busy is dropped, so racing rules lose frames. Add "in background" to let the rule carry on, or "immediately" to cut off what the display is showing. There is no blank built-in image; for a blank or dim frame, mint one with the create-an-image factory (all-zero digits make a dark screen) or use an image the user has drawn.
+Several images in one draw play in order, each held for the duration, and the last stays on the display -- one draw is a whole animation. A rule whose condition has just become true takes the display: its image cuts off what is showing. While the display is busy, the image of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the sequence has finished showing: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. When the hold ends the rule may fire again, so one rule drawing the full sequence is how an animation loops. Do not split an animation's frames across rules that run side by side: they drop or cut off each other's frames. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true. There is no blank built-in image; for a blank or dim frame, mint one with the create-an-image factory (all-zero digits make a dark screen) or use an image the user has drawn.
 \`\`\`
 `,
   "actuator-play-sound": `\`\`\`brain noframe do
@@ -203,7 +206,7 @@ Several images in one draw play in order, each held for the duration, and the la
 
 # Play Sound
 
-Plays one of the micro:bit's built-in sounds. The rule waits until the sound ends.
+Plays one of the micro:bit's built-in sounds.
 
 \`\`\`brain
 {
@@ -230,12 +233,12 @@ Plays one of the micro:bit's built-in sounds. The rule waits until the sound end
 | Parameter | Type | Description |
 | --- | --- | --- |
 | (anonymous) | \`SoundEmoji\` | The sound to play. Optional, defaults to \`tile:tile.literal->struct:<SoundEmoji>->hello\`. |
-| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off the sound that is playing. Optional, defaults to dropping the new sound. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The speaker plays one sound at a time. A sound that starts while another is playing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- The speaker plays one sound at a time. A rule whose condition becomes true cuts off the sound that is playing. A rule that keeps firing waits until the speaker is free.
 - A rule that keeps firing repeats its sound. Add \`tile:tile.shaper->once\` to play it one time.
 
 ## See Also
@@ -244,7 +247,7 @@ Plays one of the micro:bit's built-in sounds. The rule waits until the sound end
 \`concept:sequencing\`
 
 \`\`\`assistant
-The rule holds until the sound has finished: until then a rule under it does not get its turn, and this rule cannot fire again. A sound asked for while another is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
+A rule whose condition has just become true takes the speaker: its sound cuts off what is playing. While the speaker is busy, the sound of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the sound has finished: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true.
 \`\`\`
 `,
   "actuator-play-tone": `\`\`\`brain noframe do
@@ -253,7 +256,7 @@ The rule holds until the sound has finished: until then a rule under it does not
 
 # Beep
 
-Plays a tone at one pitch. The rule waits until the tone ends.
+Plays a tone at one pitch.
 
 \`\`\`brain
 {
@@ -378,12 +381,12 @@ Plays a tone at one pitch. The rule waits until the tone ends.
 | \`tile:tile.parameter->microbit-v2.duration\` | \`Number\` | How long the tone lasts, in seconds. Optional, defaults to \`0.5\`. |
 | \`tile:tile.parameter->microbit-v2.volume\` | \`Number\` | How loud it is, from 0 to 1. Optional, defaults to \`1\`. |
 | \`tile:tile.modifier->microbit-v2.square\` \`tile:tile.modifier->microbit-v2.sawtooth\` \`tile:tile.modifier->microbit-v2.sine\` \`tile:tile.modifier->microbit-v2.triangle\` | Modifier | The wave shape, which changes how the tone sounds. Optional, defaults to \`tile:tile.modifier->microbit-v2.triangle\`. |
-| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Cuts off the sound that is playing. Optional, defaults to dropping the new tone. |
+| \`tile:tile.modifier->microbit-v2.immediately\` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | \`tile:tile.modifier->microbit-v2.in-background\` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The speaker plays one sound at a time. A tone that starts while another sound is playing is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
+- The speaker plays one sound at a time. A rule whose condition becomes true cuts off the sound that is playing. A rule that keeps firing waits until the speaker is free.
 - To put a pause between two beeps, play a tone with a pitch of 0.
 
 ## See Also
@@ -392,7 +395,7 @@ Plays a tone at one pitch. The rule waits until the tone ends.
 \`concept:sequencing\`
 
 \`\`\`assistant
-A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. The rule holds until the tone ends: until then a rule under it does not get its turn, and this rule cannot fire again. A tone asked for while a sound is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
+A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. A rule whose condition has just become true takes the speaker: its tone cuts off what is playing. While the speaker is busy, the tone of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the tone ends: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true.
 \`\`\`
 `,
   "actuator-radio-send": `\`\`\`brain noframe do
@@ -1469,7 +1472,7 @@ Makes a button tile return true on every frame while the button is down.
 
 # Immediately
 
-Makes text, an image or a sound start at once, cutting off the one before it. Without it, one that starts while the display or the speaker is busy is dropped.
+Lets a rule that keeps firing cut off the text, image or sound before its own. Without it, only a rule whose condition has just become true does that, and the others wait until the display or the speaker is free.
 
 \`\`\`brain
 {
@@ -1489,18 +1492,29 @@ Makes text, an image or a sound start at once, cutting off the one before it. Wi
     {
       "version": 1,
       "when": [
-        "tile.sensor->microbit-v2.button-b"
+        "tile.sensor->microbit-v2.temperature",
+        "tile.op->gt",
+        "tile.literal->number:<number>->30"
       ],
       "do": [
-        "tile.actuator->microbit-v2.play-sound",
-        "tile.literal->struct:<SoundEmoji>->hello",
+        "tile.actuator->microbit-v2.play-tone",
         "tile.modifier->microbit-v2.immediately"
       ],
       "children": [],
-      "comment": "When button B is pressed, plays hello at once, even while soaring is playing."
+      "comment": "While it is warmer than 30 degrees, keeps beeping, even when button A is pressed."
     }
   ],
-  "catalog": []
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->30",
+      "valueType": "number:<number>",
+      "value": 30,
+      "valueLabel": "30",
+      "displayFormat": "default"
+    }
+  ]
 }
 \`\`\`
 
@@ -1550,8 +1564,6 @@ Lets the rule go on at once while the text, image or sound plays, instead of wai
   "catalog": []
 }
 \`\`\`
-
-The display or the speaker is still busy until it ends. Another one started in that time is dropped, unless it has \`tile:tile.modifier->microbit-v2.immediately\`.
 
 ## See Also
 

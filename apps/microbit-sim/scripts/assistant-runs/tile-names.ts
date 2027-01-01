@@ -26,7 +26,7 @@ export const tile = {
   goToPage: actuator("switch-page"),
   pressed: modifier("pressed"),
   shake: modifier("shake"),
-  immediately: modifier("immediately"),
+  once: "tile.shaper->once",
   duration: "tile.parameter->microbit-v2.duration",
   happy: image("happy"),
   sad: image("sad"),

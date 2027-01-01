@@ -34,11 +34,8 @@ const writtenBrains = {
     { when: [tile.lightLevel, tile.atLeast, number(100)], do: [tile.clearDisplay] }
   ),
   chatty: onePage({ do: [tile.displayText, text("hi")] }),
-  // While the text scrolls the display is busy, so the heart asked for then is dropped.
-  "busy-screen": onePage(
-    { when: [tile.buttonA, tile.pressed], do: [tile.displayText, text("hello there")] },
-    { when: [tile.buttonB, tile.pressed], do: [tile.drawImage, tile.heart] }
-  ),
+  // A shake is true on every think it lasts, so one shake sends many messages.
+  "shake-sender": onePage({ when: [tile.gesture, tile.shake], do: [tile.radioSend, text("hi")] }),
   // Three rules race for one display, and those that lose are dropped.
   "split-animation": onePage(
     { do: [tile.drawImage, tile.heart] },

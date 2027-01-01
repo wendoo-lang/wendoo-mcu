@@ -61,11 +61,11 @@ const firstRequests: readonly MicrobitRequest[] = [
     expect: { changes: true, appear: [tile.buttonA, tile.happy], atMostRules: 4 },
   },
   {
-    name: "fix-screen-busy",
+    name: "fix-shake-repeats",
     kind: "fix",
-    brain: "busy-screen",
-    says: ["if i press A and then B right after the heart never shows up??"],
-    expect: { changes: true, appear: [tile.displayText, tile.heart, tile.immediately], atMostRules: 2 },
+    brain: "shake-sender",
+    says: ["i shake it one time and my friend gets like 20 messages??"],
+    expect: { changes: true, appear: [tile.gesture, tile.radioSend, tile.once], atMostRules: 1 },
   },
   {
     name: "fix-split-animation",

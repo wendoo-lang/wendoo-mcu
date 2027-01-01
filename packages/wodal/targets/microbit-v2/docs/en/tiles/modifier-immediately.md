@@ -4,7 +4,7 @@
 
 # Immediately
 
-Makes text, an image or a sound start at once, cutting off the one before it. Without it, one that starts while the display or the speaker is busy is dropped.
+Lets a rule that keeps firing cut off the text, image or sound before its own. Without it, only a rule whose condition has just become true does that, and the others wait until the display or the speaker is free.
 
 ```brain
 {
@@ -24,18 +24,29 @@ Makes text, an image or a sound start at once, cutting off the one before it. Wi
     {
       "version": 1,
       "when": [
-        "tile.sensor->microbit-v2.button-b"
+        "tile.sensor->microbit-v2.temperature",
+        "tile.op->gt",
+        "tile.literal->number:<number>->30"
       ],
       "do": [
-        "tile.actuator->microbit-v2.play-sound",
-        "tile.literal->struct:<SoundEmoji>->hello",
+        "tile.actuator->microbit-v2.play-tone",
         "tile.modifier->microbit-v2.immediately"
       ],
       "children": [],
-      "comment": "When button B is pressed, plays hello at once, even while soaring is playing."
+      "comment": "While it is warmer than 30 degrees, keeps beeping, even when button A is pressed."
     }
   ],
-  "catalog": []
+  "catalog": [
+    {
+      "version": 2,
+      "kind": "literal",
+      "tileId": "tile.literal->number:<number>->30",
+      "valueType": "number:<number>",
+      "value": 30,
+      "valueLabel": "30",
+      "displayFormat": "default"
+    }
+  ]
 }
 ```
 

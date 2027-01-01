@@ -38,8 +38,6 @@ Lets the rule go on at once while the text, image or sound plays, instead of wai
 }
 ```
 
-The display or the speaker is still busy until it ends. Another one started in that time is dropped, unless it has `tile:tile.modifier->microbit-v2.immediately`.
-
 ## See Also
 
 `tile:tile.modifier->microbit-v2.immediately`

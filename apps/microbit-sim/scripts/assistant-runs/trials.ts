@@ -7,5 +7,5 @@ export const microbitTrials: Trials = {
   shelf: new MicrobitShelf(),
   sets: requestSets,
   setsHelp: "first has one or more of each kind",
-  firstTry: ["add-sound", "adjust-dark", "fix-screen-busy", "explain-alarm", "follow-up-beep-twice"],
+  firstTry: ["add-sound", "adjust-dark", "fix-shake-repeats", "explain-alarm", "follow-up-beep-twice"],
 };

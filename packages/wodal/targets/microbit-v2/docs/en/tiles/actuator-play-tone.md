@@ -4,7 +4,7 @@
 
 # Beep
 
-Plays a tone at one pitch. The rule waits until the tone ends.
+Plays a tone at one pitch.
 
 ```brain
 {
@@ -129,12 +129,12 @@ Plays a tone at one pitch. The rule waits until the tone ends.
 | `tile:tile.parameter->microbit-v2.duration` | `Number` | How long the tone lasts, in seconds. Optional, defaults to `0.5`. |
 | `tile:tile.parameter->microbit-v2.volume` | `Number` | How loud it is, from 0 to 1. Optional, defaults to `1`. |
 | `tile:tile.modifier->microbit-v2.square` `tile:tile.modifier->microbit-v2.sawtooth` `tile:tile.modifier->microbit-v2.sine` `tile:tile.modifier->microbit-v2.triangle` | Modifier | The wave shape, which changes how the tone sounds. Optional, defaults to `tile:tile.modifier->microbit-v2.triangle`. |
-| `tile:tile.modifier->microbit-v2.immediately` | Modifier | Cuts off the sound that is playing. Optional, defaults to dropping the new tone. |
+| `tile:tile.modifier->microbit-v2.immediately` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | `tile:tile.modifier->microbit-v2.in-background` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The speaker plays one sound at a time. A tone that starts while another sound is playing is dropped, unless it has `tile:tile.modifier->microbit-v2.immediately`.
+- The speaker plays one sound at a time. A rule whose condition becomes true cuts off the sound that is playing. A rule that keeps firing waits until the speaker is free.
 - To put a pause between two beeps, play a tone with a pitch of 0.
 
 ## See Also
@@ -143,5 +143,5 @@ Plays a tone at one pitch. The rule waits until the tone ends.
 `concept:sequencing`
 
 ```assistant
-A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. The rule holds until the tone ends: until then a rule under it does not get its turn, and this rule cannot fire again. A tone asked for while a sound is playing is dropped; add "in background" to let the rule carry on, or "immediately" to cut off the sound that is playing.
+A pitch of 0 plays silence for the duration, a rest. One wave-shape word (square / sawtooth / sine / triangle) picks the sound, triangle when none is given. A rule whose condition has just become true takes the speaker: its tone cuts off what is playing. While the speaker is busy, the tone of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the tone ends: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true.
 ```

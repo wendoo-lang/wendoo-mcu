@@ -63,13 +63,12 @@ Shows an image on the display. Several images in a row play as an animation, and
 | --- | --- | --- |
 | (anonymous) | `Image` | The image to draw. Add more to play them in order. Optional, defaults to `tile:tile.literal->struct:<Image>->happy`. |
 | `tile:tile.parameter->microbit-v2.duration` | `Number` | How long each image is held, in seconds. Optional, defaults to `1`. |
-| `tile:tile.modifier->microbit-v2.immediately` | Modifier | Cuts off what the display is showing. Optional, defaults to dropping the new image. |
+| `tile:tile.modifier->microbit-v2.immediately` | Modifier | Lets a rule that keeps firing cut in too. Optional, defaults to waiting its turn. |
 | `tile:tile.modifier->microbit-v2.in-background` | Modifier | Lets the rule go on at once. Optional, defaults to waiting. |
 
 ## Good to Know
 
-- The rule waits until every image has been held for its time.
-- The display shows one thing at a time. An image drawn while text or another image is showing is dropped, unless it has `tile:tile.modifier->microbit-v2.immediately`.
+- The display shows one thing at a time. A rule whose condition becomes true replaces what is showing. A rule that keeps firing waits until the display is free.
 
 ## See Also
 
@@ -78,5 +77,5 @@ Shows an image on the display. Several images in a row play as an animation, and
 `concept:sequencing`
 
 ```assistant
-Several images in one draw play in order, each held for the duration, and the last stays on the display -- one draw is a whole animation. The rule holds until the sequence has finished showing: until then a rule under it does not get its turn, and this rule cannot fire again; when the hold ends the rule may fire again, so one rule drawing the full sequence is how an animation loops. Do not split an animation's frames across rules: a draw asked for while the display is busy is dropped, so racing rules lose frames. Add "in background" to let the rule carry on, or "immediately" to cut off what the display is showing. There is no blank built-in image; for a blank or dim frame, mint one with the create-an-image factory (all-zero digits make a dark screen) or use an image the user has drawn.
+Several images in one draw play in order, each held for the duration, and the last stays on the display -- one draw is a whole animation. A rule whose condition has just become true takes the display: its image cuts off what is showing. While the display is busy, the image of a rule whose condition only stays true, an empty WHEN included, is dropped, and so is that of a step that follows one that took time. The rule holds until the sequence has finished showing: until then a rule under it or a THEN after it does not get its turn, and this rule cannot fire again. The exception is a rule with a button or gesture sensor in its own WHEN, or a THEN after such a rule, when it has no child rules and no THEN or ELSE after it: it does not hold, so the next press starts it again. When the hold ends the rule may fire again, so one rule drawing the full sequence is how an animation loops. Do not split an animation's frames across rules that run side by side: they drop or cut off each other's frames. Add "in background" to let any rule carry on, or "immediately" to cut in from a rule that only stays true. There is no blank built-in image; for a blank or dim frame, mint one with the create-an-image factory (all-zero digits make a dark screen) or use an image the user has drawn.
 ```

@@ -83,11 +83,10 @@ The starter has two rules: button A draws one picture, button B another. Each sa
 which picture, and no more. They carry neither `immediately` nor `in background`. An example teaches
 by being simple, and a beginner should not meet a timing modifier in the first rule they read.
 
-This has a visible cost. A picture holds the display for one second, and by `display.md` ("Arbitration") a
-draw that arrives during another's hold is dropped. So a press of B soon after A may not show, and
-pressing A and B together shows the picture of the first rule alone. This is the behavior of the
-language, and the bench shows it as it is. Do not hide it with modifiers in the starter, or with a
-bench that behaves unlike a project's simulator.
+The plain rules do what they say: each press shows its picture at once, over the picture before and over
+its own, and pressing A and B together shows the picture of the lower rule (`display.md`, "Arbitration").
+If a change of the language ever breaks that, mend the language. Do not hide it with modifiers in the
+starter, or with a bench that behaves unlike a project's simulator.
 
 ### Life of the bench
 
@@ -105,13 +104,13 @@ before it is let up. A press made while the bench stands still is taken when its
 - THE ARROW. Until a rule draws, the display shows an arrow toward button A. The app paints it
   straight on the display. It holds nothing, so the first press shows, and no rule claims it.
 - THE RING. A rule has a ring around it while the input it reads is down, and for a moment after. The
-  ring follows the input, not the VM. It answers the press at once, even where the draw is dropped.
+  ring follows the input, not the VM. It answers the press at once.
 - THE LINE under the board follows the display, not the input. It names the rule whose picture the
-  display shows, and before that it says what to press. It is therefore always true, also when a
-  press was dropped. It is announced politely to screen readers.
+  display shows, and before that it says what to press. It is therefore always true. It is announced
+  politely to screen readers.
 
-The ring and the line can differ for a moment after a dropped press. That is intended: one says what
-was pressed, the other what is shown. The runtime reports no rule events for either.
+The ring and the line can differ: with A and B pressed together both rules have a ring, and the line names
+the one that shows. That is intended: one says what was pressed, the other what is shown. The runtime reports no rule events for either.
 
 ## The board drawing
 
