@@ -13,8 +13,7 @@ A built-in sound of giggling, a second and a half long.
       "version": 1,
       "when": [
         "tile.sensor->microbit-v2.gesture",
-        "tile.modifier->microbit-v2.shake",
-        "tile.shaper->once"
+        "tile.modifier->microbit-v2.shake"
       ],
       "do": [
         "tile.actuator->microbit-v2.play-sound",

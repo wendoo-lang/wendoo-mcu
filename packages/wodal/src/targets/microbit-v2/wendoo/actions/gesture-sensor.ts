@@ -3,13 +3,16 @@ import {
   CoreTypeIds,
   type CreateHostSensorOptions,
   choice,
+  clearCallSiteState,
   type ExecutionContext,
   FALSE_VALUE,
+  getCallSiteState,
   getSlotId,
   isNilValue,
   mkCallDef,
   optional,
   type ReadonlyList,
+  setCallSiteState,
   TRUE_VALUE,
   type Value,
 } from "@wendoo/core/app";
@@ -62,24 +65,40 @@ function selectGestureCode(args: ReadonlyList<Value>): AccelerometerGesture {
   return AccelerometerGesture.Shake;
 }
 
+/** Whether `gesture` is something that happens, such as a shake, and not a posture the device stays in. */
+function isMomentary(gesture: AccelerometerGesture): boolean {
+  return gesture === AccelerometerGesture.Shake || gesture === AccelerometerGesture.Freefall;
+}
+
 function exec(ctx: ExecutionContext, args: ReadonlyList<Value>): Value {
   const microbit = getMicroBitContextDevice(ctx);
   if (!microbit) {
     return FALSE_VALUE;
   }
-  return microbit.accelerometer.getGesture() === selectGestureCode(args) ? TRUE_VALUE : FALSE_VALUE;
+  const gesture = selectGestureCode(args);
+  const isRecognized = microbit.accelerometer.getGesture() === gesture;
+  if (!isMomentary(gesture)) {
+    return isRecognized ? TRUE_VALUE : FALSE_VALUE;
+  }
+  // No state yet: the first evaluation after a page enter, where a gesture already under way does not count.
+  const wasRecognized = getCallSiteState<boolean>(ctx) ?? isRecognized;
+  setCallSiteState(ctx, isRecognized);
+  return isRecognized && !wasRecognized ? TRUE_VALUE : FALSE_VALUE;
 }
 
 /**
- * Host sensor: an accelerometer gesture. Each tick it polls the current gesture
- * code and is true while that equals the gesture its optional modifier selects
- * (default `shake`): a pure level compare with no per-call-site state. The eight
- * modifiers map to shake, the four tilts, the two faces, and freefall.
+ * Host sensor: an accelerometer gesture, polled each tick and selected by the
+ * tile's optional modifier (default `shake`). The postures (the four tilts and
+ * the two faces) are true on every tick the device is in them. Shake and
+ * freefall are true only on the tick they begin; one already under way at the
+ * first evaluation after a page enter does not count. Per-call-site state holds
+ * whether the gesture was recognized at the last evaluation and is cleared on
+ * page enter.
  */
 export const gestureSensor: CreateHostSensorOptions = {
   ...MicroBitV2HostActions.Gesture,
   callDef,
-  fn: { exec },
+  fn: { onPageEntered: clearCallSiteState, exec },
   isAsync: false,
   outputType: CoreTypeIds.Boolean,
   metadata: { label: "gesture" },

@@ -61,10 +61,10 @@ const firstRequests: readonly MicrobitRequest[] = [
     expect: { changes: true, appear: [tile.buttonA, tile.happy], atMostRules: 4 },
   },
   {
-    name: "fix-shake-repeats",
+    name: "fix-tilt-repeats",
     kind: "fix",
-    brain: "shake-sender",
-    says: ["i shake it one time and my friend gets like 20 messages??"],
+    brain: "tilt-sender",
+    says: ["i tilt it left one time and my friend gets like 50 messages??"],
     expect: { changes: true, appear: [tile.gesture, tile.radioSend, tile.once], atMostRules: 1 },
   },
   {

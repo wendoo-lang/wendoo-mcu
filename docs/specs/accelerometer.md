@@ -28,8 +28,8 @@ Action and function ids are wire-stable: once assigned they are never changed or
 
 ## Authoring
 
-The `[gesture]` tile is true while a chosen gesture is recognized; one optional,
-mutually-exclusive modifier selects which:
+The `[gesture]` tile is true for a chosen gesture; one optional, mutually-exclusive modifier
+selects which:
 
 `[shake]` `[tilt left]` `[tilt right]` `[tilt up]` `[tilt down]` `[face up]` `[face down]`
 `[freefall]` `[impact]`
@@ -43,10 +43,11 @@ mutually-exclusive sub-modifier becomes available - `[2g]` `[3g]` `[6g]` `[8g]`.
 matches any detected impact; `[impact] [<N>g]` matches an impact of at least N G, mapping to
 CODAL's 2G/3G/6G/8G impulse levels.
 
-**Every modifier emits a LEVEL signal: true on every tick the gesture is recognized**, false
-otherwise - uniform across all gestures. Edge / fire-once / toggle behavior is obtained by
-composing a **shaper** (`external/wendoo-lang/docs/specs/shapers.md`), the same way for every sensor, rather
-than per-gesture variants here.
+**A posture is a LEVEL, a momentary gesture is an EDGE.** The postures (the four tilts, the two
+faces) are states: true on every tick the device is in them, as a button's `held` is. `[shake]`,
+`[freefall]` and `[impact]` are things that happen: true on the one tick they begin, as `pressed`
+is. So one shake counts once, however long it lasts. Other behavior, such as a posture that fires
+once, is obtained by composing a **shaper** (`external/wendoo-lang/docs/specs/shapers.md`).
 
 ```
 when: gesture                  // defaults to: shake
@@ -56,7 +57,7 @@ when: gesture face up
 when: gesture freefall         // a fall (~0G)
 when: gesture impact           // any hard hit (>= ~2G)
 when: gesture impact 6g        // a hit of at least 6G
-when: gesture face up once     // trigger once on each facing-up detection
+when: gesture face up once     // trigger once each time it is laid face up
 ```
 
 ## Modifier grammar
@@ -88,7 +89,7 @@ sub-choice is in scope only when `[impact]` is selected.
 
 - **For the eight polled gestures the tile polls `getGesture()` and compares to its modifier.**
   `getGesture()` is a sync poll (not a bus listener) returning the current gesture code; the
-  tile is true while that equals its modifier's gesture. The gesture value's source depends on
+  tile compares that with its modifier's gesture. The gesture value's source depends on
   the runtime: on device, CODAL's `uBit.accelerometer.getGesture()`; in the interactive sim, a
   faithful wodal detector over simulated motion; in parity goldens, an injected gesture code.
   CODAL owns the x/y/z->gesture algorithm; cpp never reimplements it (the wodal detector mirrors
@@ -105,11 +106,15 @@ sub-choice is in scope only when `[impact]` is selected.
   N G. The CODAL impact codes are not numerically ordered, so matching is a `>=` over an explicit
   code->rank map (2G < 3G < 6G < 8G), never a raw-code compare. An impact is a momentary impulse:
   its signal has a short defined lifetime so it never sticks or masks a later gesture.
-- **Level signal.** The tile is true on every tick its gesture is recognized, false otherwise -
-  uniform across all gestures, no per-gesture edge/level split and no debounce. (For `shake` and
-  an impact the recognized window is brief; for the postures it is sustained - both are just
-  "true while recognized".) Edge / fire-once / toggle behavior comes from a composed shaper, not
-  this tile.
+- **Level or edge.** A posture is true on every tick it is recognized. Shake, freefall and impact
+  are true on the tick their recognition begins: the detector goes on reporting a shake for as long
+  as the hand shakes, 18 ticks and more for a shake of one second, and a person means one. There is
+  no debounce: shaking on without a break is one shake, and a new one counts after the detector has
+  reported something else.
+- **Per call site, from the page on.** Each tile keeps whether its gesture was recognized at its
+  last evaluation, cleared on page enter. The first evaluation after a page enter takes what is
+  under way as its baseline, as a button does, so the shake that led to a page does not count
+  again on it.
 - **Independent, no suppression** (modifiers and call-sites), matching buttons.
 
 ## Timing / derivation
@@ -119,8 +124,7 @@ shake zero-crossing + damping, face threshold) and the impact magnitude threshol
 contract pins is the **gesture enum**: CODAL's accelerometer gesture codes adopted verbatim - the
 idle/`none` code, the tilt/face/shake/freefall codes, and the 2G/3G/6G/8G impact codes - shared
 by both VMs so the device needs no translation layer (CODAL's `getGesture()` value is the enum)
-and an injected value equals what the device reports. The tile is a pure level over the current
-gesture; there is no debounce window.
+and an injected value equals what the device reports. There is no debounce window.
 
 ## Device and trace
 
@@ -163,7 +167,7 @@ the `gesture` tile consumes (one poll, all surfaces).
   by receiver): the `accelerometer` field resolves to one struct value and each of the 8 reads binds
   a distinct host-function body.
 - **Not 1:1 with the tile:** TS user-code gets the raw values + pitch/roll + the current
-  `getGesture()` code; the gesture *tile* (the Tiles) adds the modifier-match + level semantics on
+  `getGesture()` code; the gesture *tile* (the Tiles) adds the modifier-match and the edge of the momentary gestures on
   top of `getGesture()`.
 - **ABI ids (append-only):** `MicroBitField.Accelerometer = 4` (appended LAST per the
   native-struct field-order invariant - see `microbit-context.md`), type-atom `1028`, host-function
@@ -251,7 +255,7 @@ each item is provided / composable / designed-out / not-built (never silently om
 
 ## Conformance
 
-- The wodal microbit module is the oracle; the C++ port mirrors the level-compare (there is no
+- The wodal microbit module is the oracle; the C++ port mirrors the compare and the edge (there is no
   detector to mirror - CODAL owns it). Parity is over the **injected gesture, not the detection
   algorithm**: the harness injects a gesture code, both VMs return it from `getGesture()` and fire
   identically. CODAL's x/y/z->gesture detection is trusted on device and covered by a hardware

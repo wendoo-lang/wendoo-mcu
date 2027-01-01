@@ -239,11 +239,10 @@ const FIXTURES: readonly Fixture[] = [
       { when: "shake", does: addOne },
       { trigger: Then, does: showCount },
     ],
-    // The head counts in each think of a shake. What the `then` asks for in the
-    // later ones is dropped, and the text of the first stands its 1440 ms.
+    // However long a shake lasts, it counts as one.
     inputs: { 2: { shaking: true }, 5: { shaking: false }, 12: { shaking: true }, 13: { shaking: false } },
     thinks: 20,
-    expected: ["2: text 1", "12: text 4"],
+    expected: ["2: text 1", "12: text 2"],
   },
   {
     name: "takeover-sequence-again",
@@ -259,10 +258,28 @@ const FIXTURES: readonly Fixture[] = [
   {
     name: "takeover-shake",
     rules: [{ does: sad }, { when: "shake", does: heart }],
-    // A shake lasts several thinks and is new in the first of them.
     inputs: { 3: { shaking: true }, 5: { shaking: false }, 6: { shaking: true }, 8: { shaking: false } },
     thinks: 12,
     expected: ["1: sad", "3: heart", "6: heart", "11: sad"],
+  },
+  {
+    name: "takeover-shake-restart",
+    golden: true,
+    rules: [
+      { when: "shake", does: heart },
+      { when: "b", does: { goToPage: 1 } },
+    ],
+    // The page restarts in the middle of a shake, which does not count again.
+    inputs: {
+      2: { shaking: true },
+      4: { b: true },
+      5: { b: false },
+      7: { shaking: false },
+      9: { shaking: true },
+      10: { shaking: false },
+    },
+    thinks: 11,
+    expected: ["2: heart", "9: heart"],
   },
   {
     name: "takeover-shake-then",

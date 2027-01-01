@@ -4,7 +4,7 @@
 
 # Freefall
 
-Makes `tile:tile.sensor->microbit-v2.gesture` return true while the micro:bit is falling, such as when it is tossed onto a pillow.
+Makes `tile:tile.sensor->microbit-v2.gesture` return true on the frame the micro:bit begins to fall, such as when it is tossed onto a pillow.
 
 ```brain
 {
@@ -13,8 +13,7 @@ Makes `tile:tile.sensor->microbit-v2.gesture` return true while the micro:bit is
       "version": 1,
       "when": [
         "tile.sensor->microbit-v2.gesture",
-        "tile.modifier->microbit-v2.freefall",
-        "tile.shaper->once"
+        "tile.modifier->microbit-v2.freefall"
       ],
       "do": [
         "tile.actuator->microbit-v2.play-sound",

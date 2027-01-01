@@ -68,20 +68,48 @@ inline AccelerometerGesture selectGesture(Span<const Value> args)
     return AccelerometerGesture::Shake;
 }
 
+/** Whether `gesture` is something that happens, such as a shake, and not a posture the device stays
+ * in. */
+inline bool isMomentaryGesture(AccelerometerGesture gesture)
+{
+    return gesture == AccelerometerGesture::Shake || gesture == AccelerometerGesture::Freefall;
+}
+
 } // namespace detail
 
 /**
- * Gesture sensor body: polls the current gesture code and is true while it equals
- * the gesture the present modifier slot selects (all absent selects shake). A
- * pure level compare with no per-callsite state. `hostData` is the bound
- * {@link DevicePorts}. Mirrors the wodal gesture-sensor oracle.
+ * Gesture sensor body: polls the current gesture code and compares it with the
+ * gesture the present modifier slot selects (all absent selects shake). The
+ * postures (the four tilts and the two faces) are true on every tick the device
+ * is in them. Shake and freefall are true only on the tick they begin; one
+ * already under way at the first evaluation after a page enter does not count.
+ * The per-callsite state is a boolean: whether the gesture was recognized at the
+ * last evaluation. `hostData` is the bound {@link DevicePorts}. Mirrors the
+ * wodal gesture-sensor oracle.
  */
 inline Value execGestureSensor(void *hostData, ExecutionContext &ctx, Span<const Value> args)
 {
-    static_cast<void>(ctx);
     DevicePorts &ports = *static_cast<DevicePorts *>(hostData);
-    const uint16_t code = ports.accelerometer->getGesture();
-    return Value::boolean(code == static_cast<uint16_t>(detail::selectGesture(args)));
+    const AccelerometerGesture gesture = detail::selectGesture(args);
+    const bool isRecognized = ports.accelerometer->getGesture() == static_cast<uint16_t>(gesture);
+    if (!detail::isMomentaryGesture(gesture))
+    {
+        return Value::boolean(isRecognized);
+    }
+    const bool wasRecognized =
+        ctx.hasCallSiteState() ? ctx.callSiteState().asBoolean() : isRecognized;
+    ctx.setCallSiteState(Value::boolean(isRecognized));
+    return Value::boolean(isRecognized && !wasRecognized);
+}
+
+/**
+ * Page-activation hook of the gesture sensor: drops the bound call site's state
+ * so the next evaluation takes the gesture under way as its baseline.
+ */
+inline void gestureSensorPageEntered(void *hostData, ExecutionContext &ctx)
+{
+    static_cast<void>(hostData);
+    ctx.clearCallSiteState();
 }
 
 } // namespace wendoo

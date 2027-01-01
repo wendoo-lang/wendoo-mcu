@@ -3,8 +3,8 @@
  * modifier (shake, the four tilts, the two faces, freefall) plus the no-modifier
  * default (shake), each driven by a scripted gesture-code schedule. Every brain
  * pairs the gesture sensor in a rule's when() with the set-pixel actuator in its
- * do(); the rule fires exactly on the tick the injected gesture equals the tile's
- * modifier. The serialized binary and the rendered trace are pinned beside this
+ * do(). A posture fires the rule on every tick it is injected, shake and freefall
+ * on the tick they begin. The serialized binary and the rendered trace are pinned beside this
  * spec as the cross-VM gesture conformance fixtures: the C++ VM parity test
  * (cpp/test/trace-parity.test.cpp) loads each binary, replays the same schedule,
  * and byte-compares the trace.
@@ -40,62 +40,81 @@ interface GestureFixture {
   readonly name: string;
   readonly modifierId?: string;
   readonly schedule: readonly ScheduleStep[];
+  /** The 1-based thinks the rule fires on. */
+  readonly firesOn: readonly number[];
 }
 
-/** A schedule proving fire-on-own and no-fire-on-idle and no-fire-on-different. */
+/** A schedule in which the device rests, is in `own` for two thinks, then in `other`, and in `own` again. */
 function schedule(own: AccelerometerGesture, other: AccelerometerGesture): readonly ScheduleStep[] {
   return [
     { advanceMs: 16, gesture: AccelerometerGesture.None },
     { advanceMs: 16, gesture: own },
+    { advanceMs: 16, gesture: own },
     { advanceMs: 16, gesture: other },
+    { advanceMs: 16, gesture: own },
   ];
 }
+
+/** The thinks of {@link schedule} a gesture that is true for as long as it lasts fires on. */
+const LASTING = [2, 3, 5];
+
+/** The thinks of {@link schedule} a gesture that is true as it begins fires on. */
+const BEGINNING = [2, 5];
 
 const FIXTURES: readonly GestureFixture[] = [
   {
     name: "gesture-shake",
     modifierId: WodalMicroBitV2ModifierId.Shake,
     schedule: schedule(AccelerometerGesture.Shake, AccelerometerGesture.TiltUp),
+    firesOn: BEGINNING,
   },
   {
     name: "gesture-tilt-up",
     modifierId: WodalMicroBitV2ModifierId.TiltUp,
     schedule: schedule(AccelerometerGesture.TiltUp, AccelerometerGesture.Shake),
+    firesOn: LASTING,
   },
   {
     name: "gesture-tilt-down",
     modifierId: WodalMicroBitV2ModifierId.TiltDown,
     schedule: schedule(AccelerometerGesture.TiltDown, AccelerometerGesture.TiltUp),
+    firesOn: LASTING,
   },
   {
     name: "gesture-tilt-left",
     modifierId: WodalMicroBitV2ModifierId.TiltLeft,
     schedule: schedule(AccelerometerGesture.TiltLeft, AccelerometerGesture.TiltRight),
+    firesOn: LASTING,
   },
   {
     name: "gesture-tilt-right",
     modifierId: WodalMicroBitV2ModifierId.TiltRight,
     schedule: schedule(AccelerometerGesture.TiltRight, AccelerometerGesture.TiltLeft),
+    firesOn: LASTING,
   },
   {
     name: "gesture-face-up",
     modifierId: WodalMicroBitV2ModifierId.FaceUp,
     schedule: schedule(AccelerometerGesture.FaceUp, AccelerometerGesture.FaceDown),
+    firesOn: LASTING,
   },
   {
     name: "gesture-face-down",
     modifierId: WodalMicroBitV2ModifierId.FaceDown,
     schedule: schedule(AccelerometerGesture.FaceDown, AccelerometerGesture.FaceUp),
+    firesOn: LASTING,
   },
   {
     name: "gesture-freefall",
     modifierId: WodalMicroBitV2ModifierId.Freefall,
     schedule: schedule(AccelerometerGesture.Freefall, AccelerometerGesture.Shake),
+    firesOn: BEGINNING,
   },
   {
     // No modifier: the body resolves the default to shake.
     name: "gesture-default",
     schedule: schedule(AccelerometerGesture.Shake, AccelerometerGesture.TiltUp),
+    firesOn: BEGINNING,
   },
 ];
 
@@ -214,9 +233,14 @@ for (const fixture of FIXTURES) {
     const lines = first.trace.split("\n");
     assert.equal(lines.filter((line) => line.startsWith("tick ")).length, fixture.schedule.length);
     assert.equal(lines.filter((line) => line.startsWith("fault ")).length, 0);
-    // The matching gesture fires on exactly one tick, lighting pixel (0,0); the
-    // idle and different-gesture ticks do not fire.
-    assert.equal(lines.filter((line) => line.startsWith("port display set-pixel ")).length, 1);
+    // Each firing lights pixel (0,0).
+    const firedOn: number[] = [];
+    let think = 0;
+    for (const line of lines) {
+      if (line.startsWith("tick ")) think++;
+      if (line.startsWith("port display set-pixel ")) firedOn.push(think);
+    }
+    assert.deepEqual(firedOn, fixture.firesOn);
     assert.equal(first.microbit.display.getPixelValue(0, 0), 255);
 
     if (shouldWriteGolden(tracePath)) {

@@ -771,8 +771,7 @@ struct GestureScheduleStep {
 /**
  * Loads a gesture fixture binary, replays its scripted gesture schedule through
  * the host loop, and byte-compares the rendered trace against the committed
- * golden. The gesture sensor is stateless and reads the accelerometer port off
- * the device ports.
+ * golden. The gesture sensor reads the accelerometer port off the device ports.
  */
 void runGestureSensorParity(const std::string& name, const GestureScheduleStep* schedule,
                             int steps) {
@@ -819,7 +818,7 @@ void runGestureSensorParity(const std::string& name, const GestureScheduleStep* 
   }
 
   CHECK(sink.text() == golden);
-  // Each gesture fixture's matching gesture fires once, lighting pixel (0,0).
+  // Each gesture fixture's matching gesture fires, lighting pixel (0,0).
   CHECK(microbit.display.pixels[0][0] == 255);
 }
 
@@ -930,74 +929,92 @@ TEST_CASE("the button-logo fixture byte-matches the golden observable trace") {
 
 TEST_CASE("the gesture-shake fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::Shake},
-                                           {16, AccelerometerGesture::TiltUp}};
-  runGestureSensorParity("gesture-shake", schedule, 3);
+                                           {16, AccelerometerGesture::Shake},
+                                           {16, AccelerometerGesture::TiltUp},
+                                           {16, AccelerometerGesture::Shake}};
+  runGestureSensorParity("gesture-shake", schedule, 5);
 }
 
 TEST_CASE("the gesture-tilt-up fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::TiltUp},
-                                           {16, AccelerometerGesture::Shake}};
-  runGestureSensorParity("gesture-tilt-up", schedule, 3);
+                                           {16, AccelerometerGesture::TiltUp},
+                                           {16, AccelerometerGesture::Shake},
+                                           {16, AccelerometerGesture::TiltUp}};
+  runGestureSensorParity("gesture-tilt-up", schedule, 5);
 }
 
 TEST_CASE("the gesture-tilt-down fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::TiltDown},
-                                           {16, AccelerometerGesture::TiltUp}};
-  runGestureSensorParity("gesture-tilt-down", schedule, 3);
+                                           {16, AccelerometerGesture::TiltDown},
+                                           {16, AccelerometerGesture::TiltUp},
+                                           {16, AccelerometerGesture::TiltDown}};
+  runGestureSensorParity("gesture-tilt-down", schedule, 5);
 }
 
 TEST_CASE("the gesture-tilt-left fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::TiltLeft},
-                                           {16, AccelerometerGesture::TiltRight}};
-  runGestureSensorParity("gesture-tilt-left", schedule, 3);
+                                           {16, AccelerometerGesture::TiltLeft},
+                                           {16, AccelerometerGesture::TiltRight},
+                                           {16, AccelerometerGesture::TiltLeft}};
+  runGestureSensorParity("gesture-tilt-left", schedule, 5);
 }
 
 TEST_CASE("the gesture-tilt-right fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::TiltRight},
-                                           {16, AccelerometerGesture::TiltLeft}};
-  runGestureSensorParity("gesture-tilt-right", schedule, 3);
+                                           {16, AccelerometerGesture::TiltRight},
+                                           {16, AccelerometerGesture::TiltLeft},
+                                           {16, AccelerometerGesture::TiltRight}};
+  runGestureSensorParity("gesture-tilt-right", schedule, 5);
 }
 
 TEST_CASE("the gesture-face-up fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::FaceUp},
-                                           {16, AccelerometerGesture::FaceDown}};
-  runGestureSensorParity("gesture-face-up", schedule, 3);
+                                           {16, AccelerometerGesture::FaceUp},
+                                           {16, AccelerometerGesture::FaceDown},
+                                           {16, AccelerometerGesture::FaceUp}};
+  runGestureSensorParity("gesture-face-up", schedule, 5);
 }
 
 TEST_CASE("the gesture-face-down fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::FaceDown},
-                                           {16, AccelerometerGesture::FaceUp}};
-  runGestureSensorParity("gesture-face-down", schedule, 3);
+                                           {16, AccelerometerGesture::FaceDown},
+                                           {16, AccelerometerGesture::FaceUp},
+                                           {16, AccelerometerGesture::FaceDown}};
+  runGestureSensorParity("gesture-face-down", schedule, 5);
 }
 
 TEST_CASE("the gesture-freefall fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::Freefall},
-                                           {16, AccelerometerGesture::Shake}};
-  runGestureSensorParity("gesture-freefall", schedule, 3);
+                                           {16, AccelerometerGesture::Freefall},
+                                           {16, AccelerometerGesture::Shake},
+                                           {16, AccelerometerGesture::Freefall}};
+  runGestureSensorParity("gesture-freefall", schedule, 5);
 }
 
 TEST_CASE("the gesture-default fixture byte-matches the golden observable trace") {
   using wendoo::AccelerometerGesture;
-  const GestureScheduleStep schedule[3] = {{16, AccelerometerGesture::None},
+  const GestureScheduleStep schedule[5] = {{16, AccelerometerGesture::None},
                                            {16, AccelerometerGesture::Shake},
-                                           {16, AccelerometerGesture::TiltUp}};
-  runGestureSensorParity("gesture-default", schedule, 3);
+                                           {16, AccelerometerGesture::Shake},
+                                           {16, AccelerometerGesture::TiltUp},
+                                           {16, AccelerometerGesture::Shake}};
+  runGestureSensorParity("gesture-default", schedule, 5);
 }
 
 /** One injected packet: a MakeCode packet type and its numeric, string, or byte payload. */
@@ -5587,6 +5604,8 @@ struct TriggerModeStep {
   int b;
   /** Packets delivered into the receive ring before the think. */
   std::vector<RadioInject> inject;
+  /** The gesture code the accelerometer reports from the think on, or -1 unchanged. */
+  int gesture = -1;
 };
 
 /**
@@ -5654,6 +5673,9 @@ void runTriggerModeParity(const std::string& name, const std::vector<TriggerMode
   float lastThinkTimeMs = 0;
   for (size_t i = 0; i < schedule.size(); i++) {
     const TriggerModeStep& step = schedule[i];
+    if (step.gesture >= 0) {
+      microbit.accelerometer.gesture = step.gesture;
+    }
     if (step.a >= 0) {
       microbit.buttons.pressed[0] = step.a == 1;
     }
@@ -5833,12 +5855,14 @@ TEST_CASE("the user-shaper fixture byte-matches the golden observable trace") {
 
 namespace {
 
-/** The button input of one takeover fixture think: 1 down, 0 up, -1 unchanged. */
+/** The input of one takeover fixture think; a button is 1 down, 0 up, -1 unchanged. */
 struct TakeoverInput {
   /** 1-based think the input is applied before. */
   int think;
   int a;
   int b;
+  /** Whether the device is being shaken: 1 it is, 0 it rests, -1 unchanged. */
+  int shaking = -1;
 };
 
 /** The schedule of a takeover fixture: `thinks` thinks 250 ms apart, with `inputs` applied. */
@@ -5848,6 +5872,11 @@ std::vector<TriggerModeStep> takeoverSchedule(size_t thinks,
   for (const TakeoverInput& input : inputs) {
     schedule[static_cast<size_t>(input.think - 1)].a = input.a;
     schedule[static_cast<size_t>(input.think - 1)].b = input.b;
+    if (input.shaking >= 0) {
+      schedule[static_cast<size_t>(input.think - 1)].gesture =
+          static_cast<int>(input.shaking == 1 ? wendoo::AccelerometerGesture::Shake
+                                              : wendoo::AccelerometerGesture::None);
+    }
   }
   return schedule;
 }
@@ -5911,6 +5940,15 @@ TEST_CASE("the takeover-pending-restart fixture byte-matches the golden observab
       "takeover-pending-restart",
       takeoverSchedule(12,
                        {{2, 1, -1}, {3, 0, -1}, {4, -1, 1}, {5, -1, 0}, {6, 1, -1}, {7, 0, -1}}));
+}
+
+TEST_CASE("the takeover-shake-restart fixture byte-matches the golden observable trace") {
+  runTriggerModeParity("takeover-shake-restart", takeoverSchedule(11, {{2, -1, -1, 1},
+                                                                       {4, -1, 1},
+                                                                       {5, -1, 0},
+                                                                       {7, -1, -1, 0},
+                                                                       {9, -1, -1, 1},
+                                                                       {10, -1, -1, 0}}));
 }
 
 TEST_CASE("the takeover-then-clear fixture byte-matches the golden observable trace") {

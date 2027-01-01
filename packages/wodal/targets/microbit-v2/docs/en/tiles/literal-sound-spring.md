@@ -13,8 +13,7 @@ A bouncing built-in sound, about 2 seconds long.
       "version": 1,
       "when": [
         "tile.sensor->microbit-v2.gesture",
-        "tile.modifier->microbit-v2.freefall",
-        "tile.shaper->once"
+        "tile.modifier->microbit-v2.freefall"
       ],
       "do": [
         "tile.actuator->microbit-v2.play-sound",

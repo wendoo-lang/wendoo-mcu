@@ -34,8 +34,8 @@ const writtenBrains = {
     { when: [tile.lightLevel, tile.atLeast, number(100)], do: [tile.clearDisplay] }
   ),
   chatty: onePage({ do: [tile.displayText, text("hi")] }),
-  // A shake is true on every think it lasts, so one shake sends many messages.
-  "shake-sender": onePage({ when: [tile.gesture, tile.shake], do: [tile.radioSend, text("hi")] }),
+  // A tilt is true on every think it lasts, so one tilt sends many messages.
+  "tilt-sender": onePage({ when: [tile.gesture, tile.tiltLeft], do: [tile.radioSend, text("hi")] }),
   // Three rules race for one display, and those that lose are dropped.
   "split-animation": onePage(
     { do: [tile.drawImage, tile.heart] },

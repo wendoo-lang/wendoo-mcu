@@ -4,7 +4,7 @@
 
 # Gesture
 
-Returns true while the micro:bit is moved or held in a certain way. Without a modifier, it looks for a shake.
+Returns true when the micro:bit is shaken or falls, or while it is held in a certain way. Without a modifier, it looks for a shake.
 
 ```brain
 {
@@ -13,8 +13,7 @@ Returns true while the micro:bit is moved or held in a certain way. Without a mo
       "version": 1,
       "when": [
         "tile.sensor->microbit-v2.gesture",
-        "tile.modifier->microbit-v2.shake",
-        "tile.shaper->once"
+        "tile.modifier->microbit-v2.shake"
       ],
       "do": [
         "tile.actuator->microbit-v2.play-sound",
@@ -66,19 +65,19 @@ Returns true while the micro:bit is moved or held in a certain way. Without a mo
 
 Add one at most. Without any, the tile works as with `tile:tile.modifier->microbit-v2.shake`.
 
-| Modifier | True while the micro:bit is |
+| Modifier | True |
 | --- | --- |
-| `tile:tile.modifier->microbit-v2.shake` | Shaken |
-| `tile:tile.modifier->microbit-v2.tilt-left` `tile:tile.modifier->microbit-v2.tilt-right` | Tilted far over to that side |
-| `tile:tile.modifier->microbit-v2.tilt-up` | Standing up, with the logo at the top |
-| `tile:tile.modifier->microbit-v2.tilt-down` | Upside down, with the logo at the bottom |
-| `tile:tile.modifier->microbit-v2.face-up` `tile:tile.modifier->microbit-v2.face-down` | Lying flat, with the display up or down |
-| `tile:tile.modifier->microbit-v2.freefall` | Falling |
+| `tile:tile.modifier->microbit-v2.shake` | On the frame a shake begins |
+| `tile:tile.modifier->microbit-v2.tilt-left` `tile:tile.modifier->microbit-v2.tilt-right` | While it is tilted far over to that side |
+| `tile:tile.modifier->microbit-v2.tilt-up` | While it stands up, with the logo at the top |
+| `tile:tile.modifier->microbit-v2.tilt-down` | While it is upside down, with the logo at the bottom |
+| `tile:tile.modifier->microbit-v2.face-up` `tile:tile.modifier->microbit-v2.face-down` | While it lies flat, with the display up or down |
+| `tile:tile.modifier->microbit-v2.freefall` | On the frame a fall begins |
 
 ## Good to Know
 
 - A small tilt does not count. The board has to be more than halfway to standing on its edge.
-- The rule fires on every frame while the gesture lasts. Add `tile:tile.shaper->once` to fire one time.
+- A rule with a tilt fires on every frame while the tilt lasts. Add `tile:tile.shaper->once` to fire one time.
 - In the simulator, drag the joystick to tilt the micro:bit, or drag it quickly back and forth to shake it. Press the joystick for a list of all gestures.
 
 ## See Also

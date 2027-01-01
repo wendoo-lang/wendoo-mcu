@@ -4,7 +4,7 @@
 
 # Shake
 
-Makes `tile:tile.sensor->microbit-v2.gesture` return true while the micro:bit is shaken. A gesture tile without a modifier does the same.
+Makes `tile:tile.sensor->microbit-v2.gesture` return true on the frame a shake begins. However long the shake lasts, it counts as one. A gesture tile without a modifier does the same.
 
 ```brain
 {
@@ -13,8 +13,7 @@ Makes `tile:tile.sensor->microbit-v2.gesture` return true while the micro:bit is
       "version": 1,
       "when": [
         "tile.sensor->microbit-v2.gesture",
-        "tile.modifier->microbit-v2.shake",
-        "tile.shaper->once"
+        "tile.modifier->microbit-v2.shake"
       ],
       "do": [
         "tile.actuator->microbit-v2.play-sound",
