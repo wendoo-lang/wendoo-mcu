@@ -9,6 +9,10 @@ import {
 } from "./brain/editor-config";
 import { useMicrobitSimEnvironment } from "./contexts/microbit-sim-environment";
 import { createDocsTileCatalog, createMicrobitDocsRegistry } from "./docs/docs-registry";
+import { SITE_URL } from "./site";
+
+/** The site the documentation page is served from, and the name that ends its page titles. */
+const DOCS_SITE = { url: SITE_URL, name: "Wendoo micro:bit docs" };
 
 /** Full-page documentation view served at `/docs`, with the toast region the docs announce through. */
 export function DocsPage() {
@@ -44,6 +48,7 @@ export function DocsPage() {
       resolveTileVisual={resolveTileVisual}
       backLabel="Simulator"
       backHref="/"
+      site={DOCS_SITE}
     >
       <Toaster />
     </SharedDocsPage>

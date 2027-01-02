@@ -3,12 +3,13 @@ import path from "path";
 import { defineConfig } from "vite";
 import { uiPlugin } from "../../../external/wendoo-lang/packages/ui/src/vite-plugin.ts";
 import { embeddedExtensions } from "./embedded-extensions.mjs";
+import { sitemap } from "./sitemap.mjs";
 
 const appDir = path.resolve(__dirname, "..");
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), uiPlugin(), embeddedExtensions()],
+  plugins: [react(), uiPlugin(), sitemap(), embeddedExtensions()],
   resolve: {
     alias: {
       "@": path.resolve(appDir, "./src"),

@@ -1,3 +1,4 @@
+import { setCanonicalUrl } from "@wendoo/docs";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -5,6 +6,7 @@ import { loadAnalytics } from "./analytics";
 import { MicrobitSimEnvironmentProvider } from "./contexts/microbit-sim-environment";
 import { DocsPage } from "./DocsPage";
 import { MicrobitSimEnvironmentStore } from "./services/microbit-sim-environment-store";
+import { SITE_URL } from "./site";
 import "./globals.css";
 
 // Backstop for otherwise-silent floated promise rejections (e.g. an async build
@@ -43,6 +45,7 @@ async function bootstrap(mount: HTMLElement): Promise<void> {
 
   const isDocsPage = window.location.pathname.startsWith("/docs");
   if (!isDocsPage) {
+    setCanonicalUrl(`${SITE_URL}/`);
     await store.initialize();
   }
   createRoot(mount).render(
