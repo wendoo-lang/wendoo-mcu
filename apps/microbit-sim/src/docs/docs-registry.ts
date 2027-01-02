@@ -2,13 +2,14 @@ import type { UserTileMetadata } from "@wendoo/bridge-app";
 import type { TileActionKind, WendooEnvironment } from "@wendoo/core/app";
 import { mkActionTileId } from "@wendoo/core/app";
 import type { ITileCatalog } from "@wendoo/core/brain";
-import type { DocsRegistry, DocsTileEntry } from "@wendoo/docs";
+import type { DocsConceptEntry, DocsRegistry, DocsTileEntry } from "@wendoo/docs";
 import { buildDocsRegistry } from "@wendoo/docs";
 import { conceptContent, patternContent } from "./_generated/en";
 import {
   conceptOrder,
   conceptTags,
   conceptTitles,
+  leadingConcepts,
   patternDocs,
   tileCategoryOverrides,
   tileDocContent,
@@ -69,6 +70,16 @@ function buildHostTileDocEntries(catalog: ITileCatalog, isDocumented: (tileId: s
   return entries;
 }
 
+/** Builds the docs entry for the app concept page with the given id. */
+function conceptEntry(id: string): DocsConceptEntry {
+  return {
+    id,
+    title: conceptTitles[id] ?? id,
+    tags: conceptTags[id] ?? [],
+    content: conceptContent[id],
+  };
+}
+
 /**
  * Builds the docs registry for the micro:bit simulator: the core docs, the
  * app's pattern and concept pages, entries derived from the environment's
@@ -81,19 +92,13 @@ export function createMicrobitDocsRegistry(
   userTileMetadata: readonly UserTileMetadata[] | undefined
 ): DocsRegistry {
   const registry = buildDocsRegistry({
+    leadingConcepts: leadingConcepts.map(conceptEntry),
     appPatterns: { meta: patternDocs, content: patternContent },
   });
-  const orderedConcepts = conceptOrder
-    .filter((id) => id in conceptContent)
-    .concat(Object.keys(conceptContent).filter((id) => !conceptOrder.includes(id)));
-  registry.register({
-    concepts: orderedConcepts.map((id) => ({
-      id,
-      title: conceptTitles[id] ?? id,
-      tags: conceptTags[id] ?? [],
-      content: conceptContent[id],
-    })),
-  });
+  const otherConcepts = Object.keys(conceptContent).filter(
+    (id) => !leadingConcepts.includes(id) && !conceptOrder.includes(id)
+  );
+  registry.register({ concepts: [...conceptOrder, ...otherConcepts].map(conceptEntry) });
   const hostTileEntries = buildHostTileDocEntries(env.brainServices.edit.tiles, (tileId) => registry.tiles.has(tileId));
   if (hostTileEntries.length > 0) {
     registry.register({ tiles: hostTileEntries });

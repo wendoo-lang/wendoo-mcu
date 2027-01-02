@@ -82,8 +82,11 @@ export const conceptTags: Readonly<Record<string, string[]>> = {
   about: [],
 };
 
-/** Sidebar display order for concept doc pages, by id. */
-export const conceptOrder: readonly string[] = ["vscode", "about"];
+/** Ids of the app concept pages listed before the core concepts, in order. */
+export const leadingConcepts: readonly string[] = ["about"];
+
+/** Ids of the app concept pages listed after the core concepts, in order; any other id follows them. */
+export const conceptOrder: readonly string[] = ["vscode"];
 
 /**
  * Markdown documentation bodies keyed by tile id. Tiles without a body render

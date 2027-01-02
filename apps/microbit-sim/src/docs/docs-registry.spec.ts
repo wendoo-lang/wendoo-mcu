@@ -5,11 +5,13 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BrainTileModifierDef, CoreHostActions, mkShaperTileId, type WendooEnvironment } from "@wendoo/core/app";
 import type { IBrainTileDef } from "@wendoo/core/brain";
+import { coreConceptDocs } from "@wendoo/core/docs";
 import { createMicroBitV2Environment } from "@wendoo/wodal/targets/microbit-v2";
 import { conceptContent, patternContent, tileContent } from "./_generated/en";
 import { createMicrobitDocsRegistry } from "./docs-registry";
 import {
   conceptOrder,
+  leadingConcepts,
   patternDocs,
   tileCategoryOverrides,
   tileDocContent,
@@ -152,14 +154,10 @@ describe("microbit-sim docs registry", () => {
     );
   });
 
-  test("every concept in conceptOrder registers under the concepts category", () => {
-    const env = createMicroBitV2Environment();
-    const registry = createMicrobitDocsRegistry(env, []);
-    for (const id of conceptOrder) {
-      const entry = registry.concepts.get(id);
-      assert.ok(entry, `concept '${id}' should register`);
-      assert.equal(entry.id, id);
-    }
+  test("the core concepts come between the app's leading concepts and its other ones", () => {
+    const registry = createMicrobitDocsRegistry(createMicroBitV2Environment(), []);
+    const expected = [...leadingConcepts, ...coreConceptDocs.map((meta) => meta.id), ...conceptOrder];
+    assert.deepEqual([...registry.concepts.keys()], expected);
   });
 
   test("every pattern doc entry registers with non-empty content", () => {
